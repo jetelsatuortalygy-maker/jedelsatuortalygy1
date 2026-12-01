@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Alert, Card, PageTitle, Table, Td, formatDateTime, useMeta } from '@jso/ui';
+import { Alert, Badge, Button, Card, PageTitle, Table, Td, formatDateTime, useMeta } from '@jso/ui';
 import { api } from '../lib/api';
 
 interface DemoAccountRow {
@@ -30,11 +30,40 @@ export function DemoPage() {
     enabled: demo,
     refetchInterval: 3000,
   });
+  const qc = useQueryClient();
+  const psp = useQuery({
+    queryKey: ['demo', 'psp'],
+    queryFn: () => api.get<{ refundFail: boolean }>('/admin/demo/psp'),
+    enabled: demo,
+  });
   if (!demo) return <Alert tone="gray">DEMO_ONLY</Alert>;
   return (
     <div className="space-y-4">
       <PageTitle>{t('admin.menu.demo')}</PageTitle>
       <Alert tone="yellow">{t('auth.demo.hint')}</Alert>
+      <Card>
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className="font-semibold">{t('wallet.admin.demo.pspTitle')}</h2>
+          <Badge tone={psp.data?.refundFail ? 'red' : 'green'}>
+            <span data-testid="psp-refund-mode" data-fail={!!psp.data?.refundFail}>
+              {t(psp.data?.refundFail ? 'wallet.admin.demo.refundFailOn' : 'wallet.admin.demo.refundFailOff')}
+            </span>
+          </Badge>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="psp-refund-toggle"
+            onClick={async () => {
+              const next = await api.post<{ refundFail: boolean }>('/admin/demo/psp', {
+                refundFail: !psp.data?.refundFail,
+              });
+              qc.setQueryData(['demo', 'psp'], next);
+            }}
+          >
+            {t('wallet.admin.demo.toggle')}
+          </Button>
+        </div>
+      </Card>
       <h2 className="font-semibold">{t('auth.demo.accounts')}</h2>
       <Table
         head={[

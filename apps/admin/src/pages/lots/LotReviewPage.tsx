@@ -17,6 +17,7 @@ import {
 import { api } from '../../lib/api';
 import { useReasonDialog } from '../../lib/useReason';
 import { lotTone, type AdminLot } from './types';
+import { Admissions } from '../money/Admissions';
 
 const FIELD_LABEL: Record<string, string> = {
   city: 'lots.seller.city',
@@ -39,6 +40,7 @@ export function LotReviewPage() {
   const l = q.data;
   const set = (v: AdminLot) => {
     qc.setQueryData(['admin', 'lot', id], v);
+    void qc.invalidateQueries({ queryKey: ['admin', 'lot', id, 'participations'] });
     void qc.invalidateQueries({ queryKey: ['admin', 'moderation'] });
     void qc.invalidateQueries({ queryKey: ['admin', 'lots'] });
   };
@@ -139,6 +141,7 @@ export function LotReviewPage() {
       </div>
       <Translations lot={l} onSaved={set} />
       {inModeration && <Publish lot={l} onSaved={set} />}
+      {l.auction && <Admissions lotId={l.id} />}
       <Card>
         <div className="flex flex-wrap gap-2">
           {inModeration && (

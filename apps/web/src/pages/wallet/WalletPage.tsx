@@ -1,0 +1,156 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Badge, Button, Card, Money, PageTitle, Table, Td, cx, currentLang, formatDateTime } from '@jso/ui';
+import { api } from '../../lib/api';
+import type { MyParticipation, WalletEntries, WalletView } from '../../lib/types';
+import { CabinetNav } from '../cabinet/CabinetPage';
+
+export const partTone = (s: string) =>
+  (({ PENDING_PAYMENT: 'yellow', ADMITTED: 'green', REJECTED: 'red', REFUNDED: 'gray', HELD_RUNNER_UP: 'blue', APPLIED_TO_DEAL: 'purple', FORFEITED: 'red' }) as const)[
+    s as 'ADMITTED'
+  ] ?? 'gray';
+const refundTone = (s: string) => (({ PENDING: 'yellow', PROCESSING: 'blue', SUCCEEDED: 'green', FAILED: 'yellow' }) as const)[s as 'PENDING'] ?? 'gray';
+
+/** «Кошелёк»: available / frozen (per lot) / history; every operation shows its basis and status (docs/06 §7). */
+export function WalletPage() {
+  const { t, i18n } = useTranslation();
+  const [page, setPage] = useState(1);
+  const w = useQuery({ queryKey: ['wallet', i18n.language], queryFn: () => api.get<WalletView>(`/me/wallet?lang=${currentLang()}`), refetchInterval: 5000 });
+  const h = useQuery({
+    queryKey: ['wallet-entries', page, i18n.language],
+    queryFn: () => api.get<WalletEntries>(`/me/wallet/entries?page=${page}&lang=${currentLang()}`),
+    refetchInterval: 5000,
+  });
+  const pages = h.data ? Math.max(1, Math.ceil(h.data.total / h.data.pageSize)) : 1;
+  return (
+    <div className="space-y-4">
+      <PageTitle>{t('wallet.page.title')}</PageTitle>
+      <CabinetNav />
+      <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
+        <Card>
+          <div className="text-sm text-slate-500">{t('wallet.page.available')}</div>
+          <Money tiyn={w.data?.availableTiyn ?? 0} className="text-2xl font-bold" />
+          <div className="text-xs text-slate-500">{t('wallet.page.availableHint')}</div>
+        </Card>
+        <Card>
+          <div className="text-sm text-slate-500">{t('wallet.page.frozen')}</div>
+          <span data-testid="wallet-frozen">
+            <Money tiyn={w.data?.frozenTiyn ?? 0} className="text-2xl font-bold" />
+          </span>
+          <div className="text-xs text-slate-500">{t('wallet.page.frozenHint')}</div>
+        </Card>
+      </div>
+      <Card>
+        <h2 className="mb-2 font-semibold">{t('wallet.page.holds')}</h2>
+        {w.data?.holds.length === 0 && <p className="text-sm text-slate-500">{t('wallet.page.noHolds')}</p>}
+        <ul className="divide-y divide-slate-100" data-testid="wallet-holds">
+          {(w.data?.holds ?? []).map((x) => (
+            <li key={x.holdRef} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+              <div className="min-w-0">
+                <div className="text-slate-500">{t('wallet.page.holdParticipation')}</div>
+                {x.lotId ? (
+                  <Link to={`/lots/${x.lotId}`} className="font-medium text-brand-700">
+                    {x.lotTitle}
+                  </Link>
+                ) : (
+                  x.lotTitle
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {x.status && <Badge tone={partTone(x.status)}>{t(`wallet.participationStatus.${x.status}`)}</Badge>}
+                <Money tiyn={x.amountTiyn} className="font-semibold" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <div>
+        <h2 className="mb-2 font-semibold">{t('wallet.page.history')}</h2>
+        <Table
+          head={[t('wallet.page.colDate'), t('wallet.page.colOperation'), t('wallet.page.colBasis'), t('wallet.page.colAmount'), t('wallet.page.colStatus')]}
+          empty={h.data?.items.length === 0 ? <p className="p-3 text-sm text-slate-500">{t('wallet.page.noHistory')}</p> : undefined}
+        >
+          {(h.data?.items ?? []).map((e) => (
+            <tr key={e.id} data-testid="wallet-entry">
+              <Td className="whitespace-nowrap">{formatDateTime(e.at)}</Td>
+              <Td>{t(`wallet.entryType.${e.type}`)}</Td>
+              <Td>
+                {e.lotId ? (
+                  <Link to={`/lots/${e.lotId}`} className="text-brand-700">
+                    {e.lotTitle}
+                  </Link>
+                ) : (
+                  '—'
+                )}
+              </Td>
+              <Td className={cx('whitespace-nowrap font-medium', e.amountTiyn < 0 ? 'text-slate-700' : 'text-green-700')}>
+                {e.amountTiyn > 0 ? '+' : ''}
+                <Money tiyn={e.amountTiyn} />
+                <div className="text-xs font-normal text-slate-500">{t(`wallet.accountKind.${e.account}`)}</div>
+              </Td>
+              <Td>
+                {e.refundStatus ? (
+                  <Badge tone={refundTone(e.refundStatus)}>
+                    {t('wallet.page.refundTo')}: {t(`wallet.refundStatus.${e.refundStatus}`)}
+                  </Badge>
+                ) : (
+                  <Badge tone="green">{t('wallet.refundStatus.SUCCEEDED')}</Badge>
+                )}
+              </Td>
+            </tr>
+          ))}
+        </Table>
+        {pages > 1 && (
+          <div className="mt-2 flex items-center justify-end gap-2 text-sm">
+            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              ←
+            </Button>
+            {page} / {pages}
+            <Button variant="secondary" disabled={page >= pages} onClick={() => setPage((p) => p + 1)}>
+              →
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** «Мои участия»: every auction the user applied to, with the admission status and the bidder name. */
+export function ParticipationsPage() {
+  const { t, i18n } = useTranslation();
+  const q = useQuery({ queryKey: ['my-participations', i18n.language], queryFn: () => api.get<MyParticipation[]>(`/me/participations?lang=${currentLang()}`) });
+  return (
+    <div className="space-y-4">
+      <PageTitle>{t('wallet.parts.title')}</PageTitle>
+      <CabinetNav />
+      {q.data?.length === 0 && <Card>{t('wallet.parts.empty')}</Card>}
+      <div className="grid gap-3 md:grid-cols-2" data-testid="my-participations">
+        {(q.data ?? []).map((p) => (
+          <Link key={p.id} to={`/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 font-medium">{p.lotTitle}</div>
+              <Badge tone={partTone(p.status)}>{t(`wallet.participationStatus.${p.status}`)}</Badge>
+            </div>
+            <div className="mt-1 text-sm text-slate-600">
+              {t('wallet.parts.colAuction')}: {formatDateTime(p.startsAt)} · {t(`lots.auctionStatus.${p.auctionStatus}`)}
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span>
+                {t('wallet.parts.colDeposit')}: <Money tiyn={p.depositTiyn} className="font-semibold" />
+              </span>
+              {p.pseudonymNo && <span className="text-slate-600">{t('wallet.participate.pseudonym', { n: p.pseudonymNo })}</span>}
+            </div>
+            {p.refundStatus && (
+              <div className="mt-1 text-xs text-slate-500">
+                {t('wallet.page.refundTo')}: {t(`wallet.refundStatus.${p.refundStatus}`)}
+              </div>
+            )}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}

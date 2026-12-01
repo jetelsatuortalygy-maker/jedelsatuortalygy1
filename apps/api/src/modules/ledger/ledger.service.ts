@@ -1,0 +1,97 @@
+import { Injectable } from '@nestjs/common';
+import { NIL_UUID } from '@jso/shared';
+import { PrismaService, type Db } from '../../common/db/prisma.service';
+import { holdBalance, postEntry, type EntryInput } from './ledger.core';
+
+export interface Reconciliation {
+  ok: boolean;
+  /** Sum of all postings: must be zero. */
+  totalTiyn: bigint;
+  /** Accounts whose cached balance differs from the sum of their postings. */
+  cacheMismatches: Array<{ accountId: string; kind: string; cachedTiyn: bigint; postedTiyn: bigint }>;
+  unbalancedEntries: number;
+  /** Money at the provider by the ledger (−PSP_CLEARING) and by payments/refunds. */
+  clearingLedgerTiyn: bigint;
+  clearingExpectedTiyn: bigint;
+  refundsInFlightTiyn: bigint;
+}
+
+/** Ledger facade for business modules. `post` is the single entry point for money (CLAUDE.md §1.2). */
+@Injectable()
+export class LedgerService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  post(db: Db, entry: EntryInput) {
+    return postEntry(db, entry);
+  }
+
+  holdBalance(db: Db, userId: string, holdRef: string) {
+    return holdBalance(db, userId, holdRef);
+  }
+
+  async userBalances(userId: string, db: Db = this.prisma): Promise<{ availableTiyn: bigint; frozenTiyn: bigint }> {
+    const rows = await db.ledgerAccount.findMany({ where: { ownerType: 'USER', ownerId: userId } });
+    const of = (kind: string) => rows.find((r) => r.kind === kind)?.balanceTiyn ?? 0n;
+    return { availableTiyn: of('AVAILABLE'), frozenTiyn: of('FROZEN') };
+  }
+
+  /** Non-zero holds of a user: how much is frozen and under which participation/deal. */
+  async userHolds(userId: string, db: Db = this.prisma): Promise<Array<{ holdRef: string; amountTiyn: bigint }>> {
+    const acc = await db.ledgerAccount.findUnique({
+      where: { ownerType_ownerId_kind: { ownerType: 'USER', ownerId: userId, kind: 'FROZEN' } },
+    });
+    if (!acc) return [];
+    const groups = await db.posting.groupBy({ by: ['holdRef'], where: { accountId: acc.id }, _sum: { amountTiyn: true } });
+    return groups
+      .filter((g) => g.holdRef && (g._sum.amountTiyn ?? 0n) !== 0n)
+      .map((g) => ({ holdRef: g.holdRef as string, amountTiyn: g._sum.amountTiyn ?? 0n }));
+  }
+
+  async platformBalances(db: Db = this.prisma) {
+    const rows = await db.ledgerAccount.findMany({ where: { ownerId: NIL_UUID } });
+    const of = (kind: string) => rows.find((r) => r.kind === kind)?.balanceTiyn ?? 0n;
+    const users = await db.ledgerAccount.groupBy({ by: ['kind'], where: { ownerType: 'USER' }, _sum: { balanceTiyn: true } });
+    const sum = (kind: string) => users.find((u) => u.kind === kind)?._sum.balanceTiyn ?? 0n;
+    return {
+      platformRevenueTiyn: of('PLATFORM_REVENUE'),
+      pspClearingTiyn: of('PSP_CLEARING'),
+      sellerFeeDebtTiyn: of('SELLER_FEE_DEBT'),
+      usersFrozenTiyn: sum('FROZEN'),
+      usersAvailableTiyn: sum('AVAILABLE'),
+    };
+  }
+
+  /**
+   * Daily reconciliation (docs/03, docs/06 §1): cached balances against postings, every entry balanced,
+   * and the provider money by the ledger against payments minus refunds.
+   */
+  async reconcile(db: Db = this.prisma): Promise<Reconciliation> {
+    const total = await db.posting.aggregate({ _sum: { amountTiyn: true } });
+    const mism = await db.$queryRaw<Array<{ id: string; kind: string; cached: bigint; posted: bigint }>>`
+      SELECT a.id, a.kind, a.balance_tiyn AS cached, COALESCE(SUM(p.amount_tiyn), 0)::bigint AS posted
+      FROM ledger_accounts a LEFT JOIN postings p ON p.account_id = a.id
+      GROUP BY a.id HAVING a.balance_tiyn <> COALESCE(SUM(p.amount_tiyn), 0)`;
+    const unbalanced = await db.$queryRaw<Array<{ n: bigint }>>`
+      SELECT COUNT(*)::bigint AS n FROM (
+        SELECT e.id FROM journal_entries e LEFT JOIN postings p ON p.entry_id = e.id
+        GROUP BY e.id HAVING COALESCE(SUM(p.amount_tiyn), 0) <> 0 OR COUNT(p.id) < 2) t`;
+    const clearing = await db.ledgerAccount.findFirst({ where: { ownerType: 'EXTERNAL', kind: 'PSP_CLEARING' } });
+    const paid = await db.payment.aggregate({ where: { status: { in: ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'] } }, _sum: { paidTiyn: true } });
+    const refunds = await db.refund.groupBy({ by: ['status'], _sum: { amountTiyn: true } });
+    const refunded = refunds.reduce((s, r) => s + (r._sum.amountTiyn ?? 0n), 0n);
+    const inFlight = refunds.filter((r) => r.status !== 'SUCCEEDED').reduce((s, r) => s + (r._sum.amountTiyn ?? 0n), 0n);
+    const clearingLedger = -(clearing?.balanceTiyn ?? 0n);
+    const clearingExpected = (paid._sum.paidTiyn ?? 0n) - refunded;
+    const totalTiyn = total._sum.amountTiyn ?? 0n;
+    const unbalancedEntries = Number(unbalanced[0]?.n ?? 0n);
+    return {
+      ok: totalTiyn === 0n && mism.length === 0 && unbalancedEntries === 0 && clearingLedger === clearingExpected,
+      totalTiyn,
+      cacheMismatches: mism.map((m) => ({ accountId: m.id, kind: m.kind, cachedTiyn: m.cached, postedTiyn: m.posted })),
+      unbalancedEntries,
+      clearingLedgerTiyn: clearingLedger,
+      clearingExpectedTiyn: clearingExpected,
+      refundsInFlightTiyn: inFlight,
+    };
+  }
+}

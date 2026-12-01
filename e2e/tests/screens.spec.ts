@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
-import { ADMIN, adminDemoLogin, publishOpenLot, siteLogin } from './helpers';
+import { ADMIN, adminDemoLogin, publishOpenLot, siteDemoLogin, siteLogin } from './helpers';
 
 /**
  * Screenshots for the customer (not a check): `SCREENS_DIR=/path pnpm test:e2e -- --grep @screens`.
@@ -90,5 +90,64 @@ test.describe('screens @screens', () => {
     await page.getByTestId('lot-tile').first().click();
     await page.getByTestId('lot-title').waitFor();
     await shot(page, `${p}31-lot-page`);
+
+    // stage 4: deposit → admission → wallet (buyer 4 on desktop, buyer 1 on mobile), then the admin side
+    const bctx = await browser.newContext({
+      locale: 'ru-RU',
+      viewport: page.viewportSize() ?? undefined,
+      deviceScaleFactor: 2,
+    });
+    const buyer = await bctx.newPage();
+    await siteDemoLogin(buyer, p ? 'buyer1' : 'buyer4');
+    let lotId = '';
+    if (!p) {
+      await buyer.goto('/');
+      await buyer.getByTestId('lot-tile').filter({ hasText: 'Самал-2' }).first().click();
+      await buyer.getByTestId('lot-title').waitFor();
+      lotId = buyer.url().split('/').pop()!;
+      await buyer.getByTestId('participate').click();
+      await buyer.getByTestId('participate-lot').waitFor();
+      await buyer.getByTestId('accept-DEPOSIT_TERMS').check();
+      await buyer.getByTestId('accept-PUBLIC_OFFER').check();
+      await shot(buyer, '40-participate');
+      await buyer.getByTestId('pay-deposit').click();
+      await buyer.getByTestId('demo-pay-success').waitFor();
+      await shot(buyer, '41-demo-pay');
+      await buyer.getByTestId('demo-pay-success').click();
+      await buyer.getByTestId('admitted-name').waitFor();
+      await shot(buyer, '42-admitted');
+    }
+    await buyer.goto('/cabinet/wallet');
+    await buyer.getByTestId('wallet-entry').first().waitFor();
+    await shot(buyer, `${p}43-wallet`);
+    await buyer.goto('/cabinet/participations');
+    await buyer.getByTestId('my-participations').waitFor();
+    await shot(buyer, `${p}44-my-participations`);
+    await bctx.close();
+
+    if (!p) {
+      const actx = await browser.newContext({ locale: 'ru-RU', deviceScaleFactor: 2 });
+      const adm = await actx.newPage();
+      await adminDemoLogin(adm, 'admin1');
+      await adm.goto(`${ADMIN}/lots/${lotId}`);
+      await adm.getByTestId('admission-row').first().waitFor();
+      await shot(adm, '45-admin-admissions');
+      await adm.goto(`${ADMIN}/payments`);
+      await adm.getByTestId('payment-row').first().waitFor();
+      await shot(adm, '46-admin-payments');
+      await adm.goto(`${ADMIN}/finance`);
+      await adm.getByTestId('journal-row').first().waitFor();
+      await shot(adm, '47-admin-finance');
+      await adm.goto(`${ADMIN}/lots/${lotId}`);
+      await adm.getByTestId('withdraw').click();
+      await adm.getByTestId('reason-input').fill('Продавец попросил снять квартиру с торгов');
+      await adm.getByTestId('reason-confirm').click();
+      await adm.goto(`${ADMIN}/payments`);
+      await adm.getByTestId('tab-refunds').click();
+      await adm.getByTestId('refund-row').first().waitFor();
+      await adm.waitForTimeout(4000);
+      await shot(adm, '48-admin-refunds');
+      await actx.close();
+    }
   });
 });

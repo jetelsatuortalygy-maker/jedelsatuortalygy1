@@ -15,6 +15,10 @@ import { NcaLayerEdsProvider } from './eds/eds.ncalayer';
 import { STORAGE_PROVIDER } from './storage/storage.port';
 import { LocalStorage } from './storage/storage.local';
 import { S3Storage } from './storage/storage.s3';
+import { RedisService } from '../common/redis/redis.service';
+import { PAYMENT_PROVIDER } from './payments/payment.port';
+import { PaymentSimulator } from './payments/payment.simulator';
+import { FreedomPayProvider } from './payments/payment.freedompay';
 
 /** Chooses real adapters or simulators from env (docs/02 «Провайдеры»). Business code depends on ports only. */
 @Global()
@@ -54,7 +58,15 @@ import { S3Storage } from './storage/storage.s3';
             })
           : new LocalStorage(resolve(process.cwd(), env.STORAGE_LOCAL_DIR), env.SESSION_SECRET),
     },
+    {
+      provide: PAYMENT_PROVIDER,
+      inject: [ENV, PrismaService, RedisService],
+      useFactory: (env: Env, prisma: PrismaService, redis: RedisService) =>
+        env.PAYMENT_PROVIDER === 'freedompay'
+          ? new FreedomPayProvider(env.FREEDOMPAY_BASE_URL, env.FREEDOMPAY_MERCHANT_ID ?? '', env.FREEDOMPAY_SECRET_KEY ?? '', env.FREEDOMPAY_TESTING_MODE)
+          : new PaymentSimulator(prisma, redis.client, env.PAYMENT_SIMULATOR_SECRET, env.PUBLIC_WEB_URL, env.NODE_ENV === 'test' ? 0 : 3000),
+    },
   ],
-  exports: [IDENTITY_PROVIDER, SMS_PROVIDER, EDS_PROVIDER, STORAGE_PROVIDER],
+  exports: [IDENTITY_PROVIDER, SMS_PROVIDER, EDS_PROVIDER, STORAGE_PROVIDER, PAYMENT_PROVIDER],
 })
 export class ProvidersModule {}

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -33,6 +33,7 @@ export function CabinetPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('auth.cabinet.title')}</PageTitle>
+      <CabinetNav />
       {me.status !== 'ACTIVE' && (
         <Alert tone={me.status === 'BANNED' ? 'red' : 'yellow'} title={t(`auth.status.user.${me.status}`)}>
           {me.frozenReason}
@@ -351,5 +352,33 @@ function NotificationsCard() {
         ))}
       </ul>
     </Card>
+  );
+}
+
+/** Sections of the cabinet: flats for sale, auctions the user takes part in, the wallet. */
+export function CabinetNav() {
+  const { t } = useTranslation();
+  const items = [
+    { to: '/cabinet', label: t('common.nav.cabinet'), id: 'cabinet' },
+    { to: '/cabinet/lots', label: t('common.nav.myLots'), id: 'lots' },
+    { to: '/cabinet/participations', label: t('common.nav.participations'), id: 'participations' },
+    { to: '/cabinet/wallet', label: t('common.nav.wallet'), id: 'wallet' },
+  ];
+  return (
+    <nav className="-mt-1 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200" data-testid="cabinet-nav">
+      {items.map((i) => (
+        <NavLink
+          key={i.id}
+          to={i.to}
+          end
+          data-testid={`cabinet-nav-${i.id}`}
+          className={({ isActive }) =>
+            `whitespace-nowrap border-b-2 px-3 py-2 text-sm ${isActive ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`
+          }
+        >
+          {i.label}
+        </NavLink>
+      ))}
+    </nav>
   );
 }

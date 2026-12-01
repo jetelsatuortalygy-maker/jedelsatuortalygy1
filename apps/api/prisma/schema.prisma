@@ -27,15 +27,17 @@ model User {
 
   demoAccount Boolean @default(false) @map("demo_account") // seed account: universal code 000000 in demo mode only
 
-  sessions      Session[]
-  notifications Notification[]
-  consents      Consent[]
-  person        PersonProfile?
-  phones        Phone[]
-  memberships   OrganizationMember[]
-  knownDevices  KnownDevice[]
-  lots          Lot[]
-  adminMfa      AdminMfa?
+  sessions       Session[]
+  notifications  Notification[]
+  consents       Consent[]
+  person         PersonProfile?
+  phones         Phone[]
+  memberships    OrganizationMember[]
+  knownDevices   KnownDevice[]
+  lots           Lot[]
+  adminMfa       AdminMfa?
+  participations Participation[]
+  payments       Payment[]
 
   @@map("users")
 }
@@ -468,26 +470,27 @@ model LotTranslation {
 
 /// Auction of a published lot (bidding arrives in stage 5). Status machine: packages/shared/src/domain/lot.ts.
 model Auction {
-  id                    String    @id @default(uuid(7)) @db.Uuid
-  lotId                 String    @unique @map("lot_id") @db.Uuid
-  lot                   Lot       @relation(fields: [lotId], references: [id])
-  status                String    @default("SCHEDULED") // SCHEDULED | RUNNING | PAUSED | FINISHED | FAILED | CANCELLED
-  startsAt              DateTime  @map("starts_at") @db.Timestamptz(3)
-  firstBidDeadlineAt    DateTime  @map("first_bid_deadline_at") @db.Timestamptz(3)
-  endsAt                DateTime? @map("ends_at") @db.Timestamptz(3)
-  startPriceTenge       BigInt    @map("start_price_tenge")
-  currentPriceTenge     BigInt?   @map("current_price_tenge")
-  leaderParticipationId String?   @map("leader_participation_id") @db.Uuid
-  winnerParticipationId String?   @map("winner_participation_id") @db.Uuid
-  bidsCount             Int       @default(0) @map("bids_count")
-  version               Int       @default(0)
-  rulesVersion          Int       @map("rules_version")
-  pausedAt              DateTime? @map("paused_at") @db.Timestamptz(3)
-  pausedReason          String?   @map("paused_reason")
-  finishedAt            DateTime? @map("finished_at") @db.Timestamptz(3)
-  cancelReason          String?   @map("cancel_reason")
-  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                    String          @id @default(uuid(7)) @db.Uuid
+  lotId                 String          @unique @map("lot_id") @db.Uuid
+  lot                   Lot             @relation(fields: [lotId], references: [id])
+  status                String          @default("SCHEDULED") // SCHEDULED | RUNNING | PAUSED | FINISHED | FAILED | CANCELLED
+  startsAt              DateTime        @map("starts_at") @db.Timestamptz(3)
+  firstBidDeadlineAt    DateTime        @map("first_bid_deadline_at") @db.Timestamptz(3)
+  endsAt                DateTime?       @map("ends_at") @db.Timestamptz(3)
+  startPriceTenge       BigInt          @map("start_price_tenge")
+  currentPriceTenge     BigInt?         @map("current_price_tenge")
+  leaderParticipationId String?         @map("leader_participation_id") @db.Uuid
+  winnerParticipationId String?         @map("winner_participation_id") @db.Uuid
+  bidsCount             Int             @default(0) @map("bids_count")
+  version               Int             @default(0)
+  rulesVersion          Int             @map("rules_version")
+  pausedAt              DateTime?       @map("paused_at") @db.Timestamptz(3)
+  pausedReason          String?         @map("paused_reason")
+  finishedAt            DateTime?       @map("finished_at") @db.Timestamptz(3)
+  cancelReason          String?         @map("cancel_reason")
+  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  participations        Participation[]
 
   @@index([status, startsAt])
   @@map("auctions")
@@ -509,4 +512,157 @@ model Quarantine {
   @@index([assetId, status])
   @@index([cadastralNumber, status])
   @@map("quarantines")
+}
+
+// ───────────────────────── Money: ledger, payments, admission (stage 4) ─────────────────────────
+
+/// Admission of a user to one auction. Status machine: packages/shared/src/domain/participation.ts.
+model Participation {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  auctionId            String    @map("auction_id") @db.Uuid
+  auction              Auction   @relation(fields: [auctionId], references: [id])
+  userId               String    @map("user_id") @db.Uuid
+  user                 User      @relation(fields: [userId], references: [id])
+  actingOrgId          String?   @map("acting_org_id") @db.Uuid
+  status               String    @default("PENDING_PAYMENT") // PENDING_PAYMENT | ADMITTED | REJECTED | REFUNDED | HELD_RUNNER_UP | APPLIED_TO_DEAL | FORFEITED
+  rulesAcceptedVersion Int       @map("rules_accepted_version")
+  depositTermsVersion  Int       @map("deposit_terms_version")
+  publicOfferVersion   Int       @map("public_offer_version")
+  depositTiyn          BigInt    @map("deposit_tiyn")
+  depositPaymentId     String?   @map("deposit_payment_id") @db.Uuid
+  pseudonymNo          Int?      @map("pseudonym_no")
+  admittedAt           DateTime? @map("admitted_at") @db.Timestamptz(3)
+  reason               String?
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  payments             Payment[]
+  refunds              Refund[]
+
+  @@unique([auctionId, userId])
+  @@unique([auctionId, pseudonymNo])
+  @@index([userId])
+  @@map("participations")
+}
+
+/// Internal account. Platform/external accounts use the nil UUID as owner.
+model LedgerAccount {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  ownerType   String    @map("owner_type") // USER | PLATFORM | EXTERNAL
+  ownerId     String    @default("00000000-0000-0000-0000-000000000000") @map("owner_id") @db.Uuid
+  kind        String // AVAILABLE | FROZEN | PLATFORM_REVENUE | PSP_CLEARING | SELLER_FEE_DEBT
+  currency    String    @default("KZT")
+  balanceTiyn BigInt    @default(0) @map("balance_tiyn") // cache, maintained only by the postings trigger
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  postings    Posting[]
+
+  @@unique([ownerType, ownerId, kind])
+  @@map("ledger_accounts")
+}
+
+/// One money movement. Immutable; the sum of its postings is always zero (trigger + code).
+model JournalEntry {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  type           String // DEPOSIT_IN | DEPOSIT_REFUND | DEPOSIT_TO_SELLER | FEE_CHARGE | PENALTY_SPLIT | PAYOUT | ADJUSTMENT
+  refType        String    @map("ref_type")
+  refId          String    @map("ref_id") @db.Uuid
+  idempotencyKey String    @unique @map("idempotency_key")
+  createdBy      String?   @map("created_by") @db.Uuid
+  approvedBy     String?   @map("approved_by") @db.Uuid
+  memo           String?
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  postings       Posting[]
+
+  @@index([refType, refId])
+  @@index([createdAt])
+  @@map("journal_entries")
+}
+
+model Posting {
+  id         String        @id @default(uuid(7)) @db.Uuid
+  entryId    String        @map("entry_id") @db.Uuid
+  entry      JournalEntry  @relation(fields: [entryId], references: [id])
+  accountId  String        @map("account_id") @db.Uuid
+  account    LedgerAccount @relation(fields: [accountId], references: [id])
+  amountTiyn BigInt        @map("amount_tiyn")
+  holdRef    String?       @map("hold_ref") @db.Uuid // participation/deal id for frozen money
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([entryId])
+  @@index([accountId, holdRef])
+  @@index([accountId, createdAt])
+  @@map("postings")
+}
+
+model Payment {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  user              User          @relation(fields: [userId], references: [id])
+  participationId   String        @map("participation_id") @db.Uuid
+  participation     Participation @relation(fields: [participationId], references: [id])
+  provider          String
+  providerPaymentId String?       @map("provider_payment_id")
+  amountTiyn        BigInt        @map("amount_tiyn")
+  paidTiyn          BigInt?       @map("paid_tiyn")
+  status            String        @default("CREATED") // CREATED | PENDING | PAID | FAILED | REFUNDED | PARTIALLY_REFUNDED
+  rawStatus         String?       @map("raw_status")
+  redirectUrl       String?       @map("redirect_url")
+  paidAt            DateTime?     @map("paid_at") @db.Timestamptz(3)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  refunds           Refund[]
+
+  @@unique([provider, providerPaymentId])
+  @@index([participationId])
+  @@index([status, createdAt])
+  @@map("payments")
+}
+
+/// Return of a deposit to the same card (refund of the original provider transaction).
+model Refund {
+  id               String        @id @default(uuid(7)) @db.Uuid
+  paymentId        String        @map("payment_id") @db.Uuid
+  payment          Payment       @relation(fields: [paymentId], references: [id])
+  participationId  String        @map("participation_id") @db.Uuid
+  participation    Participation @relation(fields: [participationId], references: [id])
+  amountTiyn       BigInt        @map("amount_tiyn")
+  status           String        @default("PENDING") // PENDING | PROCESSING | SUCCEEDED | FAILED
+  providerRefundId String?       @map("provider_refund_id")
+  idempotencyKey   String        @unique @map("idempotency_key")
+  reason           String
+  attempts         Int           @default(0)
+  lastError        String?       @map("last_error")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt      DateTime?     @map("completed_at") @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@map("refunds")
+}
+
+model WebhookEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  provider    String
+  eventId     String    @map("event_id")
+  raw         String
+  signatureOk Boolean   @map("signature_ok")
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([provider, eventId])
+  @@map("webhook_events")
+}
+
+/// State of the payment simulator (demo only): what a real provider keeps on its side.
+model DemoPspOperation {
+  id          String   @id // sim_pay_… / sim_ref_…
+  kind        String // PAYMENT | REFUND
+  orderId     String   @map("order_id")
+  amountTiyn  BigInt   @map("amount_tiyn")
+  description String   @default("")
+  returnUrl   String   @default("") @map("return_url")
+  status      String   @default("PENDING") // PENDING | PAID | FAILED | SUCCEEDED
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("demo_psp_operations")
 }

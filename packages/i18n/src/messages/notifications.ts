@@ -113,6 +113,99 @@ export const notifications = {
       zh: '“{{title}}”：{{reason}}。',
     },
   },
+  ADMISSION_GRANTED: {
+    title: {
+      ru: 'Вы допущены к торгам',
+      kk: 'Сіз саудаға жіберілдіңіз',
+      en: 'You are admitted to the auction',
+      zh: '您已获准参与拍卖',
+    },
+    body: {
+      ru: 'Задаток {{amount}} получен. Лот «{{title}}». Ваше имя на торгах: {{name}}.',
+      kk: 'Кепілақы {{amount}} алынды. Лот «{{title}}». Сауда кезіндегі атыңыз: {{name}}.',
+      en: 'Deposit {{amount}} received. Lot “{{title}}”. Your name in the auction: {{name}}.',
+      zh: '已收到保证金{{amount}}。拍品“{{title}}”。您在拍卖中的名称：{{name}}。',
+    },
+  },
+  PAYMENT_FAILED: {
+    title: {
+      ru: 'Оплата задатка не прошла',
+      kk: 'Кепілақы төлемі өтпеді',
+      en: 'Deposit payment failed',
+      zh: '保证金支付未成功',
+    },
+    body: {
+      ru: 'Лот «{{title}}». Деньги не списаны, попробуйте ещё раз.',
+      kk: 'Лот «{{title}}». Ақша есептен шығарылған жоқ, қайталап көріңіз.',
+      en: 'Lot “{{title}}”. No money was charged, please try again.',
+      zh: '拍品“{{title}}”。未扣款，请重试。',
+    },
+  },
+  ADMISSION_REJECTED: {
+    title: {
+      ru: 'Заявка на участие отклонена',
+      kk: 'Қатысуға өтінім қабылданбады',
+      en: 'Application to take part rejected',
+      zh: '参拍申请被拒绝',
+    },
+    body: {
+      ru: 'Лот «{{title}}». Задаток {{amount}} будет возвращён на карту.',
+      kk: 'Лот «{{title}}». Кепілақы {{amount}} картаға қайтарылады.',
+      en: 'Lot “{{title}}”. The deposit of {{amount}} will be returned to your card.',
+      zh: '拍品“{{title}}”。保证金{{amount}}将退回您的银行卡。',
+    },
+  },
+  DEPOSIT_REFUND_STARTED: {
+    title: {
+      ru: 'Задаток возвращается',
+      kk: 'Кепілақы қайтарылып жатыр',
+      en: 'Deposit is being returned',
+      zh: '保证金正在退还',
+    },
+    body: {
+      ru: 'Возвращаем {{amount}} на вашу карту. Лот «{{title}}».',
+      kk: '{{amount}} сомасын картаңызға қайтарып жатырмыз. Лот «{{title}}».',
+      en: 'We are returning {{amount}} to your card. Lot “{{title}}”.',
+      zh: '正在将{{amount}}退回您的银行卡。拍品“{{title}}”。',
+    },
+  },
+  DEPOSIT_REFUND_DONE: {
+    title: { ru: 'Задаток возвращён', kk: 'Кепілақы қайтарылды', en: 'Deposit refunded', zh: '保证金已退还' },
+    body: {
+      ru: 'Банк подтвердил возврат {{amount}}. Лот «{{title}}».',
+      kk: 'Банк {{amount}} қайтарылғанын растады. Лот «{{title}}».',
+      en: 'The bank confirmed the refund of {{amount}}. Lot “{{title}}”.',
+      zh: '银行已确认退还{{amount}}。拍品“{{title}}”。',
+    },
+  },
+  REFUND_FAILED: {
+    title: {
+      ru: 'Возврат задатка не прошёл',
+      kk: 'Кепілақы қайтарылмады',
+      en: 'Deposit refund failed',
+      zh: '保证金退还失败',
+    },
+    body: {
+      ru: 'Банк отклонил возврат {{amount}}. Нужна повторная попытка в разделе «Платежи и возвраты».',
+      kk: 'Банк {{amount}} қайтаруынан бас тартты. «Төлемдер мен қайтарулар» бөлімінде қайталау қажет.',
+      en: 'The bank declined the refund of {{amount}}. A retry is needed in the “Payments and refunds” section.',
+      zh: '银行拒绝了{{amount}}的退款。需在“支付与退款”栏目中重试。',
+    },
+  },
+  LEDGER_MISMATCH: {
+    title: {
+      ru: 'Сверка денег не сошлась',
+      kk: 'Ақша салыстыруы сәйкес келмеді',
+      en: 'Money reconciliation does not match',
+      zh: '资金对账不一致',
+    },
+    body: {
+      ru: 'Найдены расхождения в учёте денег. Откройте раздел «Финансы».',
+      kk: 'Ақшаны есепке алуда алшақтықтар табылды. «Қаржы» бөлімін ашыңыз.',
+      en: 'Discrepancies were found in the money records. Open the “Finance” section.',
+      zh: '资金记录中发现差异，请打开“财务”栏目。',
+    },
+  },
 } satisfies MessageTree;
 
 /** SMS texts: `sms.<TYPE>`. Short; codes are never logged. */
