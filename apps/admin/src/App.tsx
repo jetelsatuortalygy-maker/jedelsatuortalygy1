@@ -18,6 +18,8 @@ import { CalendarPage } from './pages/lots/CalendarPage';
 import { LotReviewPage } from './pages/lots/LotReviewPage';
 import { PaymentsPage } from './pages/money/PaymentsPage';
 import { FinancePage } from './pages/money/FinancePage';
+import { MonitorPage } from './pages/auction/MonitorPage';
+import { AuctionBidsPage } from './pages/auction/AuctionBidsPage';
 import { MENU } from './menu';
 
 const READY: Record<string, JSX.Element> = {
@@ -33,6 +35,7 @@ const READY: Record<string, JSX.Element> = {
   calendar: <CalendarPage />,
   payments: <PaymentsPage />,
   finance: <FinancePage />,
+  monitor: <MonitorPage />,
 };
 
 export function App() {
@@ -49,6 +52,7 @@ export function App() {
         <Route index element={<DashboardPage />} />
         <Route path="users/:id" element={<UserCardPage />} />
         <Route path="lots/:id" element={<LotReviewPage />} />
+        <Route path="auctions/:id" element={<AuctionBidsPage />} />
         {MENU.filter((m) => m.path !== '/').map((m) => (
           <Route
             key={m.key}
