@@ -54,12 +54,15 @@ export async function resetDb(ctx: TestCtx): Promise<void> {
 // ─────────── stage 2 helpers ───────────
 import request from 'supertest';
 import { CryptoService } from '../src/common/crypto/crypto.service';
+import { seedDemoLots } from '../src/seed/demo-lots';
 import { OutboxWorker } from '../src/common/outbox/outbox.worker';
 import { seedDemoUsers } from '../src/seed/demo-users';
 import { RedisService } from '../src/common/redis/redis.service';
 
 export async function seedDemo(ctx: TestCtx): Promise<Record<string, string>> {
-  return seedDemoUsers(ctx.prisma, ctx.get(CryptoService));
+  const ids = await seedDemoUsers(ctx.prisma, ctx.get(CryptoService));
+  await seedDemoLots(ctx.prisma, ids);
+  return ids;
 }
 
 export async function drain(ctx: TestCtx): Promise<void> {
@@ -88,6 +91,8 @@ export interface Agent {
   post: (url: string, body?: unknown, headers?: Record<string, string>) => request.Test;
   get: (url: string) => request.Test;
   del: (url: string) => request.Test;
+  put: (url: string, body?: unknown) => request.Test;
+  patch: (url: string, body?: unknown) => request.Test;
 }
 
 /** Supertest agent that keeps cookies and sends the CSRF header automatically. */
@@ -104,6 +109,8 @@ export function agentFor(ctx: TestCtx, kind: 'USER' | 'ADMIN' = 'USER'): Agent {
     post: (url, body, headers = {}) => agent.post(url).set({ 'X-CSRF-Token': csrf(), ...headers }).send((body ?? {}) as object),
     get: (url) => agent.get(url),
     del: (url) => agent.delete(url).set('X-CSRF-Token', csrf()),
+    put: (url, body) => agent.put(url).set('X-CSRF-Token', csrf()).send((body ?? {}) as object),
+    patch: (url, body) => agent.patch(url).set('X-CSRF-Token', csrf()).send((body ?? {}) as object),
   };
 }
 

@@ -6,3 +6,5 @@ export * from './errors';
 export * from './meta';
 export * from './domain/iin';
 export * from './schemas/auth';
+export * from './domain/lot';
+export * from './schemas/lots';
