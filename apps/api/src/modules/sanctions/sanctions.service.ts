@@ -1,0 +1,47 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService, type Db } from '../../common/db/prisma.service';
+import { ClockService } from '../../common/clock/clock.service';
+import { DomainError } from '../../common/errors/domain-error';
+
+export type SubjectType = 'IIN' | 'BIN' | 'IP' | 'EDS';
+
+/**
+ * Registry checks (docs/01 §6). Checked at login, acting-subject switch, admission, every bid,
+ * lot creation and payouts. Repeated registration of the same ИИН/БИН cannot bypass a ban (HMAC lookup).
+ */
+@Injectable()
+export class SanctionsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: ClockService,
+  ) {}
+
+  async activeBan(type: SubjectType, subjectHash: string, db: Db = this.prisma) {
+    const now = this.clock.now();
+    return db.blacklistedEntity.findFirst({
+      where: {
+        subjectType: type,
+        subjectHash,
+        status: 'ACTIVE',
+        startsAt: { lte: now },
+        OR: [{ permanent: true }, { endsAt: { gt: now } }],
+      },
+      orderBy: { startsAt: 'desc' },
+    });
+  }
+
+  /** Throws ACCOUNT_BANNED with the reason if any of the subjects is banned. */
+  async assertNotBanned(subjects: Array<{ type: SubjectType; hash: string | null | undefined }>, db: Db = this.prisma): Promise<void> {
+    for (const s of subjects) {
+      if (!s.hash) continue;
+      const ban = await this.activeBan(s.type, s.hash, db);
+      if (ban) {
+        throw new DomainError('ACCOUNT_BANNED', 403, {
+          reason: ban.reason,
+          subjectType: s.type,
+          until: ban.permanent ? null : ban.endsAt?.toISOString(),
+        });
+      }
+    }
+  }
+}

@@ -9,7 +9,7 @@ describe('CryptoService', () => {
   it('encrypts/decrypts with versioned keys and supports rotation', () => {
     const old = new CryptoService({ PII_ENC_KEYS: `v1:${k1}`, PII_HMAC_KEY: hmac });
     const ct = old.encrypt('990101300013');
-    expect(ct.toString('utf8')).not.toContain('990101300013');
+    expect(Buffer.from(ct).toString('utf8')).not.toContain('990101300013');
     const rotated = new CryptoService({ PII_ENC_KEYS: `v1:${k1},v2:${k2}`, PII_HMAC_KEY: hmac });
     expect(rotated.decrypt(ct)).toBe('990101300013');
     expect(rotated.needsRotation(ct)).toBe(true);

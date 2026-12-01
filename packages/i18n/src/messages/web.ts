@@ -3,7 +3,12 @@ import type { MessageTree } from '../types';
 export const web = {
   rules: {
     title: { ru: 'Правила и помощь', kk: 'Ережелер мен көмек', en: 'Rules & help', zh: '规则与帮助' },
-    keyNumbers: { ru: 'Главное о торгах', kk: 'Сауда туралы негізгі', en: 'Auction essentials', zh: '拍卖要点' },
+    keyNumbers: {
+      ru: 'Главное о торгах',
+      kk: 'Сауда туралы негізгі',
+      en: 'Auction essentials',
+      zh: '拍卖要点',
+    },
     startPrice: {
       ru: 'Стартовая цена — {{pct}}% от базовой цены. Это минимальная цена продавца.',
       kk: 'Бастапқы баға — базалық бағаның {{pct}}%. Бұл сатушының ең төменгі бағасы.',
@@ -48,6 +53,11 @@ export const web = {
     },
     documents: { ru: 'Документы', kk: 'Құжаттар', en: 'Documents', zh: '文件' },
     version: { ru: 'Версия {{v}}', kk: '{{v}} нұсқа', en: 'Version {{v}}', zh: '第{{v}}版' },
-    operator: { ru: 'Оператор платформы', kk: 'Платформа операторы', en: 'Platform operator', zh: '平台运营方' },
+    operator: {
+      ru: 'Оператор платформы',
+      kk: 'Платформа операторы',
+      en: 'Platform operator',
+      zh: '平台运营方',
+    },
   },
 } satisfies MessageTree;

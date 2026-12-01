@@ -1,7 +1,12 @@
 import type { MessageTree } from '../types';
 
 export const common = {
-  appName: { ru: 'Жедел Сату Орталығы', kk: 'Жедел Сату Орталығы', en: 'Zhedel Satu Ortalygy', zh: 'Zhedel Satu Ortalygy' },
+  appName: {
+    ru: 'Жедел Сату Орталығы',
+    kk: 'Жедел Сату Орталығы',
+    en: 'Zhedel Satu Ortalygy',
+    zh: 'Zhedel Satu Ortalygy',
+  },
   tagline: {
     ru: 'Онлайн-торги квартирами в Казахстане',
     kk: 'Қазақстандағы пәтерлердің онлайн-саудасы',

@@ -21,7 +21,9 @@ export function DashboardPage() {
           </div>
           <div>
             <dt className="text-slate-500">{t('common.serverTime')}</dt>
-            <dd className="font-medium">{meta.data ? `${formatAlmaty(meta.data.serverTime)} (${t('common.almatyTime')})` : '—'}</dd>
+            <dd className="font-medium">
+              {meta.data ? `${formatAlmaty(meta.data.serverTime)} (${t('common.almatyTime')})` : '—'}
+            </dd>
           </div>
         </dl>
       </Card>

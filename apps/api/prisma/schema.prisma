@@ -25,9 +25,16 @@ model User {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  demoAccount    Boolean   @default(false) @map("demo_account") // seed account: universal code 000000 in demo mode only
+
   sessions      Session[]
   notifications Notification[]
   consents      Consent[]
+  person        PersonProfile?
+  phones        Phone[]
+  memberships   OrganizationMember[]
+  knownDevices  KnownDevice[]
+  adminMfa      AdminMfa?
 
   @@map("users")
 }
@@ -37,6 +44,7 @@ model Session {
   userId         String    @map("user_id") @db.Uuid
   user           User      @relation(fields: [userId], references: [id])
   tokenHash      String    @unique @map("token_hash")
+  csrfHash       String    @default("") @map("csrf_hash")
   sessionVersion Int       @map("session_version")
   kind           String    @default("USER") // USER | ADMIN
   mfaPassed      Boolean   @default(false) @map("mfa_passed")
@@ -169,4 +177,216 @@ model IdempotencyRecord {
 
   @@unique([scope, key])
   @@map("idempotency_records")
+}
+
+// ───────────────────────── Identity (stage 2) ─────────────────────────
+
+model PersonProfile {
+  userId          String    @id @map("user_id") @db.Uuid
+  user            User      @relation(fields: [userId], references: [id])
+  iinEnc          Bytes?    @map("iin_enc")
+  iinHash         String?   @unique @map("iin_hash")
+  certSubjectHash String?   @unique @map("cert_subject_hash") // non-residents (temporary ЭЦП)
+  fullName        String    @map("full_name")
+  birthDate       DateTime? @map("birth_date") @db.Date
+  isResident      Boolean   @default(true) @map("is_resident")
+  verifiedAt      DateTime  @map("verified_at") @db.Timestamptz(3)
+  verificationId  String?   @map("verification_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("person_profiles")
+}
+
+model Phone {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  user       User     @relation(fields: [userId], references: [id])
+  phoneEnc   Bytes    @map("phone_enc")
+  phoneHash  String   @map("phone_hash")
+  verifiedAt DateTime @map("verified_at") @db.Timestamptz(3)
+  isPrimary  Boolean  @default(true) @map("is_primary")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([phoneHash])
+  @@map("phones")
+}
+
+model IdentityVerification {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String?   @map("user_id") @db.Uuid
+  kind              String // PERSON | COMPANY | EDS
+  provider          String
+  providerRequestId String    @map("provider_request_id")
+  subjectEnc        Bytes?    @map("subject_enc") // encrypted ИИН/БИН being verified
+  subjectHash       String?   @map("subject_hash")
+  status            String    @default("PENDING") // PENDING | VERIFIED | REJECTED | RETRY
+  resultJson        Json?     @map("result_json") // allowed fields only (name, birth date, director…)
+  consentsJson      Json?     @map("consents_json") // documents accepted during registration
+  regTokenHash      String?   @map("reg_token_hash")
+  attempts          Int       @default(0)
+  errorCode         String?   @map("error_code")
+  responsesCount    Int       @default(0) @map("responses_count")
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt       DateTime? @map("completed_at") @db.Timestamptz(3)
+
+  @@unique([provider, providerRequestId])
+  @@index([subjectHash])
+  @@index([createdAt])
+  @@map("identity_verifications")
+}
+
+model Organization {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  binEnc          Bytes     @map("bin_enc")
+  binHash         String    @unique @map("bin_hash")
+  name            String
+  status          String    @default("ACTIVE") // ACTIVE | INACTIVE
+  directorIinHash String?   @map("director_iin_hash")
+  directorName    String?   @map("director_name")
+  verifiedAt      DateTime  @map("verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  members OrganizationMember[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  orgId          String       @map("org_id") @db.Uuid
+  org            Organization @relation(fields: [orgId], references: [id])
+  userId         String       @map("user_id") @db.Uuid
+  user           User         @relation(fields: [userId], references: [id])
+  role           String // DIRECTOR | REPRESENTATIVE
+  poaFileId      String?      @map("poa_file_id") @db.Uuid
+  validUntil     DateTime?    @map("valid_until") @db.Timestamptz(3)
+  status         String // ACTIVE | AWAITING_POA | PENDING_REVIEW | REJECTED | REVOKED
+  decidedBy      String?      @map("decided_by") @db.Uuid
+  decidedAt      DateTime?    @map("decided_at") @db.Timestamptz(3)
+  decisionReason String?      @map("decision_reason")
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([orgId, userId])
+  @@index([status])
+  @@map("organization_members")
+}
+
+model EntityRelation {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  subjectHash String   @map("subject_hash")
+  subjectType String   @map("subject_type") // BIN
+  relatedHash String   @map("related_hash")
+  relatedType String   @map("related_type") // IIN
+  relation    String // DIRECTOR | FOUNDER
+  source      String
+  quality     String   @default("EXACT") // EXACT | PARTIAL
+  actualAt    DateTime @map("actual_at") @db.Timestamptz(3)
+
+  @@unique([subjectHash, relatedHash, relation])
+  @@index([relatedHash])
+  @@map("entity_relations")
+}
+
+model KnownDevice {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  user            User     @relation(fields: [userId], references: [id])
+  fingerprintHash String   @map("fingerprint_hash")
+  firstSeenAt     DateTime @default(now()) @map("first_seen_at") @db.Timestamptz(3)
+
+  @@unique([userId, fingerprintHash])
+  @@map("known_devices")
+}
+
+model OtpCode {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  phoneHash   String    @map("phone_hash")
+  purpose     String // LOGIN | CONFIRM_ACTION | PHONE_BIND | ADMIN_LOGIN
+  codeHash    String    @map("code_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  attempts    Int       @default(0)
+  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(3)
+  actionRef   String?   @map("action_ref")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([phoneHash, purpose, createdAt])
+  @@map("otp_codes")
+}
+
+/// Lockout after too many wrong codes (per phone + purpose).
+model OtpLock {
+  phoneHash   String   @map("phone_hash")
+  purpose     String
+  lockedUntil DateTime @map("locked_until") @db.Timestamptz(3)
+
+  @@id([phoneHash, purpose])
+  @@map("otp_locks")
+}
+
+model AdminMfa {
+  userId           String    @id @map("user_id") @db.Uuid
+  user             User      @relation(fields: [userId], references: [id])
+  totpSecretEnc    Bytes     @map("totp_secret_enc")
+  enabledAt        DateTime? @map("enabled_at") @db.Timestamptz(3)
+  recoveryCodesHash String[] @default([]) @map("recovery_codes_hash")
+
+  @@map("admin_mfa")
+}
+
+/// SMS simulator mailbox (demo only): what Mobizon would have sent.
+model DemoSms {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  phone     String
+  text      String
+  dedupeKey String   @unique @map("dedupe_key")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("demo_sms_outbox")
+}
+
+model File {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  ownerUserId String   @map("owner_user_id") @db.Uuid
+  lotId       String?  @map("lot_id") @db.Uuid
+  dealId      String?  @map("deal_id") @db.Uuid
+  kind        String // PHOTO | OWNERSHIP_DOC | POA | ID_DOC | PROTOCOL | DISPUTE | OTHER
+  visibility  String // PUBLIC | PRIVATE
+  storageKey  String   @unique @map("storage_key")
+  previewKey  String?  @map("preview_key")
+  originalName String  @map("original_name")
+  mime        String
+  size        Int
+  sha256      String
+  status      String   @default("READY") // READY | DELETED
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([lotId])
+  @@index([ownerUserId])
+  @@map("files")
+}
+
+// ───────────────────────── Sanctions (registry; full workflow in stage 7) ─────────────────────────
+
+model BlacklistedEntity {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  subjectType String    @map("subject_type") // IIN | BIN | IP | EDS
+  subjectHash String    @map("subject_hash") // HMAC; for IP the address/CIDR itself
+  incidentId  String?   @map("incident_id") @db.Uuid
+  reason      String
+  startsAt    DateTime  @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime? @map("ends_at") @db.Timestamptz(3)
+  permanent   Boolean   @default(false)
+  source      String // AUTO | ADMIN
+  status      String    @default("ACTIVE") // ACTIVE | LIFTED | EXPIRED
+  correctsId  String?   @map("corrects_id") @db.Uuid
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([subjectType, subjectHash, status])
+  @@map("blacklisted_entities")
 }

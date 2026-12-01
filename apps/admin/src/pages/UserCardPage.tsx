@@ -1,0 +1,178 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Alert, Badge, Button, Card, PageTitle, Table, Td, formatDateTime } from '@jso/ui';
+import { api } from '../lib/api';
+import { useReasonDialog } from '../lib/useReason';
+import { statusTone } from './UsersPage';
+
+interface UserCard {
+  id: string;
+  fullName: string;
+  maskedIin: string | null;
+  isResident: boolean;
+  birthDate: string | null;
+  verifiedAt: string | null;
+  status: string;
+  frozenReason: string | null;
+  roles: string[];
+  lang: string;
+  createdAt: string;
+  phones: Array<{ id: string; masked: string; isPrimary: boolean; verifiedAt: string | null }>;
+  organizations: Array<{
+    memberId: string;
+    orgId: string;
+    name: string;
+    role: string;
+    status: string;
+    validUntil: string | null;
+  }>;
+  consents: Array<{ type: string; version: number; lang: string; acceptedAt: string }>;
+  sessions: Array<{
+    id: string;
+    kind: string;
+    ip: string | null;
+    userAgent: string | null;
+    lastSeenAt: string;
+  }>;
+  verifications: Array<{
+    id: string;
+    kind: string;
+    status: string;
+    provider: string;
+    errorCode: string | null;
+    createdAt: string;
+  }>;
+}
+
+export function UserCardPage() {
+  const { id } = useParams();
+  const { t } = useTranslation();
+  const q = useQuery({
+    queryKey: ['admin', 'user', id],
+    queryFn: () => api.get<UserCard>(`/admin/users/${id}`),
+  });
+  const [revealed, setRevealed] = useState<{ iin: string | null; phone: string | null } | null>(null);
+  const reason = useReasonDialog();
+  const u = q.data;
+  if (!u) return null;
+  return (
+    <div className="space-y-4">
+      <PageTitle
+        actions={
+          <Link to="/users" className="text-sm text-brand-700">
+            ← {t('admin.menu.users')}
+          </Link>
+        }
+      >
+        {u.fullName}
+      </PageTitle>
+      {u.status !== 'ACTIVE' && (
+        <Alert tone={u.status === 'BANNED' ? 'red' : 'yellow'} title={t(`auth.status.user.${u.status}`)}>
+          {u.frozenReason}
+        </Alert>
+      )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <dl className="grid grid-cols-2 gap-2 text-sm">
+            <dt className="text-slate-500">{t('auth.cabinet.iin')}</dt>
+            <dd className="font-mono" data-testid="user-iin">
+              {revealed?.iin ?? u.maskedIin ?? '—'}
+            </dd>
+            <dt className="text-slate-500">{t('auth.cabinet.phone')}</dt>
+            <dd className="font-mono">
+              {revealed?.phone ?? u.phones.find((p) => p.isPrimary)?.masked ?? '—'}
+            </dd>
+            <dt className="text-slate-500">{t('auth.cabinet.residency')}</dt>
+            <dd>{u.isResident ? t('auth.cabinet.resident') : t('auth.cabinet.nonResident')}</dd>
+            <dt className="text-slate-500">{t('auth.cabinet.status')}</dt>
+            <dd>
+              <Badge tone={statusTone(u.status)}>{t(`auth.status.user.${u.status}`)}</Badge>
+            </dd>
+            <dt className="text-slate-500">{t('admin.users.roles')}</dt>
+            <dd>{u.roles.map((r) => t(`auth.status.role.${r}`)).join(', ') || '—'}</dd>
+            <dt className="text-slate-500">{t('common.language')}</dt>
+            <dd>{u.lang}</dd>
+            <dt className="text-slate-500">{t('admin.common.created')}</dt>
+            <dd>{formatDateTime(u.createdAt)}</dd>
+          </dl>
+          {!revealed && (
+            <div className="mt-3">
+              <Button
+                size="sm"
+                variant="secondary"
+                data-testid="reveal"
+                onClick={() =>
+                  reason.ask(t('admin.users.reveal'), async (r) =>
+                    setRevealed(await api.post(`/admin/users/${u.id}/reveal`, { reason: r })),
+                  )
+                }
+              >
+                {t('admin.users.reveal')}
+              </Button>
+              <p className="mt-1 text-xs text-slate-500">{t('admin.users.revealNote')}</p>
+            </div>
+          )}
+        </Card>
+        <Card>
+          <h2 className="mb-2 font-semibold">{t('auth.cabinet.companies')}</h2>
+          {u.organizations.length === 0 ? (
+            <p className="text-sm text-slate-500">{t('common.empty')}</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {u.organizations.map((o) => (
+                <li key={o.memberId} className="flex justify-between gap-2">
+                  <span>
+                    {o.name} · {t(`auth.status.role.${o.role}`)}
+                  </span>
+                  <Badge>{t(`auth.status.member.${o.status}`)}</Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+          <h2 className="mb-2 mt-4 font-semibold">{t('admin.users.consents')}</h2>
+          <ul className="space-y-1 text-sm">
+            {u.consents.map((c, i) => (
+              <li key={i}>
+                {c.type} v{c.version} ({c.lang}) — {formatDateTime(c.acceptedAt)}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+      <h2 className="font-semibold">{t('admin.users.verifications')}</h2>
+      <Table
+        head={[
+          t('admin.verif.kind'),
+          t('admin.verif.provider'),
+          t('auth.cabinet.status'),
+          t('admin.verif.error'),
+          t('admin.common.created'),
+        ]}
+      >
+        {u.verifications.map((v) => (
+          <tr key={v.id}>
+            <Td>{v.kind}</Td>
+            <Td>{v.provider}</Td>
+            <Td>{t(`auth.status.verification.${v.status}`)}</Td>
+            <Td>{v.errorCode ?? '—'}</Td>
+            <Td>{formatDateTime(v.createdAt)}</Td>
+          </tr>
+        ))}
+      </Table>
+      <h2 className="font-semibold">{t('admin.users.sessions')}</h2>
+      <Table head={['', 'IP', 'User-Agent', t('auth.cabinet.lastSeen')]}>
+        {u.sessions.map((s) => (
+          <tr key={s.id}>
+            <Td>{s.kind}</Td>
+            <Td>{s.ip ?? '—'}</Td>
+            <Td className="max-w-xs truncate">{s.userAgent ?? '—'}</Td>
+            <Td>{formatDateTime(s.lastSeenAt)}</Td>
+          </tr>
+        ))}
+      </Table>
+      {reason.dialog}
+    </div>
+  );
+}

@@ -6,7 +6,9 @@ export function PlaceholderPage({ menuKey, stage }: { menuKey: string; stage: nu
   return (
     <div>
       <PageTitle>{t(`admin.menu.${menuKey}`)}</PageTitle>
-      <Alert tone="gray">{t('admin.comingSoon')} {stage > 0 ? `(#${stage})` : ''}</Alert>
+      <Alert tone="gray">
+        {t('admin.comingSoon')} {stage > 0 ? `(#${stage})` : ''}
+      </Alert>
     </div>
   );
 }

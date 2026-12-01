@@ -11,7 +11,9 @@ export class ApiError extends Error {
 
 function readCookie(name: string): string | undefined {
   if (typeof document === 'undefined') return undefined;
-  const m = document.cookie.match(new RegExp(`(?:^|; )${name.replace(/[.$?*|{}()[\]\\/+^]/g, '\\$&')}=([^;]*)`));
+  const m = document.cookie.match(
+    new RegExp(`(?:^|; )${name.replace(/[.$?*|{}()[\]\\/+^]/g, '\\$&')}=([^;]*)`),
+  );
   return m ? decodeURIComponent(m[1]) : undefined;
 }
 
@@ -33,7 +35,8 @@ export function createApi(opts: { base?: string; csrfCookie: string }) {
   async function request<T>(path: string, o: RequestOptions = {}): Promise<T> {
     const method = o.method ?? (o.body !== undefined ? 'POST' : 'GET');
     const headers: Record<string, string> = { Accept: 'application/json', ...o.headers };
-    if (o.body !== undefined && !(o.body instanceof FormData) && !(o.body instanceof Blob)) headers['Content-Type'] = 'application/json';
+    if (o.body !== undefined && !(o.body instanceof FormData) && !(o.body instanceof Blob))
+      headers['Content-Type'] = 'application/json';
     if (method !== 'GET') {
       const csrf = readCookie(opts.csrfCookie);
       if (csrf) headers['X-CSRF-Token'] = csrf;
@@ -45,20 +48,29 @@ export function createApi(opts: { base?: string; csrfCookie: string }) {
       credentials: 'include',
       signal: o.signal,
       body:
-        o.body === undefined ? undefined : o.body instanceof FormData || o.body instanceof Blob ? (o.body as BodyInit) : JSON.stringify(o.body),
+        o.body === undefined
+          ? undefined
+          : o.body instanceof FormData || o.body instanceof Blob
+            ? (o.body as BodyInit)
+            : JSON.stringify(o.body),
     });
     const text = await res.text();
     const data = text ? (JSON.parse(text) as unknown) : undefined;
     if (!res.ok) {
       const body = (data ?? {}) as { code?: string; details?: Record<string, unknown> };
-      throw new ApiError(res.status, body.code ?? (res.status >= 500 ? 'INTERNAL' : 'VALIDATION_FAILED'), body.details);
+      throw new ApiError(
+        res.status,
+        body.code ?? (res.status >= 500 ? 'INTERNAL' : 'VALIDATION_FAILED'),
+        body.details,
+      );
     }
     return data as T;
   }
   return {
     request,
     get: <T>(path: string, signal?: AbortSignal) => request<T>(path, { signal }),
-    post: <T>(path: string, body?: unknown, idempotencyKey?: string) => request<T>(path, { method: 'POST', body: body ?? {}, idempotencyKey }),
+    post: <T>(path: string, body?: unknown, idempotencyKey?: string) =>
+      request<T>(path, { method: 'POST', body: body ?? {}, idempotencyKey }),
     put: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PUT', body: body ?? {} }),
     patch: <T>(path: string, body?: unknown) => request<T>(path, { method: 'PATCH', body: body ?? {} }),
     del: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
