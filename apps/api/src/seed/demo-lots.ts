@@ -11,6 +11,7 @@ export const DEMO_CADASTRAL = {
   quarantineExpired: '20:316:999:002',
   moderation: '20:316:012:345',
   published: '20:316:777:001',
+  sold: '21:320:555:014',
 } as const;
 
 async function photo(color: string, label: string): Promise<{ body: Buffer; preview: Buffer }> {

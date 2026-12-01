@@ -311,7 +311,7 @@ export function DealCardPage() {
           <Row label={t('deal.page.fee', { percent: m.feeBp / 100 })} testid="deal-fee">
             <Money tiyn={m.feeTiyn} />
           </Row>
-          {m.sellerNetTiyn !== null && (
+          {m.sellerNetTiyn !== null && (!d.closed || d.status === 'COMPLETED') && (
             <Row label={t('deal.admin.toSeller')} testid="deal-net">
               <Money tiyn={m.sellerNetTiyn} />
             </Row>
@@ -524,7 +524,7 @@ export function DealCardPage() {
               .filter((a) => a.status !== 'PENDING')
               .map((a) => (
                 <li key={a.id} className="py-2" data-testid="approval-row" data-status={a.status}>
-                  <Badge tone={a.status === 'APPROVED' ? 'green' : 'gray'}>{t(a.status === 'APPROVED' ? 'deal.admin.approve' : 'deal.admin.reject')}</Badge>{' '}
+                  <Badge tone={a.status === 'APPROVED' ? 'green' : 'gray'}>{a.status === 'APPROVED' ? '✓' : '✕'}</Badge>{' '}
                   {a.payload.percent}% · {t('deal.admin.approvalBy', { name: a.requestedByName })} → {a.approvedByName} · {formatDateTime(a.decidedAt)}
                   <div className="text-slate-600">{a.reason}</div>
                   {a.decisionNote && <div className="text-slate-500">{a.decisionNote}</div>}
@@ -542,7 +542,7 @@ export function DealCardPage() {
               <span>
                 {t(`deal.admin.action.${e.action}`, e.action)}
                 {e.actor && <span className="text-slate-500"> · {e.actor}</span>}
-                {e.reason && <span className="block text-xs text-slate-500">{e.reason}</span>}
+                {e.reason && !/^[A-Z_]+$/.test(e.reason) && <span className="block text-xs text-slate-500">{e.reason}</span>}
               </span>
               <span className="text-slate-500">{formatDateTime(e.at)}</span>
             </li>

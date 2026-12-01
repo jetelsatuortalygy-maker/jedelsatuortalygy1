@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
-import { ADMIN, adminDemoLogin, publishOpenLot, siteDemoLogin, siteLogin } from './helpers';
+import { ADMIN, adminDemoLogin, dealStatus, finishedAuction, publishOpenLot, siteDemoLogin, siteLogin } from './helpers';
 
 /**
  * Screenshots for the customer (not a check): `SCREENS_DIR=/path pnpm test:e2e -- --grep @screens`.
@@ -19,7 +19,7 @@ test.describe('screens @screens', () => {
   };
 
   test('site and admin screens', async ({ page, browser }, info) => {
-    test.setTimeout(300_000);
+    test.setTimeout(900_000);
     const p = info.project.name === 'mobile' ? 'mobile-' : '';
     await page.goto('/register');
     await shot(page, `${p}01-register-type`);
@@ -204,6 +204,118 @@ test.describe('screens @screens', () => {
       await adm.getByTestId('refund-row').first().waitFor();
       await adm.waitForTimeout(4000);
       await shot(adm, '48-admin-refunds');
+
+      // stage 6: the deal on the sold demo flat — the seller is silent, then agrees; notary; completion
+      const hi = { deviceScaleFactor: 2 };
+      await u1.goto('/cabinet/deals');
+      await u1.getByTestId('deal-card').first().click();
+      await dealStatus(u1, 'AWAITING_SELLER');
+      await shot(u1, '70-buyer-deal-waiting');
+      const sctx = await browser.newContext({ locale: 'ru-RU', ...hi });
+      const seller = await sctx.newPage();
+      await siteDemoLogin(seller, 'seller');
+      await seller.goto('/cabinet/deals');
+      await seller.getByTestId('deal-card').first().waitFor();
+      await shot(seller, '71-seller-deals');
+      await seller.getByTestId('deal-card').first().click();
+      await seller.getByTestId('deal-agree').waitFor();
+      await shot(seller, '72-seller-deal-question');
+      await seller.getByTestId('deal-refuse').click();
+      await seller.getByTestId('refuse-send-code').waitFor();
+      await shot(seller, '73-seller-refuse-warning');
+      await seller.keyboard.press('Escape');
+      await seller.reload();
+      await adm.goto(`${ADMIN}/deals`);
+      await adm.getByTestId('board-deal').first().waitFor();
+      await shot(adm, '74-admin-deals-board');
+      await adm.getByTestId('board-col-AWAITING_SELLER').getByTestId('board-deal').first().click();
+      await adm.getByTestId('demo-skip').click();
+      await dealStatus(adm, 'SELLER_SILENT');
+      await shot(adm, '75-admin-deal-seller-silent');
+      await dealStatus(seller, 'SELLER_SILENT');
+      await seller.getByTestId('deal-frozen-banner').waitFor();
+      await shot(seller, '76-seller-frozen');
+      await seller.getByTestId('deal-agree').click();
+      await seller.getByTestId('deal-agree-confirm').waitFor();
+      await shot(seller, '77-seller-agree-confirm');
+      await seller.getByTestId('deal-agree-confirm').click();
+      await dealStatus(seller, 'NOTARY_PENDING');
+      await dealStatus(adm, 'NOTARY_PENDING');
+      await adm.getByTestId('meeting-at').fill(new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 11) + '11:00');
+      await adm.getByTestId('meeting-notary').fill('Нотариус Ахметова А. А.');
+      await adm.getByTestId('meeting-address').fill('Алматы, пр. Абая 10, офис 5');
+      await adm.getByTestId('meeting-save').click();
+      await adm.getByText('Сохранено').waitFor();
+      await shot(adm, '78-admin-deal-notary');
+      await seller.getByText('Нотариус Ахметова А. А.').waitFor({ timeout: 20_000 });
+      await shot(seller, '79-seller-deal-notary');
+      await u1.getByText('Нотариус Ахметова А. А.').waitFor({ timeout: 20_000 });
+      await shot(u1, '80-buyer-deal-notary');
+      await adm.getByTestId('deal-signed').click();
+      await dealStatus(adm, 'COMPLETION_PENDING');
+      await seller.getByTestId('deal-confirm').click({ timeout: 20_000 });
+      await u1.getByTestId('deal-confirm').waitFor({ timeout: 20_000 });
+      await shot(u1, '81-buyer-confirm');
+      await u1.getByTestId('deal-confirm').click();
+      await adm.getByTestId('check-payment').check();
+      await adm.getByTestId('check-documents').check();
+      await adm.locator('[data-testid=deal-complete]:enabled').waitFor({ timeout: 20_000 });
+      await shot(adm, '82-admin-final-review');
+      await adm.getByTestId('deal-complete').click({ timeout: 20_000 });
+      await dealStatus(adm, 'COMPLETED');
+      await shot(adm, '83-admin-deal-completed');
+      await dealStatus(seller, 'COMPLETED');
+      await shot(seller, '84-seller-deal-completed');
+      await seller.goto('/cabinet/wallet');
+      await seller.getByTestId('wallet-entry').first().waitFor();
+      await shot(seller, '85-seller-wallet');
+      await sctx.close();
+
+      // stage 6: the buyer's default on another flat — two admins, the penalty, the offer to the runner-up
+      const dctx = await browser.newContext({ locale: 'ru-RU', ...hi });
+      const s2 = await dctx.newPage();
+      const flat = 'Квартира на Сатпаева (пример дефолта)';
+      const d = await finishedAuction(browser, s2, flat, 'buyer2', 'buyer3', hi);
+      await s2.goto('/cabinet/deals');
+      await s2.getByTestId('deal-card').filter({ hasText: flat }).click();
+      await s2.getByTestId('deal-agree').click();
+      await s2.getByTestId('deal-agree-confirm').click();
+      await dealStatus(s2, 'NOTARY_PENDING');
+      await d.winner.getByTestId('deals-link').click();
+      await d.winner.getByTestId('deal-card').filter({ hasText: flat }).click();
+      await d.winner.getByTestId('deal-buyer-refuse').click();
+      await d.winner.getByTestId('refuse-send-code').click();
+      await d.winner.getByTestId('refuse-code').fill('000000');
+      await shot(d.winner, '86-buyer-refuse');
+      await d.winner.getByTestId('refuse-confirm').click();
+      await dealStatus(d.winner, 'BUYER_DEFAULT_REVIEW');
+      await d.admin.goto(`${ADMIN}/deals`);
+      await d.admin.getByTestId('board-col-BUYER_DEFAULT_REVIEW').getByTestId('board-deal').filter({ hasText: flat }).waitFor({ timeout: 20_000 });
+      await shot(d.admin, '87-admin-board-review');
+      await d.admin.getByTestId('board-col-BUYER_DEFAULT_REVIEW').getByTestId('board-deal').filter({ hasText: flat }).click();
+      await d.admin.getByTestId('deal-default').click();
+      await d.admin.getByTestId('default-percent-50').check();
+      await d.admin.getByTestId('default-reason').fill('Покупатель объяснил: кнопку нажал ребёнок');
+      await shot(d.admin, '88-admin-default-request');
+      await d.admin.getByTestId('default-send').click();
+      await d.admin.getByTestId('approval-own').waitFor();
+      await shot(d.admin, '89-admin-own-request');
+      const a2ctx = await browser.newContext({ locale: 'ru-RU', ...hi });
+      const adm2 = await a2ctx.newPage();
+      await adminDemoLogin(adm2, 'admin2');
+      await adm2.goto(d.admin.url());
+      await adm2.getByTestId('approval-approve').waitFor();
+      await shot(adm2, '90-admin2-approval');
+      await adm2.getByTestId('approval-approve').click();
+      await dealStatus(adm2, 'BUYER_DEFAULTED');
+      await shot(adm2, '91-admin-penalty-and-offer');
+      await dealStatus(s2, 'BUYER_DEFAULTED');
+      await shot(s2, '92-seller-compensation');
+      await d.runnerUp.goto('/cabinet/deals');
+      await d.runnerUp.getByTestId('offer-accept').waitFor();
+      await shot(d.runnerUp, '93-runner-up-offer');
+      await a2ctx.close();
+      await dctx.close();
       await actx.close();
     }
     if (mobileBuyer) {
@@ -214,6 +326,12 @@ test.describe('screens @screens', () => {
       await mobileBuyer.getByTestId('protocol-link').click();
       await mobileBuyer.getByTestId('protocol-number').waitFor();
       await shot(mobileBuyer, `${p}60-protocol`);
+      await mobileBuyer.goto('/cabinet/deals');
+      await mobileBuyer.getByTestId('deal-card').first().waitFor();
+      await shot(mobileBuyer, `${p}70-deals`);
+      await mobileBuyer.getByTestId('deal-card').first().click();
+      await mobileBuyer.getByTestId('deal-status').waitFor();
+      await shot(mobileBuyer, `${p}71-deal`);
       await bctx.close();
     }
   });
