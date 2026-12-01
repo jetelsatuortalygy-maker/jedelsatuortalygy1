@@ -50,7 +50,19 @@ describe('lot schemas', () => {
   });
   it('first bid deadline must be after the start', () => {
     const base = { approvedBaseTenge: '30000000', selfAdvertising: false, visibleFields: ['city'] };
-    expect(publishLotSchema.safeParse({ ...base, startsAt: '2026-12-05T10:00:00Z', firstBidDeadlineAt: '2026-12-05T10:00:00Z' }).success).toBe(false);
-    expect(publishLotSchema.safeParse({ ...base, startsAt: '2026-12-05T10:00:00Z', firstBidDeadlineAt: '2026-12-05T10:30:00Z' }).success).toBe(true);
+    expect(
+      publishLotSchema.safeParse({
+        ...base,
+        startsAt: '2026-12-05T10:00:00Z',
+        firstBidDeadlineAt: '2026-12-05T10:00:00Z',
+      }).success,
+    ).toBe(false);
+    expect(
+      publishLotSchema.safeParse({
+        ...base,
+        startsAt: '2026-12-05T10:00:00Z',
+        firstBidDeadlineAt: '2026-12-05T10:30:00Z',
+      }).success,
+    ).toBe(true);
   });
 });

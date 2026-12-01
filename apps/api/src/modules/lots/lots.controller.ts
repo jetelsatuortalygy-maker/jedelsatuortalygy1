@@ -1,7 +1,28 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { attachFileSchema, catalogQuerySchema, createLotSchema, publishLotSchema, reasonSchema, translationsSchema, updateLotSchema, LOT_STATUSES } from '@jso/shared';
+import {
+  attachFileSchema,
+  catalogQuerySchema,
+  createLotSchema,
+  publishLotSchema,
+  reasonSchema,
+  translationsSchema,
+  updateLotSchema,
+  LOT_STATUSES,
+} from '@jso/shared';
 import { AdminAuth, Auth, CurrentAuth } from '../../common/auth/auth.decorators';
 import type { AuthContext } from '../../common/http/request-context';
 import { Client } from '../../common/http/client';
@@ -49,17 +70,32 @@ export class SellerLotsController {
   }
 
   @Patch(':id')
-  update(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  update(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.update(a.userId, a.actingSubject, id, updateLotSchema.parse(body), c.ip);
   }
 
   @Post(':id/files')
-  attach(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  attach(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.attachFile(a.userId, id, attachFileSchema.parse(body).fileId, c.ip);
   }
 
   @Delete(':id/files/:fileId')
-  detach(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) fileId: string, @Client() c: ClientInfo) {
+  detach(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('fileId', ParseUUIDPipe) fileId: string,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.detachFile(a.userId, id, fileId, c.ip);
   }
 
@@ -71,7 +107,12 @@ export class SellerLotsController {
 
   @Post(':id/withdraw-request')
   @HttpCode(200)
-  withdraw(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  withdraw(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.requestWithdraw(a.userId, id, reasonSchema.parse(body).reason, c.ip);
   }
 }
@@ -89,7 +130,11 @@ export class AdminLotsController {
 
   @Get('lots')
   list(@Query() q: unknown) {
-    return this.lots.list(z.object({ status: z.enum(LOT_STATUSES).optional(), city: z.string().trim().max(80).optional() }).parse(q));
+    return this.lots.list(
+      z
+        .object({ status: z.enum(LOT_STATUSES).optional(), city: z.string().trim().max(80).optional() })
+        .parse(q),
+    );
   }
 
   @Get('lots/:id')
@@ -98,42 +143,80 @@ export class AdminLotsController {
   }
 
   @Put('lots/:id/checklist')
-  checklist(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
-    return this.lots.setChecklist(a.userId, id, z.object({ items: z.record(z.boolean()) }).parse(body).items, c.ip);
+  checklist(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
+    return this.lots.setChecklist(
+      a.userId,
+      id,
+      z.object({ items: z.record(z.boolean()) }).parse(body).items,
+      c.ip,
+    );
   }
 
   @Put('lots/:id/translations')
-  translations(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  translations(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.setTranslations(a.userId, id, translationsSchema.parse(body), c.ip);
   }
 
   @Post('lots/:id/needs-changes')
   @HttpCode(200)
-  needsChanges(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  needsChanges(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.needsChanges(a.userId, id, reasonSchema.parse(body).reason, c.ip);
   }
 
   @Post('lots/:id/reject')
   @HttpCode(200)
-  reject(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  reject(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.reject(a.userId, id, reasonSchema.parse(body).reason, c.ip);
   }
 
   @Post('lots/:id/publish')
   @HttpCode(200)
-  publish(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  publish(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.publish(a.userId, id, publishLotSchema.parse(body), c.ip);
   }
 
   @Post('lots/:id/withdraw')
   @HttpCode(200)
-  withdraw(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() c: ClientInfo) {
+  withdraw(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
     return this.lots.withdraw(a.userId, id, reasonSchema.parse(body).reason, c.ip);
   }
 
   @Get('calendar')
   calendar(@Query() q: unknown) {
-    const { from, to } = z.object({ from: z.coerce.date(), to: z.coerce.date() }).refine((v) => v.to > v.from && v.to.getTime() - v.from.getTime() <= 92 * 86_400_000).parse(q);
+    const { from, to } = z
+      .object({ from: z.coerce.date(), to: z.coerce.date() })
+      .refine((v) => v.to > v.from && v.to.getTime() - v.from.getTime() <= 92 * 86_400_000)
+      .parse(q);
     return this.lots.calendar(from, to);
   }
 }

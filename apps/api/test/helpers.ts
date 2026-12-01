@@ -18,14 +18,19 @@ export interface TestCtx {
   close(): Promise<void>;
 }
 
-export async function createTestApp(extra: { controllers?: Type<unknown>[]; providers?: Type<unknown>[] } = {}): Promise<TestCtx> {
+export async function createTestApp(
+  extra: { controllers?: Type<unknown>[]; providers?: Type<unknown>[] } = {},
+): Promise<TestCtx> {
   installBigIntJson();
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
     controllers: extra.controllers ?? [],
     providers: extra.providers ?? [],
   }).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: process.env.TEST_LOG ? ['error'] : false, rawBody: true });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({
+    logger: process.env.TEST_LOG ? ['error'] : false,
+    rawBody: true,
+  });
   app.set('trust proxy', 1);
   app.use(cookieParser());
   await app.init();
@@ -45,7 +50,9 @@ export async function resetDb(ctx: TestCtx): Promise<void> {
   const tables = await ctx.prisma.$queryRawUnsafe<Array<{ tablename: string }>>(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
   );
-  await ctx.prisma.$executeRawUnsafe(`TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`);
+  await ctx.prisma.$executeRawUnsafe(
+    `TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`,
+  );
   await seedFoundation(ctx.prisma);
   ctx.app.get(SettingsService).invalidate();
   ctx.clock.reset();
@@ -100,21 +107,42 @@ export function agentFor(ctx: TestCtx, kind: 'USER' | 'ADMIN' = 'USER'): Agent {
   const agent = request.agent(ctx.http);
   const cookieName = kind === 'USER' ? 'jso_csrf' : 'jso_admin_csrf';
   const csrf = () => {
-    const jar = (agent as unknown as { jar: { getCookie: (n: string, o: unknown) => { value: string } | undefined } }).jar;
-    return jar.getCookie(cookieName, { domain: '127.0.0.1', path: '/', secure: false, script: false })?.value ?? '';
+    const jar = (
+      agent as unknown as { jar: { getCookie: (n: string, o: unknown) => { value: string } | undefined } }
+    ).jar;
+    return (
+      jar.getCookie(cookieName, { domain: '127.0.0.1', path: '/', secure: false, script: false })?.value ?? ''
+    );
   };
   return {
     agent,
     csrf,
-    post: (url, body, headers = {}) => agent.post(url).set({ 'X-CSRF-Token': csrf(), ...headers }).send((body ?? {}) as object),
+    post: (url, body, headers = {}) =>
+      agent
+        .post(url)
+        .set({ 'X-CSRF-Token': csrf(), ...headers })
+        .send((body ?? {}) as object),
     get: (url) => agent.get(url),
     del: (url) => agent.delete(url).set('X-CSRF-Token', csrf()),
-    put: (url, body) => agent.put(url).set('X-CSRF-Token', csrf()).send((body ?? {}) as object),
-    patch: (url, body) => agent.patch(url).set('X-CSRF-Token', csrf()).send((body ?? {}) as object),
+    put: (url, body) =>
+      agent
+        .put(url)
+        .set('X-CSRF-Token', csrf())
+        .send((body ?? {}) as object),
+    patch: (url, body) =>
+      agent
+        .patch(url)
+        .set('X-CSRF-Token', csrf())
+        .send((body ?? {}) as object),
   };
 }
 
-export async function loginAs(ctx: TestCtx, identifier: string, phone: string, fingerprint = 'fp-test-device-1'): Promise<Agent> {
+export async function loginAs(
+  ctx: TestCtx,
+  identifier: string,
+  phone: string,
+  fingerprint = 'fp-test-device-1',
+): Promise<Agent> {
   const a = agentFor(ctx);
   await a.post('/api/v1/auth/code', { identifier }).expect(200);
   const code = await lastCode(ctx, phone);

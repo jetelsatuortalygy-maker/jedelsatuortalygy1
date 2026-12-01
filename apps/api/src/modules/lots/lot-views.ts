@@ -4,13 +4,19 @@ import { LANGS, type Lang } from '@jso/shared';
 export type LotWithAll = Lot & { asset: Asset; translations: LotTranslation[]; auction: Auction | null };
 
 /** Translation for a language, falling back to the source text (always present). */
-export function pickTranslation(translations: LotTranslation[], lang: string): { title: string; description: string; lang: string } {
-  const t = translations.find((x) => x.lang === lang) ?? translations.find((x) => x.source) ?? translations[0];
+export function pickTranslation(
+  translations: LotTranslation[],
+  lang: string,
+): { title: string; description: string; lang: string } {
+  const t =
+    translations.find((x) => x.lang === lang) ?? translations.find((x) => x.source) ?? translations[0];
   return { title: t?.title ?? '', description: t?.description ?? '', lang: t?.lang ?? lang };
 }
 
 export function translationsComplete(translations: LotTranslation[]): boolean {
-  return LANGS.every((l) => translations.some((t) => t.lang === l && t.title.trim().length >= 2 && t.description.trim().length >= 2));
+  return LANGS.every((l) =>
+    translations.some((t) => t.lang === l && t.title.trim().length >= 2 && t.description.trim().length >= 2),
+  );
 }
 
 export function cardOf(asset: Asset) {
@@ -41,7 +47,14 @@ export function auctionOf(a: Auction | null) {
   };
 }
 
-export type FileRef = { id: string; kind: string; name: string; mime: string; url: string; previewUrl: string | null };
+export type FileRef = {
+  id: string;
+  kind: string;
+  name: string;
+  mime: string;
+  url: string;
+  previewUrl: string | null;
+};
 export type FileUrlFn = (f: File, preview: boolean) => Promise<string>;
 
 export async function fileRefs(files: File[], url: FileUrlFn): Promise<FileRef[]> {

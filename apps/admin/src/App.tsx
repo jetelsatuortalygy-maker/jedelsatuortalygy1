@@ -12,6 +12,10 @@ import { OperatorPage } from './pages/OperatorPage';
 import { AdminsPage } from './pages/AdminsPage';
 import { DemoPage } from './pages/DemoPage';
 import { RequireAdmin } from './lib/auth';
+import { ModerationPage } from './pages/lots/ModerationPage';
+import { LotsPage } from './pages/lots/LotsPage';
+import { CalendarPage } from './pages/lots/CalendarPage';
+import { LotReviewPage } from './pages/lots/LotReviewPage';
 import { MENU } from './menu';
 
 const READY: Record<string, JSX.Element> = {
@@ -22,6 +26,9 @@ const READY: Record<string, JSX.Element> = {
   operator: <OperatorPage />,
   admins: <AdminsPage />,
   demo: <DemoPage />,
+  moderation: <ModerationPage />,
+  lots: <LotsPage />,
+  calendar: <CalendarPage />,
 };
 
 export function App() {
@@ -37,6 +44,7 @@ export function App() {
       >
         <Route index element={<DashboardPage />} />
         <Route path="users/:id" element={<UserCardPage />} />
+        <Route path="lots/:id" element={<LotReviewPage />} />
         {MENU.filter((m) => m.path !== '/').map((m) => (
           <Route
             key={m.key}

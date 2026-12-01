@@ -79,3 +79,32 @@ export function formatAlmaty(d: Date | string, withSeconds = false): string {
   const dt = DateTime.fromJSDate(typeof d === 'string' ? new Date(d) : d, { zone: BUSINESS_TZ });
   return dt.toFormat(withSeconds ? 'dd.LL.yyyy HH:mm:ss' : 'dd.LL.yyyy HH:mm');
 }
+
+/** `<input type="datetime-local">` value (Almaty wall time, `2026-12-05T15:00`) → UTC Date. Null if invalid. */
+export function almatyInputToDate(value: string): Date | null {
+  const dt = DateTime.fromISO(value, { zone: BUSINESS_TZ });
+  return dt.isValid ? dt.toJSDate() : null;
+}
+
+/** UTC Date → `<input type="datetime-local">` value in Almaty wall time. */
+export function dateToAlmatyInput(d: Date | string): string {
+  return DateTime.fromJSDate(typeof d === 'string' ? new Date(d) : d, { zone: BUSINESS_TZ }).toFormat(
+    "yyyy-LL-dd'T'HH:mm",
+  );
+}
+
+/** Countdown parts until `target` (never negative). */
+export function countdown(
+  target: Date | string,
+  nowMs: number,
+): { totalMs: number; days: number; hours: number; minutes: number; seconds: number } {
+  const totalMs = Math.max(0, new Date(target).getTime() - nowMs);
+  const s = Math.floor(totalMs / 1000);
+  return {
+    totalMs,
+    days: Math.floor(s / 86400),
+    hours: Math.floor((s % 86400) / 3600),
+    minutes: Math.floor((s % 3600) / 60),
+    seconds: s % 60,
+  };
+}

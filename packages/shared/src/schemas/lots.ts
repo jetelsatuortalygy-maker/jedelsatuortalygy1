@@ -33,20 +33,30 @@ export const lotCardSchema = z.object({
   title: z.string().trim().min(5).max(200),
   description: z.string().trim().min(20).max(10_000),
 });
-export const createLotSchema = lotCardSchema.refine((v) => v.floor <= v.floorsTotal, { message: 'INVALID_FLOOR', path: ['floor'] });
-export const updateLotSchema = lotCardSchema.partial().refine((v) => v.floor === undefined || v.floorsTotal === undefined || v.floor <= v.floorsTotal, {
+export const createLotSchema = lotCardSchema.refine((v) => v.floor <= v.floorsTotal, {
   message: 'INVALID_FLOOR',
   path: ['floor'],
 });
+export const updateLotSchema = lotCardSchema
+  .partial()
+  .refine((v) => v.floor === undefined || v.floorsTotal === undefined || v.floor <= v.floorsTotal, {
+    message: 'INVALID_FLOOR',
+    path: ['floor'],
+  });
 
 export const attachFileSchema = z.object({ fileId: z.string().uuid() });
 export const reasonSchema = z.object({ reason: z.string().trim().min(3).max(1000) });
 
 export const translationsSchema = z.object(
-  Object.fromEntries(LANGS.map((l) => [l, z.object({ title: z.string().trim().min(2).max(200), description: z.string().trim().min(2).max(10_000) })])) as Record<
-    (typeof LANGS)[number],
-    z.ZodObject<{ title: z.ZodString; description: z.ZodString }>
-  >,
+  Object.fromEntries(
+    LANGS.map((l) => [
+      l,
+      z.object({
+        title: z.string().trim().min(2).max(200),
+        description: z.string().trim().min(2).max(10_000),
+      }),
+    ]),
+  ) as Record<(typeof LANGS)[number], z.ZodObject<{ title: z.ZodString; description: z.ZodString }>>,
 );
 
 export const publishLotSchema = z
@@ -57,7 +67,10 @@ export const publishLotSchema = z
     firstBidDeadlineAt: z.coerce.date(),
     visibleFields: z.array(z.enum(LOT_PUBLIC_FIELDS)).min(1),
   })
-  .refine((v) => v.firstBidDeadlineAt > v.startsAt, { message: 'INVALID_SCHEDULE', path: ['firstBidDeadlineAt'] });
+  .refine((v) => v.firstBidDeadlineAt > v.startsAt, {
+    message: 'INVALID_SCHEDULE',
+    path: ['firstBidDeadlineAt'],
+  });
 
 export const catalogQuerySchema = z.object({
   city: z.string().trim().max(80).optional(),

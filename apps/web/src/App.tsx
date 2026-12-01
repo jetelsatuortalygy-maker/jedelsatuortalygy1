@@ -7,6 +7,9 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { CabinetPage } from './pages/cabinet/CabinetPage';
 import { RequireAuth } from './lib/auth';
+import { LotPage } from './pages/lots/LotPage';
+import { SellerLotsPage } from './pages/seller/SellerLotsPage';
+import { SellerLotEditPage } from './pages/seller/SellerLotEditPage';
 
 export function App() {
   return (
@@ -25,6 +28,18 @@ export function App() {
             </RequireAuth>
           }
         />
+        <Route path="lots/:id" element={<LotPage />} />
+        {(['cabinet/lots', 'cabinet/lots/new', 'cabinet/lots/:id'] as const).map((p) => (
+          <Route
+            key={p}
+            path={p}
+            element={
+              <RequireAuth>
+                {p === 'cabinet/lots' ? <SellerLotsPage /> : <SellerLotEditPage key={p} />}
+              </RequireAuth>
+            }
+          />
+        ))}
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

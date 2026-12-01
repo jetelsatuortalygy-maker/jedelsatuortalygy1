@@ -244,21 +244,36 @@ export const errors = {
     en: 'Invalid cadastral number. Format: 20:316:012:345.',
     zh: '地籍号无效。格式：20:316:012:345。',
   },
-  INVALID_AREA: { ru: 'Укажите площадь числом, например 54,5.', kk: 'Ауданды санмен көрсетіңіз, мысалы 54,5.', en: 'Enter the area as a number, e.g. 54.5.', zh: '请以数字填写面积，例如54.5。' },
+  INVALID_AREA: {
+    ru: 'Укажите площадь числом, например 54,5.',
+    kk: 'Ауданды санмен көрсетіңіз, мысалы 54,5.',
+    en: 'Enter the area as a number, e.g. 54.5.',
+    zh: '请以数字填写面积，例如54.5。',
+  },
   INVALID_PRICE: {
     ru: 'Цена — целое число тенге от 1 000 000 до 100 000 000 000.',
     kk: 'Баға — 1 000 000-нан 100 000 000 000-ға дейінгі бүтін теңге.',
     en: 'Price must be a whole number of tenge from 1,000,000 to 100,000,000,000.',
     zh: '价格须为1,000,000至100,000,000,000之间的整数坚戈。',
   },
-  INVALID_FLOOR: { ru: 'Этаж не может быть больше этажности дома.', kk: 'Қабат үйдің қабат санынан аспауы керек.', en: 'Floor cannot exceed the number of floors.', zh: '楼层不能高于总楼层数。' },
+  INVALID_FLOOR: {
+    ru: 'Этаж не может быть больше этажности дома.',
+    kk: 'Қабат үйдің қабат санынан аспауы керек.',
+    en: 'Floor cannot exceed the number of floors.',
+    zh: '楼层不能高于总楼层数。',
+  },
   INVALID_SCHEDULE: {
     ru: 'Срок первой заявки должен быть позже времени старта.',
     kk: 'Алғашқы өтінім мерзімі басталу уақытынан кейін болуы керек.',
     en: 'The first bid deadline must be after the start time.',
     zh: '首次出价截止时间须晚于开始时间。',
   },
-  START_IN_PAST: { ru: 'Время старта торгов должно быть в будущем.', kk: 'Сауда басталу уақыты болашақта болуы керек.', en: 'The auction start must be in the future.', zh: '拍卖开始时间须在未来。' },
+  START_IN_PAST: {
+    ru: 'Время старта торгов должно быть в будущем.',
+    kk: 'Сауда басталу уақыты болашақта болуы керек.',
+    en: 'The auction start must be in the future.',
+    zh: '拍卖开始时间须在未来。',
+  },
   ASSET_QUARANTINED: {
     ru: 'Квартира на карантине до {{until}}. Размещение невозможно.',
     kk: 'Пәтер {{until}} дейін карантинде. Орналастыру мүмкін емес.',
@@ -277,14 +292,24 @@ export const errors = {
     en: 'The listing cannot be changed in its current status.',
     zh: '当前状态下无法修改房源。',
   },
-  LOT_PHOTOS_REQUIRED: { ru: 'Добавьте хотя бы одно фото.', kk: 'Кемінде бір фото қосыңыз.', en: 'Add at least one photo.', zh: '请至少添加一张照片。' },
+  LOT_PHOTOS_REQUIRED: {
+    ru: 'Добавьте хотя бы одно фото.',
+    kk: 'Кемінде бір фото қосыңыз.',
+    en: 'Add at least one photo.',
+    zh: '请至少添加一张照片。',
+  },
   LOT_DOCUMENTS_REQUIRED: {
     ru: 'Загрузите документ о праве собственности.',
     kk: 'Меншік құқығы туралы құжатты жүктеңіз.',
     en: 'Upload the ownership document.',
     zh: '请上传产权文件。',
   },
-  CHECKLIST_INCOMPLETE: { ru: 'Отметьте все пункты чек-листа проверки.', kk: 'Тексеру тізімінің барлық тармағын белгілеңіз.', en: 'Tick every item of the checklist.', zh: '请勾选检查清单的所有项目。' },
+  CHECKLIST_INCOMPLETE: {
+    ru: 'Отметьте все пункты чек-листа проверки.',
+    kk: 'Тексеру тізімінің барлық тармағын белгілеңіз.',
+    en: 'Tick every item of the checklist.',
+    zh: '请勾选检查清单的所有项目。',
+  },
   TRANSLATIONS_INCOMPLETE: {
     ru: 'Заполните название и описание на всех четырёх языках.',
     kk: 'Атауы мен сипаттамасын төрт тілде толтырыңыз.',
@@ -297,5 +322,10 @@ export const errors = {
     en: 'The lot already has a bid and cannot be withdrawn.',
     zh: '该拍品已有出价，无法撤回。',
   },
-  WITHDRAW_ALREADY_REQUESTED: { ru: 'Запрос на снятие уже отправлен.', kk: 'Алып тастау сұрауы жіберілген.', en: 'Withdrawal already requested.', zh: '撤回申请已提交。' },
+  WITHDRAW_ALREADY_REQUESTED: {
+    ru: 'Запрос на снятие уже отправлен.',
+    kk: 'Алып тастау сұрауы жіберілген.',
+    en: 'Withdrawal already requested.',
+    zh: '撤回申请已提交。',
+  },
 } satisfies MessageTree;

@@ -13,7 +13,8 @@ export default async function setup(): Promise<void> {
   const url = process.env.TEST_DATABASE_URL;
   if (!url) throw new Error('TEST_DATABASE_URL is required for integration tests');
   const dbName = new URL(url).pathname.slice(1);
-  if (!/test/.test(dbName)) throw new Error('TEST_DATABASE_URL must point to a database whose name contains "test"');
+  if (!/test/.test(dbName))
+    throw new Error('TEST_DATABASE_URL must point to a database whose name contains "test"');
   const admin = new Client({ connectionString: url.replace(/\/[^/?]+(\?.*)?$/, '/postgres') });
   await admin.connect();
   const exists = await admin.query('SELECT 1 FROM pg_database WHERE datname = $1', [dbName]);

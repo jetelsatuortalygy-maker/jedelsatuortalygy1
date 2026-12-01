@@ -47,6 +47,7 @@ export const common = {
     login: { ru: 'Войти', kk: 'Кіру', en: 'Sign in', zh: '登录' },
     register: { ru: 'Регистрация', kk: 'Тіркелу', en: 'Sign up', zh: '注册' },
     cabinet: { ru: 'Кабинет', kk: 'Жеке кабинет', en: 'My account', zh: '个人中心' },
+    myLots: { ru: 'Мои квартиры', kk: 'Менің пәтерлерім', en: 'My flats', zh: '我的房源' },
     logout: { ru: 'Выйти', kk: 'Шығу', en: 'Sign out', zh: '退出' },
   },
   home_: {

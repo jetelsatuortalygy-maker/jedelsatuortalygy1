@@ -21,11 +21,18 @@ export class CatalogService {
   private publicFields(lot: LotWithAll) {
     const card = cardOf(lot.asset);
     const shown = new Set(lot.visibleFields);
-    return Object.fromEntries(LOT_PUBLIC_FIELDS.map((f) => [f, shown.has(f) ? card[f] : null])) as Record<(typeof LOT_PUBLIC_FIELDS)[number], string | number | null>;
+    return Object.fromEntries(LOT_PUBLIC_FIELDS.map((f) => [f, shown.has(f) ? card[f] : null])) as Record<
+      (typeof LOT_PUBLIC_FIELDS)[number],
+      string | number | null
+    >;
   }
 
   private async photos(lotId: string, take?: number) {
-    const rows = await this.prisma.file.findMany({ where: { lotId, kind: 'PHOTO', status: 'READY', visibility: 'PUBLIC' }, orderBy: { sortOrder: 'asc' }, take });
+    const rows = await this.prisma.file.findMany({
+      where: { lotId, kind: 'PHOTO', status: 'READY', visibility: 'PUBLIC' },
+      orderBy: { sortOrder: 'asc' },
+      take,
+    });
     return Promise.all(
       rows.map(async (f) => ({
         id: f.id,
@@ -35,21 +42,47 @@ export class CatalogService {
     );
   }
 
-  async list(q: { city?: string; rooms?: number; priceMin?: bigint; priceMax?: bigint; status: string; lang: string; page: number }) {
+  async list(q: {
+    city?: string;
+    rooms?: number;
+    priceMin?: bigint;
+    priceMax?: bigint;
+    status: string;
+    lang: string;
+    page: number;
+  }) {
     const auction: Prisma.AuctionWhereInput = {
-      ...(q.status === 'ALL' ? { status: { in: ['SCHEDULED', 'RUNNING', 'PAUSED', 'FINISHED', 'FAILED'] } } : q.status === 'RUNNING' ? { status: { in: ['RUNNING', 'PAUSED'] } } : { status: q.status }),
+      ...(q.status === 'ALL'
+        ? { status: { in: ['SCHEDULED', 'RUNNING', 'PAUSED', 'FINISHED', 'FAILED'] } }
+        : q.status === 'RUNNING'
+          ? { status: { in: ['RUNNING', 'PAUSED'] } }
+          : { status: q.status }),
       ...(q.priceMin !== undefined || q.priceMax !== undefined
-        ? { startPriceTenge: { ...(q.priceMin !== undefined ? { gte: q.priceMin } : {}), ...(q.priceMax !== undefined ? { lte: q.priceMax } : {}) } }
+        ? {
+            startPriceTenge: {
+              ...(q.priceMin !== undefined ? { gte: q.priceMin } : {}),
+              ...(q.priceMax !== undefined ? { lte: q.priceMax } : {}),
+            },
+          }
         : {}),
     };
     const where: Prisma.LotWhereInput = {
       status: { in: PUBLIC_STATUSES },
       auction,
-      asset: { ...(q.city ? { city: { equals: q.city, mode: 'insensitive' } } : {}), ...(q.rooms ? { rooms: q.rooms } : {}) },
+      asset: {
+        ...(q.city ? { city: { equals: q.city, mode: 'insensitive' } } : {}),
+        ...(q.rooms ? { rooms: q.rooms } : {}),
+      },
     };
     const [total, lots] = await Promise.all([
       this.prisma.lot.count({ where }),
-      this.prisma.lot.findMany({ where, include: LOT_INCLUDE, orderBy: { auction: { startsAt: 'asc' } }, skip: (q.page - 1) * PAGE, take: PAGE }),
+      this.prisma.lot.findMany({
+        where,
+        include: LOT_INCLUDE,
+        orderBy: { auction: { startsAt: 'asc' } },
+        skip: (q.page - 1) * PAGE,
+        take: PAGE,
+      }),
     ]);
     const items = await Promise.all(
       lots.map(async (l) => ({
@@ -67,7 +100,8 @@ export class CatalogService {
 
   async card(id: string, lang: string) {
     const lot = await this.prisma.lot.findUnique({ where: { id }, include: LOT_INCLUDE });
-    if (!lot || !(PUBLIC_STATUSES.includes(lot.status) || (lot.status === 'WITHDRAWN' && lot.publishedAt))) throw new DomainError('NOT_FOUND', 404);
+    if (!lot || !(PUBLIC_STATUSES.includes(lot.status) || (lot.status === 'WITHDRAWN' && lot.publishedAt)))
+      throw new DomainError('NOT_FOUND', 404);
     const t = pickTranslation(lot.translations, lang);
     return {
       id: lot.id,

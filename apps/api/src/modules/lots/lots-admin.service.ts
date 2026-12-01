@@ -1,5 +1,14 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
-import { LANGS, auctionMachine, deposit, lotMachine, startPrice, type AuctionStatus, type LotPublicField, type LotStatus } from '@jso/shared';
+import {
+  LANGS,
+  auctionMachine,
+  deposit,
+  lotMachine,
+  startPrice,
+  type AuctionStatus,
+  type LotPublicField,
+  type LotStatus,
+} from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
@@ -36,8 +45,22 @@ export class LotsAdminService implements OnModuleInit {
   onModuleInit(): void {
     // Mass announcement «торги назначены» to every user — one INSERT … SELECT, idempotent per lot and start time.
     this.registry.register('lot.announce', async (p) => {
-      const { lotId, startsAt, city, rooms, when } = p as { lotId: string; startsAt: string; city: string; rooms: number; when: string };
-      await this.tx.run((db) => this.notifications.notifyAll(db, 'AUCTION_SCHEDULED', { city, rooms, when }, `auction-scheduled:${lotId}:${startsAt}`, { lotId }));
+      const { lotId, startsAt, city, rooms, when } = p as {
+        lotId: string;
+        startsAt: string;
+        city: string;
+        rooms: number;
+        when: string;
+      };
+      await this.tx.run((db) =>
+        this.notifications.notifyAll(
+          db,
+          'AUCTION_SCHEDULED',
+          { city, rooms, when },
+          `auction-scheduled:${lotId}:${startsAt}`,
+          { lotId },
+        ),
+      );
     });
   }
 
@@ -49,7 +72,11 @@ export class LotsAdminService implements OnModuleInit {
 
   async queue() {
     const { value: mod } = await this.settings.getWithVersion('moderation');
-    const lots = await this.prisma.lot.findMany({ where: { status: 'SUBMITTED' }, include: LOT_INCLUDE, orderBy: { submittedAt: 'asc' } });
+    const lots = await this.prisma.lot.findMany({
+      where: { status: 'SUBMITTED' },
+      include: LOT_INCLUDE,
+      orderBy: { submittedAt: 'asc' },
+    });
     const now = this.clock.now().getTime();
     return lots.map((l) => {
       const ageHours = l.submittedAt ? (now - l.submittedAt.getTime()) / 3_600_000 : 0;
@@ -68,7 +95,10 @@ export class LotsAdminService implements OnModuleInit {
 
   async list(q: { status?: string; city?: string }) {
     const lots = await this.prisma.lot.findMany({
-      where: { ...(q.status ? { status: q.status } : {}), ...(q.city ? { asset: { city: { contains: q.city, mode: 'insensitive' } } } : {}) },
+      where: {
+        ...(q.status ? { status: q.status } : {}),
+        ...(q.city ? { asset: { city: { contains: q.city, mode: 'insensitive' } } } : {}),
+      },
       include: { ...LOT_INCLUDE, seller: { include: { person: true } } },
       orderBy: { updatedAt: 'desc' },
       take: 200,
@@ -91,16 +121,25 @@ export class LotsAdminService implements OnModuleInit {
   async view(adminId: string, id: string) {
     const lot = await this.lot(id);
     const [files, seller, org, quarantine, mod, pricing] = await Promise.all([
-      this.prisma.file.findMany({ where: { lotId: id, status: 'READY' }, orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }] }),
+      this.prisma.file.findMany({
+        where: { lotId: id, status: 'READY' },
+        orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }],
+      }),
       this.prisma.user.findUniqueOrThrow({ where: { id: lot.sellerUserId }, include: { person: true } }),
       lot.sellerOrgId ? this.prisma.organization.findUnique({ where: { id: lot.sellerOrgId } }) : null,
       this.prisma.quarantine.findFirst({
-        where: { status: 'ACTIVE', endsAt: { gt: this.clock.now() }, OR: [{ assetId: lot.assetId }, { cadastralNumber: lot.asset.cadastralNumber }] },
+        where: {
+          status: 'ACTIVE',
+          endsAt: { gt: this.clock.now() },
+          OR: [{ assetId: lot.assetId }, { cadastralNumber: lot.asset.cadastralNumber }],
+        },
       }),
       this.settings.get('moderation'),
       this.settings.get('pricing'),
     ]);
-    const previousLots = await this.prisma.lot.count({ where: { assetId: lot.assetId, id: { not: lot.id } } });
+    const previousLots = await this.prisma.lot.count({
+      where: { assetId: lot.assetId, id: { not: lot.id } },
+    });
     return {
       id: lot.id,
       status: lot.status,
@@ -130,11 +169,26 @@ export class LotsAdminService implements OnModuleInit {
         org: org ? { id: org.id, name: org.name, maskedBin: maskIin(this.crypto.decrypt(org.binEnc)) } : null,
       },
       quarantine: quarantine ? { endsAt: quarantine.endsAt, reason: quarantine.reason } : null,
-      translations: lot.translations.map((t) => ({ lang: t.lang, title: t.title, description: t.description, source: t.source })),
-      checklist: mod.checklist.map((c) => ({ ...c, checked: !!(lot.moderationChecklistJson as Record<string, boolean>)[c.id] })),
-      pricing: { startPriceBp: pricing.startPriceBp, depositBp: pricing.depositBp, feeBp: pricing.feeBp, feeSelfAdsBp: pricing.feeSelfAdsBp },
+      translations: lot.translations.map((t) => ({
+        lang: t.lang,
+        title: t.title,
+        description: t.description,
+        source: t.source,
+      })),
+      checklist: mod.checklist.map((c) => ({
+        ...c,
+        checked: !!(lot.moderationChecklistJson as Record<string, boolean>)[c.id],
+      })),
+      pricing: {
+        startPriceBp: pricing.startPriceBp,
+        depositBp: pricing.depositBp,
+        feeBp: pricing.feeBp,
+        feeSelfAdsBp: pricing.feeSelfAdsBp,
+      },
       auction: auctionOf(lot.auction),
-      files: await fileRefs(files, (f, preview) => this.files.url(f.id, adminId, true, preview).then((r) => r.url)),
+      files: await fileRefs(files, (f, preview) =>
+        this.files.url(f.id, adminId, true, preview).then((r) => r.url),
+      ),
     };
   }
 
@@ -145,9 +199,17 @@ export class LotsAdminService implements OnModuleInit {
     await this.tx.run(async (db) => {
       const lot = await db.lot.findUnique({ where: { id } });
       if (!lot) throw new DomainError('NOT_FOUND', 404);
-      if (!['SUBMITTED', 'APPROVED'].includes(lot.status)) throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
+      if (!['SUBMITTED', 'APPROVED'].includes(lot.status))
+        throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
       await db.lot.update({ where: { id }, data: { moderationChecklistJson: clean } });
-      await this.audit.record(db, { actorUserId: adminId, action: 'LOT_CHECKLIST_UPDATED', targetType: 'lot', targetId: id, ip, data: clean });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: 'LOT_CHECKLIST_UPDATED',
+        targetType: 'lot',
+        targetId: id,
+        ip,
+        data: clean,
+      });
     });
     return this.view(adminId, id);
   }
@@ -157,17 +219,32 @@ export class LotsAdminService implements OnModuleInit {
     await this.tx.run(async (db) => {
       const lot = await db.lot.findUnique({ where: { id }, include: { translations: true } });
       if (!lot) throw new DomainError('NOT_FOUND', 404);
-      if (!['SUBMITTED', 'APPROVED', 'PUBLISHED'].includes(lot.status)) throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
+      if (!['SUBMITTED', 'APPROVED', 'PUBLISHED'].includes(lot.status))
+        throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
       for (const lang of LANGS) {
         const src = lot.translations.find((t) => t.lang === lang)?.source ?? false;
         await db.lotTranslation.upsert({
           where: { lotId_lang: { lotId: id, lang } },
-          create: { lotId: id, lang, title: texts[lang].title, description: texts[lang].description, source: false },
+          create: {
+            lotId: id,
+            lang,
+            title: texts[lang].title,
+            description: texts[lang].description,
+            source: false,
+          },
           update: { title: texts[lang].title, description: texts[lang].description, source: src },
         });
       }
-      if (lot.status === 'PUBLISHED') await db.lot.update({ where: { id }, data: { cardVersion: { increment: 1 } } });
-      await this.audit.record(db, { actorUserId: adminId, action: 'LOT_TRANSLATIONS_UPDATED', targetType: 'lot', targetId: id, ip, data: { published: lot.status === 'PUBLISHED' } });
+      if (lot.status === 'PUBLISHED')
+        await db.lot.update({ where: { id }, data: { cardVersion: { increment: 1 } } });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: 'LOT_TRANSLATIONS_UPDATED',
+        targetType: 'lot',
+        targetId: id,
+        ip,
+        data: { published: lot.status === 'PUBLISHED' },
+      });
     });
     return this.view(adminId, id);
   }
@@ -180,13 +257,34 @@ export class LotsAdminService implements OnModuleInit {
     return this.decide(adminId, id, 'REJECTED', reason, ip, 'LOT_REJECTED');
   }
 
-  private async decide(adminId: string, id: string, to: LotStatus, reason: string, ip: string, notifType: string) {
+  private async decide(
+    adminId: string,
+    id: string,
+    to: LotStatus,
+    reason: string,
+    ip: string,
+    notifType: string,
+  ) {
     await this.tx.run(async (db) => {
       const lot = await db.lot.findUnique({ where: { id }, include: { translations: true } });
       if (!lot) throw new DomainError('NOT_FOUND', 404);
       lotMachine.assertTransition(lot.status as LotStatus, to);
-      await db.lot.update({ where: { id }, data: { status: to, rejectionReason: reason, ...(to === 'REJECTED' ? { closedAt: this.clock.now() } : {}) } });
-      await this.audit.record(db, { actorUserId: adminId, action: notifType, targetType: 'lot', targetId: id, reason, ip });
+      await db.lot.update({
+        where: { id },
+        data: {
+          status: to,
+          rejectionReason: reason,
+          ...(to === 'REJECTED' ? { closedAt: this.clock.now() } : {}),
+        },
+      });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: notifType,
+        targetType: 'lot',
+        targetId: id,
+        reason,
+        ip,
+      });
       await this.notifications.notify(db, {
         userId: lot.sellerUserId,
         type: notifType,
@@ -205,12 +303,20 @@ export class LotsAdminService implements OnModuleInit {
   async publish(
     adminId: string,
     id: string,
-    dto: { approvedBaseTenge: bigint; selfAdvertising: boolean; startsAt: Date; firstBidDeadlineAt: Date; visibleFields: LotPublicField[] },
+    dto: {
+      approvedBaseTenge: bigint;
+      selfAdvertising: boolean;
+      startsAt: Date;
+      firstBidDeadlineAt: Date;
+      visibleFields: LotPublicField[];
+    },
     ip: string,
   ) {
     if (dto.startsAt <= this.clock.now()) throw new DomainError('START_IN_PAST', 400);
     await this.tx.run(async (db) => {
-      const rows = await db.$queryRaw<Array<{ id: string }>>`SELECT id FROM lots WHERE id = ${id}::uuid FOR UPDATE`;
+      const rows = await db.$queryRaw<
+        Array<{ id: string }>
+      >`SELECT id FROM lots WHERE id = ${id}::uuid FOR UPDATE`;
       if (rows.length === 0) throw new DomainError('NOT_FOUND', 404);
       const lot = await db.lot.findUniqueOrThrow({ where: { id }, include: LOT_INCLUDE });
       lotMachine.assertTransition(lot.status as LotStatus, 'APPROVED');
@@ -222,7 +328,15 @@ export class LotsAdminService implements OnModuleInit {
       try {
         await this.guards.assertNotQuarantined(lot.asset, db);
       } catch (e) {
-        await this.tx.run((d2) => this.audit.record(d2, { actorUserId: adminId, action: 'LOT_PUBLISH_REFUSED_QUARANTINE', targetType: 'lot', targetId: id, ip }));
+        await this.tx.run((d2) =>
+          this.audit.record(d2, {
+            actorUserId: adminId,
+            action: 'LOT_PUBLISH_REFUSED_QUARANTINE',
+            targetType: 'lot',
+            targetId: id,
+            ip,
+          }),
+        );
         throw e;
       }
       const { value: pricing, version: rulesVersion } = await this.settings.getWithVersion('pricing', db);
@@ -247,7 +361,14 @@ export class LotsAdminService implements OnModuleInit {
         },
       });
       const auction = await db.auction.create({
-        data: { lotId: id, status: 'SCHEDULED', startsAt: dto.startsAt, firstBidDeadlineAt: dto.firstBidDeadlineAt, startPriceTenge: start, rulesVersion },
+        data: {
+          lotId: id,
+          status: 'SCHEDULED',
+          startsAt: dto.startsAt,
+          firstBidDeadlineAt: dto.firstBidDeadlineAt,
+          startPriceTenge: start,
+          rulesVersion,
+        },
       });
       await this.audit.record(db, {
         actorUserId: adminId,
@@ -296,10 +417,28 @@ export class LotsAdminService implements OnModuleInit {
         const a = await db.auction.findUniqueOrThrow({ where: { id: lot.auction.id } });
         if (a.bidsCount > 0) throw new DomainError('AUCTION_HAS_BIDS', 409);
         auctionMachine.assertTransition(a.status as AuctionStatus, 'CANCELLED');
-        await db.auction.update({ where: { id: a.id }, data: { status: 'CANCELLED', cancelReason: reason, finishedAt: this.clock.now(), version: { increment: 1 } } });
+        await db.auction.update({
+          where: { id: a.id },
+          data: {
+            status: 'CANCELLED',
+            cancelReason: reason,
+            finishedAt: this.clock.now(),
+            version: { increment: 1 },
+          },
+        });
       }
-      await db.lot.update({ where: { id }, data: { status: 'WITHDRAWN', rejectionReason: reason, closedAt: this.clock.now() } });
-      await this.audit.record(db, { actorUserId: adminId, action: 'LOT_WITHDRAWN', targetType: 'lot', targetId: id, reason, ip });
+      await db.lot.update({
+        where: { id },
+        data: { status: 'WITHDRAWN', rejectionReason: reason, closedAt: this.clock.now() },
+      });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: 'LOT_WITHDRAWN',
+        targetType: 'lot',
+        targetId: id,
+        reason,
+        ip,
+      });
       await this.notifications.notify(db, {
         userId: lot.sellerUserId,
         type: 'LOT_WITHDRAWN',
@@ -329,4 +468,3 @@ export class LotsAdminService implements OnModuleInit {
     }));
   }
 }
-

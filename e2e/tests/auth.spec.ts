@@ -8,7 +8,8 @@ test.describe('stage 2: registration, sign-in, companies, admins', () => {
     await page.goto('/register');
     await page.getByTestId('reg-type-person').click();
     await page.getByTestId('reg-iin').fill(iin);
-    for (const type of ['PUBLIC_OFFER', 'PERSONAL_DATA_CONSENT', 'PRIVACY_POLICY']) await page.getByTestId(`consent-${type}`).check();
+    for (const type of ['PUBLIC_OFFER', 'PERSONAL_DATA_CONSENT', 'PRIVACY_POLICY'])
+      await page.getByTestId(`consent-${type}`).check();
     await page.getByTestId('reg-start').click();
     await expect(page.getByText('Личность подтверждена')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('reg-next-phone').click();
@@ -21,7 +22,9 @@ test.describe('stage 2: registration, sign-in, companies, admins', () => {
     await expect(page).toHaveURL(/\/cabinet/);
     await expect(page.getByTestId('me-name')).not.toBeEmpty();
     await expect(page.getByTestId('notifications')).toContainText('Профиль подтверждён');
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
@@ -29,7 +32,8 @@ test.describe('stage 2: registration, sign-in, companies, admins', () => {
     await page.goto('/register');
     await page.getByTestId('reg-type-person').click();
     await page.getByTestId('reg-iin').fill('950505300017');
-    for (const type of ['PUBLIC_OFFER', 'PERSONAL_DATA_CONSENT', 'PRIVACY_POLICY']) await page.getByTestId(`consent-${type}`).check();
+    for (const type of ['PUBLIC_OFFER', 'PERSONAL_DATA_CONSENT', 'PRIVACY_POLICY'])
+      await page.getByTestId(`consent-${type}`).check();
     await page.getByTestId('reg-start').click();
     await expect(page.getByRole('alert')).toContainText('ИИН');
     // …948 = identity provider unavailable in the simulator
@@ -53,12 +57,19 @@ test.describe('stage 2: registration, sign-in, companies, admins', () => {
     await expect(page.getByTestId('sessions')).toContainText('Это устройство');
   });
 
-  test('representative uploads a power of attorney, admin approves it, then acts for the company', async ({ page, browser }) => {
+  test('representative uploads a power of attorney, admin approves it, then acts for the company', async ({
+    page,
+    browser,
+  }) => {
     await siteLogin(page, '000101500001', '+77000000022');
     await page.getByTestId('org-bin').fill('150540000126');
     await page.getByTestId('org-add').click();
     await expect(page.getByTestId('companies')).toContainText('Нужна доверенность');
-    await page.getByTestId('poa-file').setInputFiles({ name: 'poa.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n%%EOF\n') });
+    await page.getByTestId('poa-file').setInputFiles({
+      name: 'poa.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+    });
     await page.getByTestId('poa-valid').fill('2030-12-31');
     await page.getByTestId('poa-submit').click();
     await expect(page.getByTestId('companies')).toContainText('На проверке');
@@ -82,7 +93,9 @@ test.describe('stage 2: registration, sign-in, companies, admins', () => {
     await expect(acting).not.toHaveValue('PERSON');
   });
 
-  test('admin signs in with SMS + TOTP, reveals a ИИН (audited) and publishes a legal version', async ({ page }) => {
+  test('admin signs in with SMS + TOTP, reveals a ИИН (audited) and publishes a legal version', async ({
+    page,
+  }) => {
     await page.goto(`${ADMIN}/users`);
     await expect(page).toHaveURL(/\/login/);
     await page.getByTestId('admin-iin').fill('900101300007');
@@ -110,7 +123,8 @@ test.describe('stage 2: registration, sign-in, companies, admins', () => {
     await page.goto('/login?tab=eds');
     await page.getByTestId('eds-cert').selectOption('DEMO-NONRES-002');
     await page.getByTestId('eds-sign').click();
-    for (const type of ['PUBLIC_OFFER', 'PERSONAL_DATA_CONSENT', 'PRIVACY_POLICY']) await page.getByTestId(`consent-${type}`).check();
+    for (const type of ['PUBLIC_OFFER', 'PERSONAL_DATA_CONSENT', 'PRIVACY_POLICY'])
+      await page.getByTestId(`consent-${type}`).check();
     const phone = randomPhone();
     await page.getByTestId('eds-phone').fill(phone);
     const since = Date.now() - 2000;
@@ -121,4 +135,3 @@ test.describe('stage 2: registration, sign-in, companies, admins', () => {
     await expect(page.getByText('Нерезидент')).toBeVisible();
   });
 });
-

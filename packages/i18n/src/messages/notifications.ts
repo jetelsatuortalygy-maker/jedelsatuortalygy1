@@ -63,7 +63,12 @@ export const notifications = {
     },
   },
   LOT_PUBLISHED: {
-    title: { ru: 'Квартира опубликована', kk: 'Пәтер жарияланды', en: 'Your flat is published', zh: '房源已发布' },
+    title: {
+      ru: 'Квартира опубликована',
+      kk: 'Пәтер жарияланды',
+      en: 'Your flat is published',
+      zh: '房源已发布',
+    },
     body: {
       ru: '«{{title}}» прошла модерацию. Торги: {{when}} (время Алматы).',
       kk: '«{{title}}» модерациядан өтті. Сауда: {{when}} (Алматы уақыты).',
@@ -72,7 +77,12 @@ export const notifications = {
     },
   },
   LOT_NEEDS_CHANGES: {
-    title: { ru: 'Нужна доработка карточки', kk: 'Карточканы толықтыру қажет', en: 'Listing needs changes', zh: '房源需修改' },
+    title: {
+      ru: 'Нужна доработка карточки',
+      kk: 'Карточканы толықтыру қажет',
+      en: 'Listing needs changes',
+      zh: '房源需修改',
+    },
     body: {
       ru: '«{{title}}»: {{reason}}. Исправьте и отправьте снова.',
       kk: '«{{title}}»: {{reason}}. Түзетіп, қайта жіберіңіз.',
@@ -81,12 +91,27 @@ export const notifications = {
     },
   },
   LOT_REJECTED: {
-    title: { ru: 'Квартира не допущена к торгам', kk: 'Пәтер саудаға жіберілмеді', en: 'Listing rejected', zh: '房源未通过' },
-    body: { ru: '«{{title}}»: {{reason}}.', kk: '«{{title}}»: {{reason}}.', en: '“{{title}}”: {{reason}}.', zh: '“{{title}}”：{{reason}}。' },
+    title: {
+      ru: 'Квартира не допущена к торгам',
+      kk: 'Пәтер саудаға жіберілмеді',
+      en: 'Listing rejected',
+      zh: '房源未通过',
+    },
+    body: {
+      ru: '«{{title}}»: {{reason}}.',
+      kk: '«{{title}}»: {{reason}}.',
+      en: '“{{title}}”: {{reason}}.',
+      zh: '“{{title}}”：{{reason}}。',
+    },
   },
   LOT_WITHDRAWN: {
     title: { ru: 'Лот снят с торгов', kk: 'Лот саудадан алынды', en: 'Lot withdrawn', zh: '拍品已撤回' },
-    body: { ru: '«{{title}}»: {{reason}}.', kk: '«{{title}}»: {{reason}}.', en: '“{{title}}”: {{reason}}.', zh: '“{{title}}”：{{reason}}。' },
+    body: {
+      ru: '«{{title}}»: {{reason}}.',
+      kk: '«{{title}}»: {{reason}}.',
+      en: '“{{title}}”: {{reason}}.',
+      zh: '“{{title}}”：{{reason}}。',
+    },
   },
 } satisfies MessageTree;
 
