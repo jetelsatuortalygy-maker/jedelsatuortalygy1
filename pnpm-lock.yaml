@@ -358,6 +358,9 @@ importers:
       '@jso/shared':
         specifier: workspace:*
         version: link:../shared
+      socket.io-client:
+        specifier: 4.8.4
+        version: 4.8.4
     devDependencies:
       '@tanstack/react-query':
         specifier: 5.108.4

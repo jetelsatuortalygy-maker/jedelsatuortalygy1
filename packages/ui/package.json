@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@jso/i18n": "workspace:*",
-    "@jso/shared": "workspace:*"
+    "@jso/shared": "workspace:*",
+    "socket.io-client": "4.8.4"
   },
   "peerDependencies": {
     "@tanstack/react-query": "5.108.4",

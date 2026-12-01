@@ -126,6 +126,19 @@ export function LotPage() {
                 )}
               </dl>
             )}
+            {a && a.status !== 'WITHDRAWN' && (
+              <Link
+                to={`/lots/${l.id}/auction`}
+                className={
+                  ['WAIT_FIRST_BID', 'ACTIVE', 'PAUSED'].includes(a.status)
+                    ? 'mt-4 block rounded-lg bg-green-600 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-green-700'
+                    : 'mt-4 block rounded-lg border border-slate-300 px-4 py-2.5 text-center text-sm font-medium text-slate-700 hover:bg-slate-50'
+                }
+                data-testid="open-auction"
+              >
+                {t('auction.page.openAuction')}
+              </Link>
+            )}
             {a?.status === 'SCHEDULED' && l.status === 'PUBLISHED' && (
               <Link
                 to={`/lots/${l.id}/participate`}
