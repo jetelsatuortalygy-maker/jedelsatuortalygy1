@@ -154,7 +154,8 @@ describe('foundation (integration)', () => {
       })
       .catch(() => undefined);
 
-    await worker.tick();
+    // Earlier test files may have left their own events in the shared test database: process everything due.
+    await worker.drain();
     expect(seen).toEqual([{ n: 1 }]);
 
     await ctx
@@ -164,7 +165,7 @@ describe('foundation (integration)', () => {
       await ctx.prisma.$executeRawUnsafe(
         `UPDATE outbox_events SET next_attempt_at = now() WHERE dedupe_key = 'flaky-1'`,
       );
-      await worker.tick();
+      await worker.tick(500);
     }
     const row = await ctx.prisma.outboxEvent.findUniqueOrThrow({ where: { dedupeKey: 'flaky-1' } });
     expect(row.status).toBe('DEAD');
