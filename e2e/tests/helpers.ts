@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Browser, type Page } from '@playwright/test';
 
 export const API = 'http://localhost:3100/api/v1';
 export const ADMIN = 'http://localhost:4174';
@@ -133,3 +133,27 @@ export async function siteDemoLogin(page: Page, key: string) {
   await page.getByTestId(`demo-login-${key}`).click();
   await expect(page).toHaveURL(/\/cabinet/);
 }
+
+const DEPOSIT = '1 590 000';
+
+/** Buyer opens the lot, accepts the terms and goes to the (simulated) bank page. */
+export async function goToPayment(page: Page, lotId: string) {
+  await page.goto(`/lots/${lotId}`);
+  await page.getByTestId('participate').click();
+  await expect(page).toHaveURL(new RegExp(`/lots/${lotId}/participate`));
+  await expect(page.getByText(DEPOSIT).first()).toBeVisible();
+  await expect(page.getByTestId('pay-deposit')).toBeDisabled(); // nothing without accepting the documents
+  await page.getByTestId('accept-DEPOSIT_TERMS').check();
+  await page.getByTestId('accept-PUBLIC_OFFER').check();
+  await page.getByTestId('pay-deposit').click();
+  await expect(page).toHaveURL(/\/demo\/pay\//);
+  await expect(page.getByText(DEPOSIT).first()).toBeVisible();
+}
+
+export async function buyerPage(browser: Browser, key: string) {
+  const ctx = await browser.newContext({ locale: 'ru-RU' });
+  const page = await ctx.newPage();
+  await siteDemoLogin(page, key);
+  return page;
+}
+

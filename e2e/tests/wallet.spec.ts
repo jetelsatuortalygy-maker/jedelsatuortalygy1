@@ -1,27 +1,14 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { ADMIN, adminDemoLogin, adminPublish, createAndSubmit, siteDemoLogin } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
+import { ADMIN, adminDemoLogin, adminPublish, buyerPage, createAndSubmit, goToPayment, siteDemoLogin } from './helpers';
 
 const DEPOSIT = '1 590 000';
+const DEPOSIT_TENGE = 1_590_000;
 
-/** Buyer opens the lot, accepts the terms and goes to the (simulated) bank page. */
-async function goToPayment(page: Page, lotId: string) {
-  await page.goto(`/lots/${lotId}`);
-  await page.getByTestId('participate').click();
-  await expect(page).toHaveURL(new RegExp(`/lots/${lotId}/participate`));
-  await expect(page.getByText(DEPOSIT).first()).toBeVisible();
-  await expect(page.getByTestId('pay-deposit')).toBeDisabled(); // nothing without accepting the documents
-  await page.getByTestId('accept-DEPOSIT_TERMS').check();
-  await page.getByTestId('accept-PUBLIC_OFFER').check();
-  await page.getByTestId('pay-deposit').click();
-  await expect(page).toHaveURL(/\/demo\/pay\//);
-  await expect(page.getByText(DEPOSIT).first()).toBeVisible();
-}
-
-async function buyerPage(browser: Browser, key: string) {
-  const ctx = await browser.newContext({ locale: 'ru-RU' });
-  const page = await ctx.newPage();
-  await siteDemoLogin(page, key);
-  return page;
+/** Frozen total shown in the wallet, in tenge. Earlier specs (the auction) may have left other holds. */
+async function frozenTenge(page: Page): Promise<number> {
+  await page.goto('/cabinet/wallet', { waitUntil: 'networkidle' });
+  const text = await page.getByTestId('wallet-frozen').innerText();
+  return Number(text.replace(/\D/g, ''));
 }
 
 test.describe('stage 4: wallet, deposit, admission', () => {
@@ -40,9 +27,12 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await adminPublish(admin, lotId);
 
     const buyers: Page[] = [];
+    const frozenBefore: number[] = [];
     for (const [i, key] of ['buyer1', 'buyer2', 'buyer3'].entries()) {
       const b = await buyerPage(browser, key);
       buyers.push(b);
+      const before = await frozenTenge(b);
+      frozenBefore.push(before);
       await goToPayment(b, lotId);
       await expect(b.getByTestId('demo-pay-purpose')).toContainText(title);
       await b.getByTestId('demo-pay-success').click();
@@ -52,8 +42,8 @@ test.describe('stage 4: wallet, deposit, admission', () => {
       await b.goto('/cabinet/wallet');
       const hold = b.getByTestId('wallet-holds').locator('li', { hasText: title });
       await expect(hold).toContainText(DEPOSIT);
-      // the seed already holds one deposit of the same size for these buyers on the demo lot
-      await expect(b.getByTestId('wallet-frozen')).toContainText('3 180 000');
+      // exactly one more deposit is frozen on top of what the buyer already had
+      await expect.poll(async () => Number((await b.getByTestId('wallet-frozen').innerText()).replace(/\D/g, ''))).toBe(before + DEPOSIT_TENGE);
       await expect(b.getByTestId('wallet-entry').first()).toContainText(title);
       await b.goto('/cabinet/participations');
       await expect(b.getByTestId('my-participations')).toContainText(title);
@@ -88,9 +78,8 @@ test.describe('stage 4: wallet, deposit, admission', () => {
       timeout: 20_000,
     });
 
-    for (const b of buyers) {
-      await b.goto('/cabinet/wallet');
-      await expect(b.getByTestId('wallet-frozen')).toContainText(DEPOSIT);
+    for (const [i, b] of buyers.entries()) {
+      expect(await frozenTenge(b)).toBe(frozenBefore[i]);
       await expect(b.getByTestId('wallet-holds').locator('li', { hasText: title })).toHaveCount(0);
       await b.goto(`/lots/${lotId}/participate`);
       await expect(b.getByTestId('refund-status')).toBeVisible();
