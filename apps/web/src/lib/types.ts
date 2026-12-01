@@ -1,6 +1,6 @@
 export interface AuctionView {
   id: string;
-  status: 'SCHEDULED' | 'RUNNING' | 'PAUSED' | 'FINISHED' | 'FAILED' | 'CANCELLED';
+  status: 'SCHEDULED' | 'WAIT_FIRST_BID' | 'ACTIVE' | 'PAUSED' | 'FINISHED' | 'UNSOLD' | 'WITHDRAWN';
   startsAt: string;
   firstBidDeadlineAt: string;
   endsAt: string | null;

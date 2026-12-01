@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { LOT_PUBLIC_FIELDS } from '@jso/shared';
+import { AUCTION_LIVE, LOT_PUBLIC_FIELDS } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { FilesService } from '../files/files.service';
@@ -53,9 +53,9 @@ export class CatalogService {
   }) {
     const auction: Prisma.AuctionWhereInput = {
       ...(q.status === 'ALL'
-        ? { status: { in: ['SCHEDULED', 'RUNNING', 'PAUSED', 'FINISHED', 'FAILED'] } }
+        ? { status: { in: ['SCHEDULED', ...AUCTION_LIVE, 'FINISHED', 'UNSOLD'] } }
         : q.status === 'RUNNING'
-          ? { status: { in: ['RUNNING', 'PAUSED'] } }
+          ? { status: { in: [...AUCTION_LIVE] } }
           : { status: q.status }),
       ...(q.priceMin !== undefined || q.priceMax !== undefined
         ? {

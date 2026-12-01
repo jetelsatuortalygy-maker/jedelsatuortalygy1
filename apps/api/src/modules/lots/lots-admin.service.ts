@@ -21,6 +21,7 @@ import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { FilesService } from '../files/files.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService } from '../wallet/participation.service';
+import { enqueueAuctionEvent, publicSnapshot } from '../auctions/auction.snapshot';
 import { LOT_INCLUDE, LotGuards, LotsService } from './lots.service';
 import { auctionOf, cardOf, fileRefs, pickTranslation, translationsComplete } from './lot-views';
 
@@ -418,16 +419,19 @@ export class LotsAdminService implements OnModuleInit {
         await db.$queryRaw`SELECT id FROM auctions WHERE id = ${lot.auction.id}::uuid FOR UPDATE`;
         const a = await db.auction.findUniqueOrThrow({ where: { id: lot.auction.id } });
         if (a.bidsCount > 0) throw new DomainError('AUCTION_HAS_BIDS', 409);
-        auctionMachine.assertTransition(a.status as AuctionStatus, 'CANCELLED');
-        await db.auction.update({
+        auctionMachine.assertTransition(a.status as AuctionStatus, 'WITHDRAWN');
+        const withdrawn = await db.auction.update({
           where: { id: a.id },
           data: {
-            status: 'CANCELLED',
+            status: 'WITHDRAWN',
             cancelReason: reason,
             finishedAt: this.clock.now(),
             version: { increment: 1 },
           },
         });
+        // Everybody watching the auction sees the withdrawal at once.
+        const [pricing, deadlines] = await Promise.all([this.settings.get('pricing', db), this.settings.get('deadlines', db)]);
+        await enqueueAuctionEvent(this.outbox, db, 'AUCTION_WITHDRAWN', publicSnapshot(withdrawn, pricing, deadlines.bidTimerSeconds, this.clock.now()));
         // Every deposit goes back to its card; unpaid applications are closed (docs/01 §4).
         await this.participations.refundAllForAuction(db, a.id, 'LOT_WITHDRAWN', { actorUserId: adminId, ip });
       }

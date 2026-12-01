@@ -365,7 +365,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
       .expect(200);
     expect(w.body.status).toBe('WITHDRAWN');
     expect(w.body.auction).toMatchObject({
-      status: 'CANCELLED',
+      status: 'WITHDRAWN',
       cancelReason: 'Просьба продавца до первой заявки',
     });
     const audit = await ctx.prisma.auditEvent.findFirstOrThrow({

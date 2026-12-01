@@ -1,0 +1,105 @@
+import { Body, Controller, Get, Headers, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
+import { LANGS, bidSchema, pauseSchema } from '@jso/shared';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
+import { AdminAuth, Auth, ClientIp, CurrentAuth } from '../../common/auth/auth.decorators';
+import type { AppRequest, AuthContext } from '../../common/http/request-context';
+import { Idempotent } from '../../common/idempotency/idempotent.decorator';
+import { DomainError } from '../../common/errors/domain-error';
+import { AuctionEngine } from './auction.engine';
+import { AuctionQuery } from './auction.query';
+import { AuctionJobs } from './auction.jobs';
+
+const langQuery = z.object({ lang: z.enum(LANGS).default('ru') });
+const userOf = (req: AppRequest): string | undefined => (req.auth?.kind === 'USER' ? req.auth.userId : undefined);
+
+@ApiTags('auctions')
+@Controller('api/v1/auctions')
+export class AuctionController {
+  constructor(
+    private readonly engine: AuctionEngine,
+    private readonly query: AuctionQuery,
+  ) {}
+
+  /** Public: price, timer, status, version. Signed-in bidders also see who leads and their own position. */
+  @Get(':id/snapshot')
+  snapshot(@Req() req: AppRequest, @Param('id', ParseUUIDPipe) id: string, @Query() q: unknown) {
+    return this.query.snapshot(id, userOf(req), langQuery.parse(q).lang);
+  }
+
+  @Get(':id/history')
+  @Auth()
+  history(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.query.history(id, a.userId);
+  }
+
+  @Get(':id/protocol')
+  @Auth()
+  protocol(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.query.protocol(id, a.userId, false);
+  }
+
+  /** A bid for exactly the amount the buyer confirmed, against the version they saw. */
+  @Post(':id/bids')
+  @Auth({ notFrozen: true })
+  @Idempotent()
+  @HttpCode(201)
+  bid(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Headers('idempotency-key') key: string, @ClientIp() ip: string) {
+    return this.engine.placeBid(a.userId, id, bidSchema.parse(body), key, ip);
+  }
+}
+
+@ApiTags('admin: auctions')
+@Controller('api/v1/admin')
+@AdminAuth()
+export class AdminAuctionController {
+  constructor(
+    @Inject(ENV) private readonly env: Env,
+    private readonly engine: AuctionEngine,
+    private readonly query: AuctionQuery,
+    private readonly jobs: AuctionJobs,
+  ) {}
+
+  @Get('auctions/monitor')
+  monitor() {
+    return this.query.monitor();
+  }
+
+  @Get('auctions/:id/bids')
+  bids(@Param('id', ParseUUIDPipe) id: string) {
+    return this.query.adminBids(id);
+  }
+
+  @Get('auctions/:id/protocol')
+  protocol(@Param('id', ParseUUIDPipe) id: string) {
+    return this.query.protocol(id, undefined, true);
+  }
+
+  /** Pause the listed auctions, or every running one when the list is empty (D10). */
+  @Post('auctions/pause')
+  @Idempotent()
+  @HttpCode(200)
+  async pause(@CurrentAuth() a: AuthContext, @Body() body: unknown, @ClientIp() ip: string) {
+    const dto = pauseSchema.parse(body);
+    return { auctionIds: await this.engine.pause(a.userId, dto.reason, dto.auctionIds, ip) };
+  }
+
+  @Post('auctions/resume')
+  @Idempotent()
+  @HttpCode(200)
+  async resume(@CurrentAuth() a: AuthContext, @Body() body: unknown, @ClientIp() ip: string) {
+    const dto = pauseSchema.parse(body);
+    return { auctionIds: await this.engine.resume(a.userId, dto.reason, dto.auctionIds, ip) };
+  }
+
+  /** Demo only: move the start of a scheduled auction to "in N seconds" so the bidding can be shown right away. */
+  @Post('demo/auctions/:id/start-soon')
+  @HttpCode(200)
+  async startSoon(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
+    if (this.env.APP_MODE !== 'demo') throw new DomainError('DEMO_ONLY', 404);
+    const { seconds } = z.object({ seconds: z.coerce.number().int().min(0).max(3600).default(10) }).parse(body ?? {});
+    return this.jobs.demoStartSoon(a.userId, id, seconds, ip);
+  }
+}

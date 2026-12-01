@@ -473,7 +473,7 @@ model Auction {
   id                    String          @id @default(uuid(7)) @db.Uuid
   lotId                 String          @unique @map("lot_id") @db.Uuid
   lot                   Lot             @relation(fields: [lotId], references: [id])
-  status                String          @default("SCHEDULED") // SCHEDULED | RUNNING | PAUSED | FINISHED | FAILED | CANCELLED
+  status                String          @default("SCHEDULED") // SCHEDULED | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | WITHDRAWN
   startsAt              DateTime        @map("starts_at") @db.Timestamptz(3)
   firstBidDeadlineAt    DateTime        @map("first_bid_deadline_at") @db.Timestamptz(3)
   endsAt                DateTime?       @map("ends_at") @db.Timestamptz(3)
@@ -490,10 +490,75 @@ model Auction {
   cancelReason          String?         @map("cancel_reason")
   createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  startedAt             DateTime?       @map("started_at") @db.Timestamptz(3)
+  runnerUpParticipationId String?       @map("runner_up_participation_id") @db.Uuid
+  pausedFrom            String?         @map("paused_from") // status to return to on resume
   participations        Participation[]
+  bids                  Bid[]
+  protocol              AuctionProtocol?
+  deals                 Deal[]
 
   @@index([status, startsAt])
+  @@index([status, endsAt])
   @@map("auctions")
+}
+
+/// An accepted bid. Rejected attempts are never stored here (they go to the audit log).
+model Bid {
+  id              String        @id @default(uuid(7)) @db.Uuid
+  auctionId       String        @map("auction_id") @db.Uuid
+  auction         Auction       @relation(fields: [auctionId], references: [id])
+  participationId String        @map("participation_id") @db.Uuid
+  participation   Participation @relation(fields: [participationId], references: [id])
+  seq             Int
+  amountTenge     BigInt        @map("amount_tenge")
+  acceptedAt      DateTime      @map("accepted_at") @db.Timestamptz(3)
+  endsAt          DateTime      @map("ends_at") @db.Timestamptz(3)
+  idempotencyKey  String        @map("idempotency_key")
+  auctionVersion  Int           @map("auction_version")
+
+  @@unique([auctionId, seq])
+  @@unique([auctionId, idempotencyKey])
+  @@index([participationId])
+  @@map("bids")
+}
+
+/// Result of a finished auction: immutable JSON plus a PDF rendered from it.
+model AuctionProtocol {
+  auctionId String   @id @map("auction_id") @db.Uuid
+  auction   Auction  @relation(fields: [auctionId], references: [id])
+  number    String   @unique
+  json      Json
+  pdfFileId String?  @map("pdf_file_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("auction_protocols")
+}
+
+/// Sale after the auction. Stage 5 creates it in AWAITING_SELLER; the workflow arrives in stage 6.
+model Deal {
+  id                   String    @id @default(uuid(7)) @db.Uuid
+  auctionId            String    @map("auction_id") @db.Uuid
+  auction              Auction   @relation(fields: [auctionId], references: [id])
+  lotId                String    @map("lot_id") @db.Uuid
+  buyerParticipationId String    @map("buyer_participation_id") @db.Uuid
+  buyerUserId          String    @map("buyer_user_id") @db.Uuid
+  sellerUserId         String    @map("seller_user_id") @db.Uuid
+  sellerOrgId          String?   @map("seller_org_id") @db.Uuid
+  priceTenge           BigInt    @map("price_tenge")
+  attemptNo            Int       @default(1) @map("attempt_no")
+  status               String    @default("AWAITING_SELLER")
+  sellerDeadlineAt     DateTime  @map("seller_deadline_at") @db.Timestamptz(3)
+  sellerBanAt          DateTime  @map("seller_ban_at") @db.Timestamptz(3)
+  closedReason         String?   @map("closed_reason")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([auctionId, attemptNo])
+  @@index([status])
+  @@index([buyerUserId])
+  @@index([sellerUserId])
+  @@map("deals")
 }
 
 /// 6-month ban on re-listing a flat after a seller refusal/silence (docs/01 §6).
@@ -537,6 +602,7 @@ model Participation {
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
   payments             Payment[]
   refunds              Refund[]
+  bids                 Bid[]
 
   @@unique([auctionId, userId])
   @@unique([auctionId, pseudonymNo])

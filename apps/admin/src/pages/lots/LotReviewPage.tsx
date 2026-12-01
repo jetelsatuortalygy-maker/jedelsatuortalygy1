@@ -171,7 +171,7 @@ export function LotReviewPage() {
           )}
           {l.status === 'PUBLISHED' &&
             l.auction &&
-            ['SCHEDULED', 'RUNNING', 'PAUSED'].includes(l.auction.status) && (
+            ['SCHEDULED', 'WAIT_FIRST_BID', 'PAUSED'].includes(l.auction.status) && (
               <Button
                 variant="danger"
                 data-testid="withdraw"

@@ -11,3 +11,5 @@ export * from './schemas/lots';
 export * from './domain/participation';
 export * from './domain/ledger';
 export * from './schemas/wallet';
+export * from './domain/auction';
+export * from './schemas/auction';

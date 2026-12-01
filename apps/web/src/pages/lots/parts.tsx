@@ -7,11 +7,12 @@ import type { AuctionView, CatalogItem } from '../../lib/types';
 
 const tone = {
   SCHEDULED: 'blue',
-  RUNNING: 'green',
+  WAIT_FIRST_BID: 'green',
+  ACTIVE: 'green',
   PAUSED: 'yellow',
   FINISHED: 'gray',
-  FAILED: 'gray',
-  CANCELLED: 'red',
+  UNSOLD: 'gray',
+  WITHDRAWN: 'red',
 } as const;
 
 export function AuctionBadge({ auction }: { auction: AuctionView | null }) {
