@@ -8,3 +8,6 @@ export * from './domain/iin';
 export * from './schemas/auth';
 export * from './domain/lot';
 export * from './schemas/lots';
+export * from './domain/participation';
+export * from './domain/ledger';
+export * from './schemas/wallet';

@@ -47,6 +47,8 @@ export const common = {
     login: { ru: 'Войти', kk: 'Кіру', en: 'Sign in', zh: '登录' },
     register: { ru: 'Регистрация', kk: 'Тіркелу', en: 'Sign up', zh: '注册' },
     cabinet: { ru: 'Кабинет', kk: 'Жеке кабинет', en: 'My account', zh: '个人中心' },
+    wallet: { ru: 'Кошелёк', kk: 'Әмиян', en: 'Wallet', zh: '钱包' },
+    participations: { ru: 'Мои участия', kk: 'Менің қатысуларым', en: 'My participations', zh: '我的参拍' },
     myLots: { ru: 'Мои квартиры', kk: 'Менің пәтерлерім', en: 'My flats', zh: '我的房源' },
     logout: { ru: 'Выйти', kk: 'Шығу', en: 'Sign out', zh: '退出' },
   },
