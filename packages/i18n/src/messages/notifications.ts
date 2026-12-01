@@ -294,6 +294,244 @@ export const notifications = {
       zh: '拍品“{{title}}”无人提交首次出价。保证金将退还。',
     },
   },
+  DEAL_SELLER_AGREED: {
+    title: {
+      ru: 'Продавец согласился',
+      kk: 'Сатушы келісті',
+      en: 'The seller agreed',
+      zh: '卖家已同意',
+    },
+    body: {
+      ru: 'Продавец согласен продать «{{title}}» за {{price}}. Контакты открыты в кабинете. Срок у нотариуса до {{until}}.',
+      kk: 'Сатушы «{{title}}» лотын {{price}} сомаға сатуға келісті. Байланыс деректері кабинетте ашық. Нотариустағы мерзім {{until}} дейін.',
+      en: 'The seller agreed to sell “{{title}}” for {{price}}. Contacts are open in your account. Notary term until {{until}}.',
+      zh: '卖家同意以 {{price}} 出售“{{title}}”。联系方式已在个人中心开放。公证期限至 {{until}}。',
+    },
+  },
+  DEAL_AGREED_SELLER: {
+    title: {
+      ru: 'Вы согласились продать',
+      kk: 'Сіз сатуға келістіңіз',
+      en: 'You agreed to sell',
+      zh: '您已同意出售',
+    },
+    body: {
+      ru: 'Сделка по «{{title}}» за {{price}}. Контакты покупателя открыты в кабинете. Срок у нотариуса до {{until}}.',
+      kk: '«{{title}}» бойынша мәміле, {{price}}. Сатып алушының байланыс деректері кабинетте ашық. Нотариустағы мерзім {{until}} дейін.',
+      en: 'Deal for “{{title}}” at {{price}}. The buyer’s contacts are open in your account. Notary term until {{until}}.',
+      zh: '“{{title}}”交易，价格 {{price}}。买家联系方式已在个人中心开放。公证期限至 {{until}}。',
+    },
+  },
+  DEAL_SELLER_SILENT: {
+    title: {
+      ru: 'Аккаунт заморожен: ответьте по сделке',
+      kk: 'Аккаунт тоңазытылды: мәміле бойынша жауап беріңіз',
+      en: 'Account frozen: reply to the deal',
+      zh: '账户已冻结：请答复交易',
+    },
+    body: {
+      ru: 'Вы не ответили по лоту «{{title}}» за 24 часа. Ответьте до {{until}}, иначе аккаунт будет заблокирован навсегда.',
+      kk: 'Сіз «{{title}}» лоты бойынша 24 сағатта жауап бермедіңіз. {{until}} дейін жауап беріңіз, әйтпесе аккаунт біржола бұғатталады.',
+      en: 'You did not reply about lot “{{title}}” within 24 hours. Reply by {{until}} or your account will be banned permanently.',
+      zh: '您未在24小时内答复拍品“{{title}}”。请在 {{until}} 前答复，否则账户将被永久封禁。',
+    },
+  },
+  DEAL_SELLER_REFUSED: {
+    title: {
+      ru: 'Продажа не состоялась',
+      kk: 'Сату өтпеді',
+      en: 'The sale did not happen',
+      zh: '出售未成交',
+    },
+    body: {
+      ru: 'Продавец не продаёт «{{title}}». Ваш задаток возвращается на карту.',
+      kk: 'Сатушы «{{title}}» лотын сатпайды. Кепілақыңыз картаға қайтарылады.',
+      en: 'The seller is not selling “{{title}}”. Your deposit is being returned to your card.',
+      zh: '卖家不再出售“{{title}}”。您的保证金将退回银行卡。',
+    },
+  },
+  DEAL_SELLER_BANNED: {
+    title: {
+      ru: 'Аккаунт заблокирован',
+      kk: 'Аккаунт бұғатталды',
+      en: 'Account banned',
+      zh: '账户已封禁',
+    },
+    body: {
+      ru: 'Вы отказались или не ответили по лоту «{{title}}». Аккаунт заблокирован, квартира на карантине до {{until}}.',
+      kk: 'Сіз «{{title}}» лоты бойынша бас тарттыңыз немесе жауап бермедіңіз. Аккаунт бұғатталды, пәтер {{until}} дейін карантинде.',
+      en: 'You refused or did not reply about lot “{{title}}”. Your account is banned and the flat is on hold until {{until}}.',
+      zh: '您拒绝或未答复拍品“{{title}}”。账户已封禁，房屋至 {{until}} 禁止上架。',
+    },
+  },
+  DEAL_UNDER_REVIEW: {
+    title: {
+      ru: 'Сделка на проверке',
+      kk: 'Мәміле тексеруде',
+      en: 'Deal under review',
+      zh: '交易审核中',
+    },
+    body: {
+      ru: 'По сделке «{{title}}» истёк срок или получен отказ. Администратор свяжется с вами.',
+      kk: '«{{title}}» мәмілесі бойынша мерзім өтті немесе бас тарту алынды. Әкімші сізбен байланысады.',
+      en: 'The term for “{{title}}” expired or a refusal was received. The administrator will contact you.',
+      zh: '交易“{{title}}”已过期或收到拒绝。管理员将联系您。',
+    },
+  },
+  DEAL_MEETING_SET: {
+    title: {
+      ru: 'Назначена встреча у нотариуса',
+      kk: 'Нотариуста кездесу тағайындалды',
+      en: 'Meeting at the notary scheduled',
+      zh: '已安排公证处会面',
+    },
+    body: {
+      ru: '{{title}}: {{at}}, нотариус {{notary}}, адрес {{address}}.',
+      kk: '{{title}}: {{at}}, нотариус {{notary}}, мекенжай {{address}}.',
+      en: '{{title}}: {{at}}, notary {{notary}}, address {{address}}.',
+      zh: '{{title}}：{{at}}，公证员 {{notary}}，地址 {{address}}。',
+    },
+  },
+  DEAL_NOTARY_SIGNED: {
+    title: {
+      ru: 'Договор подписан',
+      kk: 'Шартқа қол қойылды',
+      en: 'Contract signed',
+      zh: '合同已签署',
+    },
+    body: {
+      ru: 'Подтвердите завершение сделки «{{title}}» в кабинете.',
+      kk: '«{{title}}» мәмілесінің аяқталғанын кабинетте растаңыз.',
+      en: 'Confirm the completion of the deal for “{{title}}” in your account.',
+      zh: '请在个人中心确认交易“{{title}}”已完成。',
+    },
+  },
+  DEAL_TERM_EXTENDED: {
+    title: {
+      ru: 'Срок сделки продлён',
+      kk: 'Мәміле мерзімі ұзартылды',
+      en: 'Deal deadline extended',
+      zh: '交易期限已延长',
+    },
+    body: {
+      ru: 'Новый срок у нотариуса по «{{title}}»: до {{until}}.',
+      kk: '«{{title}}» бойынша нотариустағы жаңа мерзім: {{until}} дейін.',
+      en: 'New notary term for “{{title}}”: until {{until}}.',
+      zh: '“{{title}}”的新公证期限：至 {{until}}。',
+    },
+  },
+  DEAL_BUYER_DEFAULTED: {
+    title: {
+      ru: 'Сделка отменена, удержан штраф',
+      kk: 'Мәміле бұзылды, айыппұл ұсталды',
+      en: 'Deal cancelled, penalty withheld',
+      zh: '交易已取消，已扣罚款',
+    },
+    body: {
+      ru: 'По лоту «{{title}}» удержан штраф {{amount}}. Доступ к аккаунту ограничен.',
+      kk: '«{{title}}» лоты бойынша {{amount}} айыппұл ұсталды. Аккаунтқа қолжетімділік шектелді.',
+      en: 'A penalty of {{amount}} was withheld for lot “{{title}}”. Your account access is restricted.',
+      zh: '拍品“{{title}}”已扣除罚款 {{amount}}。账户访问受限。',
+    },
+  },
+  DEAL_BUYER_DEFAULT_SELLER: {
+    title: {
+      ru: 'Покупатель не выполнил сделку',
+      kk: 'Сатып алушы мәмілені орындамады',
+      en: 'The buyer failed to complete the deal',
+      zh: '买家未履行交易',
+    },
+    body: {
+      ru: 'По лоту «{{title}}» вам начислена компенсация {{amount}}. Квартира будет предложена следующему покупателю или вернётся на модерацию.',
+      kk: '«{{title}}» лоты бойынша сізге {{amount}} өтемақы есептелді. Пәтер келесі сатып алушыға ұсынылады немесе модерацияға қайтады.',
+      en: 'Compensation of {{amount}} was credited to you for lot “{{title}}”. The flat will be offered to the next buyer or return to moderation.',
+      zh: '拍品“{{title}}”已向您发放补偿 {{amount}}。房屋将提供给下一位买家或退回审核。',
+    },
+  },
+  DEAL_COMPLETED: {
+    title: {
+      ru: 'Сделка завершена',
+      kk: 'Мәміле аяқталды',
+      en: 'Deal completed',
+      zh: '交易已完成',
+    },
+    body: {
+      ru: 'Сделка по «{{title}}» за {{price}} завершена. Поздравляем!',
+      kk: '«{{title}}» бойынша {{price}} мәмілесі аяқталды. Құттықтаймыз!',
+      en: 'The deal for “{{title}}” at {{price}} is completed. Congratulations!',
+      zh: '“{{title}}”以 {{price}} 成交，交易已完成。恭喜！',
+    },
+  },
+  DEAL_COMPLETED_SELLER: {
+    title: {
+      ru: 'Сделка завершена',
+      kk: 'Мәміле аяқталды',
+      en: 'Deal completed',
+      zh: '交易已完成',
+    },
+    body: {
+      ru: 'Сделка по «{{title}}» завершена. Комиссия {{fee}}. Вам доступно к выводу {{amount}}.',
+      kk: '«{{title}}» бойынша мәміле аяқталды. Комиссия {{fee}}. Сізге шығаруға {{amount}} қолжетімді.',
+      en: 'The deal for “{{title}}” is completed. Fee {{fee}}. {{amount}} is available for withdrawal.',
+      zh: '“{{title}}”交易已完成。佣金 {{fee}}。可提现 {{amount}}。',
+    },
+  },
+  DEAL_COMPLETED_FEE_DEBT: {
+    title: {
+      ru: 'Сделка завершена: нужна доплата комиссии',
+      kk: 'Мәміле аяқталды: комиссияны қосымша төлеу керек',
+      en: 'Deal completed: fee top-up needed',
+      zh: '交易已完成：需补缴佣金',
+    },
+    body: {
+      ru: 'Комиссия {{fee}} по «{{title}}» больше задатка. Долг {{amount}} оплачивается у нотариуса.',
+      kk: '«{{title}}» бойынша {{fee}} комиссия кепілақыдан көп. {{amount}} қарыз нотариуста төленеді.',
+      en: 'The fee {{fee}} for “{{title}}” is larger than the deposit. The debt of {{amount}} is paid at the notary.',
+      zh: '“{{title}}”的佣金 {{fee}} 高于保证金。欠款 {{amount}} 须在公证处支付。',
+    },
+  },
+  BACKUP_OFFER: {
+    title: {
+      ru: 'Вам предложена квартира',
+      kk: 'Сізге пәтер ұсынылды',
+      en: 'A flat is offered to you',
+      zh: '向您提供房屋',
+    },
+    body: {
+      ru: 'Победитель не выполнил сделку. Вы можете купить «{{title}}» за {{price}}. Ответьте до {{until}}.',
+      kk: 'Жеңімпаз мәмілені орындамады. Сіз «{{title}}» лотын {{price}} сомаға сатып ала аласыз. {{until}} дейін жауап беріңіз.',
+      en: 'The winner failed to complete the deal. You can buy “{{title}}” for {{price}}. Reply by {{until}}.',
+      zh: '得主未履行交易。您可以以 {{price}} 购买“{{title}}”。请在 {{until}} 前答复。',
+    },
+  },
+  BACKUP_OFFER_ACCEPTED: {
+    title: {
+      ru: 'Новый покупатель',
+      kk: 'Жаңа сатып алушы',
+      en: 'New buyer',
+      zh: '新买家',
+    },
+    body: {
+      ru: 'Следующий покупатель согласен купить «{{title}}» за {{price}}. Ответьте в кабинете в течение {{hours}} часов.',
+      kk: 'Келесі сатып алушы «{{title}}» лотын {{price}} сомаға алуға келісті. Кабинетте {{hours}} сағат ішінде жауап беріңіз.',
+      en: 'The next buyer agreed to buy “{{title}}” for {{price}}. Reply in your account within {{hours}} hours.',
+      zh: '下一位买家同意以 {{price}} 购买“{{title}}”。请在 {{hours}} 小时内于个人中心答复。',
+    },
+  },
+  LOT_RELISTED: {
+    title: {
+      ru: 'Квартира возвращена на модерацию',
+      kk: 'Пәтер модерацияға қайтарылды',
+      en: 'The flat returned to moderation',
+      zh: '房屋已退回审核',
+    },
+    body: {
+      ru: 'Сделка по «{{title}}» не состоялась не по вашей вине. Заявка снова на проверке.',
+      kk: '«{{title}}» бойынша мәміле сіздің кінәңізсіз өтпеді. Өтінім қайтадан тексеруде.',
+      en: 'The deal for “{{title}}” failed through no fault of yours. Your application is under review again.',
+      zh: '“{{title}}”交易失败，并非您的责任。申请已重新进入审核。',
+    },
+  },
 } satisfies MessageTree;
 
 /** SMS texts: `sms.<TYPE>`. Short; codes are never logged. */
@@ -357,5 +595,83 @@ export const sms = {
     kk: 'JSO: «{{title}}» лоты {{price}} сомаға сатылды. Кабинетте {{hours}} сағат ішінде жауап беріңіз.',
     en: 'JSO: lot “{{title}}” sold for {{price}}. Reply in your account within {{hours}} h.',
     zh: 'JSO：拍品“{{title}}”以{{price}}成交。请在{{hours}}小时内于个人中心答复。',
+  },
+  DEAL_SELLER_AGREED: {
+    ru: 'JSO: продавец согласен продать «{{title}}». Контакты в кабинете. Срок у нотариуса до {{until}}.',
+    kk: 'JSO: сатушы «{{title}}» лотын сатуға келісті. Байланыс деректері кабинетте. Нотариустағы мерзім {{until}} дейін.',
+    en: 'JSO: the seller agreed to sell “{{title}}”. Contacts are in your account. Notary term until {{until}}.',
+    zh: 'JSO：卖家同意出售“{{title}}”。联系方式见个人中心。公证期限至 {{until}}。',
+  },
+  DEAL_SELLER_SILENT: {
+    ru: 'JSO: вы не ответили по лоту «{{title}}». Аккаунт заморожен. Ответьте до {{until}}, иначе блокировка навсегда.',
+    kk: 'JSO: сіз «{{title}}» лоты бойынша жауап бермедіңіз. Аккаунт тоңазытылды. {{until}} дейін жауап беріңіз, әйтпесе біржола бұғатталады.',
+    en: 'JSO: you did not reply about lot “{{title}}”. Account frozen. Reply by {{until}} or you will be banned permanently.',
+    zh: 'JSO：您未答复拍品“{{title}}”。账户已冻结。请在 {{until}} 前答复，否则将被永久封禁。',
+  },
+  DEAL_SELLER_REFUSED: {
+    ru: 'JSO: продажа «{{title}}» не состоялась. Задаток возвращается на карту.',
+    kk: 'JSO: «{{title}}» сатылымы өтпеді. Кепілақы картаға қайтарылады.',
+    en: 'JSO: the sale of “{{title}}” did not happen. The deposit is being returned to your card.',
+    zh: 'JSO：“{{title}}”出售未成交。保证金将退回银行卡。',
+  },
+  DEAL_SELLER_BANNED: {
+    ru: 'JSO: аккаунт заблокирован из-за отказа или молчания по лоту «{{title}}».',
+    kk: 'JSO: «{{title}}» лоты бойынша бас тарту немесе үнсіздік салдарынан аккаунт бұғатталды.',
+    en: 'JSO: your account is banned because of a refusal or silence on lot “{{title}}”.',
+    zh: 'JSO：因拍品“{{title}}”拒绝或未答复，账户已封禁。',
+  },
+  DEAL_MEETING_SET: {
+    ru: 'JSO: встреча у нотариуса {{at}}, {{notary}}, {{address}}.',
+    kk: 'JSO: нотариуста кездесу {{at}}, {{notary}}, {{address}}.',
+    en: 'JSO: meeting at the notary {{at}}, {{notary}}, {{address}}.',
+    zh: 'JSO：公证处会面 {{at}}，{{notary}}，{{address}}。',
+  },
+  DEAL_NOTARY_SIGNED: {
+    ru: 'JSO: договор по «{{title}}» подписан. Подтвердите завершение в кабинете.',
+    kk: 'JSO: «{{title}}» бойынша шартқа қол қойылды. Аяқталғанын кабинетте растаңыз.',
+    en: 'JSO: the contract for “{{title}}” is signed. Confirm completion in your account.',
+    zh: 'JSO：“{{title}}”合同已签署。请在个人中心确认完成。',
+  },
+  DEAL_TERM_EXTENDED: {
+    ru: 'JSO: срок сделки по «{{title}}» продлён до {{until}}.',
+    kk: 'JSO: «{{title}}» бойынша мәміле мерзімі {{until}} дейін ұзартылды.',
+    en: 'JSO: the deal deadline for “{{title}}” is extended until {{until}}.',
+    zh: 'JSO：“{{title}}”交易期限延长至 {{until}}。',
+  },
+  DEAL_BUYER_DEFAULTED: {
+    ru: 'JSO: сделка по «{{title}}» отменена. Удержан штраф {{amount}}.',
+    kk: 'JSO: «{{title}}» бойынша мәміле бұзылды. {{amount}} айыппұл ұсталды.',
+    en: 'JSO: the deal for “{{title}}” is cancelled. A penalty of {{amount}} was withheld.',
+    zh: 'JSO：“{{title}}”交易已取消。已扣除罚款 {{amount}}。',
+  },
+  DEAL_BUYER_DEFAULT_SELLER: {
+    ru: 'JSO: покупатель не выполнил сделку по «{{title}}». Вам начислено {{amount}}.',
+    kk: 'JSO: сатып алушы «{{title}}» бойынша мәмілені орындамады. Сізге {{amount}} есептелді.',
+    en: 'JSO: the buyer failed to complete the deal for “{{title}}”. You received {{amount}}.',
+    zh: 'JSO：买家未履行“{{title}}”交易。已向您发放 {{amount}}。',
+  },
+  DEAL_COMPLETED_SELLER: {
+    ru: 'JSO: сделка по «{{title}}» завершена. К выводу {{amount}}.',
+    kk: 'JSO: «{{title}}» бойынша мәміле аяқталды. Шығаруға {{amount}}.',
+    en: 'JSO: the deal for “{{title}}” is completed. {{amount}} available for withdrawal.',
+    zh: 'JSO：“{{title}}”交易已完成。可提现 {{amount}}。',
+  },
+  DEAL_COMPLETED_FEE_DEBT: {
+    ru: 'JSO: сделка по «{{title}}» завершена. Доплата комиссии {{amount}} у нотариуса.',
+    kk: 'JSO: «{{title}}» бойынша мәміле аяқталды. Комиссияны қосымша төлеу {{amount}} нотариуста.',
+    en: 'JSO: the deal for “{{title}}” is completed. Fee top-up of {{amount}} at the notary.',
+    zh: 'JSO：“{{title}}”交易已完成。需在公证处补缴佣金 {{amount}}。',
+  },
+  BACKUP_OFFER: {
+    ru: 'JSO: вам предложена квартира «{{title}}» за {{price}}. Ответьте в кабинете до {{until}}.',
+    kk: 'JSO: сізге «{{title}}» пәтері {{price}} сомаға ұсынылды. Кабинетте {{until}} дейін жауап беріңіз.',
+    en: 'JSO: the flat “{{title}}” is offered to you for {{price}}. Reply in your account by {{until}}.',
+    zh: 'JSO：向您提供房屋“{{title}}”，价格 {{price}}。请在 {{until}} 前于个人中心答复。',
+  },
+  BACKUP_OFFER_ACCEPTED: {
+    ru: 'JSO: новый покупатель по «{{title}}» за {{price}}. Ответьте в кабинете за {{hours}} ч.',
+    kk: 'JSO: «{{title}}» бойынша жаңа сатып алушы, {{price}}. Кабинетте {{hours}} сағат ішінде жауап беріңіз.',
+    en: 'JSO: new buyer for “{{title}}” at {{price}}. Reply in your account within {{hours}} h.',
+    zh: 'JSO：“{{title}}”新买家，价格 {{price}}。请在 {{hours}} 小时内于个人中心答复。',
   },
 } satisfies MessageTree;

@@ -15,18 +15,27 @@ export class WalletService {
     private readonly ledger: LedgerService,
   ) {}
 
+  /** What a hold or an entry belongs to: a participation (the buyer's deposit) or a deal (the deposit on the seller's side). */
   private async partsInfo(ids: string[], lang: string) {
-    if (ids.length === 0) return new Map<string, { lotId: string; lotTitle: string; status: string; pseudonym: string | null }>();
+    type Info = { lotId: string; lotTitle: string; status: string; pseudonym: string | null; kind: 'PARTICIPATION' | 'DEAL' };
+    const out = new Map<string, Info>();
+    if (ids.length === 0) return out;
     const rows = await this.prisma.participation.findMany({
       where: { id: { in: ids } },
       include: { auction: { include: { lot: { include: { translations: true } } } } },
     });
-    return new Map(
-      rows.map((p) => [
-        p.id,
-        { lotId: p.auction.lotId, lotTitle: titleOf(p.auction.lot.translations, lang), status: p.status, pseudonym: p.pseudonymNo ? pseudonym(p.pseudonymNo) : null },
-      ]),
-    );
+    for (const p of rows) {
+      out.set(p.id, { lotId: p.auction.lotId, lotTitle: titleOf(p.auction.lot.translations, lang), status: p.status, pseudonym: p.pseudonymNo ? pseudonym(p.pseudonymNo) : null, kind: 'PARTICIPATION' });
+    }
+    const rest = ids.filter((id) => !out.has(id));
+    if (rest.length) {
+      const deals = await this.prisma.deal.findMany({ where: { id: { in: rest } } });
+      const lots = await this.prisma.lot.findMany({ where: { id: { in: deals.map((d) => d.lotId) } }, include: { translations: true } });
+      for (const d of deals) {
+        out.set(d.id, { lotId: d.lotId, lotTitle: titleOf(lots.find((l) => l.id === d.lotId)?.translations ?? [], lang), status: d.status, pseudonym: null, kind: 'DEAL' });
+      }
+    }
+    return out;
   }
 
   /** Available / frozen, with every frozen amount tied to its lot. */
@@ -36,7 +45,7 @@ export class WalletService {
     const info = await this.partsInfo(holds.map((h) => h.holdRef), lang);
     return {
       ...balances,
-      holds: holds.map((h) => ({ holdRef: h.holdRef, amountTiyn: h.amountTiyn, kind: 'PARTICIPATION', ...(info.get(h.holdRef) ?? { lotId: null, lotTitle: '', status: '', pseudonym: null }) })),
+      holds: holds.map((h) => ({ holdRef: h.holdRef, amountTiyn: h.amountTiyn, ...(info.get(h.holdRef) ?? { lotId: null, lotTitle: '', status: '', pseudonym: null, kind: 'PARTICIPATION' as const }) })),
     };
   }
 
