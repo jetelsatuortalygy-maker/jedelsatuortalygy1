@@ -18,11 +18,16 @@ export class DomainErrorFilter implements ExceptionFilter {
   }
 }
 
+/** `instanceof` is unreliable when zod is loaded both as CJS and ESM (shared package vs api). */
+function isZodError(err: unknown): err is ZodError {
+  return err instanceof ZodError || (err instanceof Error && err.name === 'ZodError' && Array.isArray((err as ZodError).issues));
+}
+
 export function toErrorResponse(err: unknown): { status: number; body: { code: string; message?: string; details?: unknown } } {
   if (err instanceof DomainError) return { status: err.httpStatus, body: { code: err.code, details: err.details } };
   if (err instanceof InvalidTransitionError)
     return { status: 409, body: { code: 'INVALID_STATE_TRANSITION', details: { from: err.from, to: err.to } } };
-  if (err instanceof ZodError)
+  if (isZodError(err))
     return {
       status: 400,
       body: { code: 'VALIDATION_FAILED', details: { issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) } },

@@ -13,6 +13,13 @@ import { IdempotencyInterceptor } from './common/idempotency/idempotency.interce
 import { HealthModule } from './modules/health/health.module';
 import { MetaModule } from './modules/meta/meta.module';
 import { LegalModule } from './modules/legal/legal.module';
+import { RedisModule } from './common/redis/redis.module';
+import { AuthCoreModule } from './common/auth/auth-core.module';
+import { ProvidersModule } from './providers/providers.module';
+import { SanctionsModule } from './modules/sanctions/sanctions.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { FilesModule } from './modules/files/files.module';
+import { AccountsModule } from './modules/accounts.module';
 
 /** Paths never logged in clear text (docs/06 §8). */
 export const LOG_REDACT = [
@@ -49,6 +56,13 @@ export const LOG_REDACT = [
     HealthModule,
     MetaModule,
     LegalModule,
+    RedisModule,
+    AuthCoreModule,
+    ProvidersModule,
+    SanctionsModule,
+    NotificationsModule,
+    FilesModule,
+    AccountsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: DomainErrorFilter },

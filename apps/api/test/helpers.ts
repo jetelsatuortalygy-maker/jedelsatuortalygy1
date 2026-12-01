@@ -25,7 +25,7 @@ export async function createTestApp(extra: { controllers?: Type<unknown>[]; prov
     controllers: extra.controllers ?? [],
     providers: extra.providers ?? [],
   }).compile();
-  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: false, rawBody: true });
+  const app = moduleRef.createNestApplication<NestExpressApplication>({ logger: process.env.TEST_LOG ? ['error'] : false, rawBody: true });
   app.set('trust proxy', 1);
   app.use(cookieParser());
   await app.init();
@@ -49,4 +49,76 @@ export async function resetDb(ctx: TestCtx): Promise<void> {
   await seedFoundation(ctx.prisma);
   ctx.app.get(SettingsService).invalidate();
   ctx.clock.reset();
+}
+
+// ─────────── stage 2 helpers ───────────
+import request from 'supertest';
+import { CryptoService } from '../src/common/crypto/crypto.service';
+import { OutboxWorker } from '../src/common/outbox/outbox.worker';
+import { seedDemoUsers } from '../src/seed/demo-users';
+import { RedisService } from '../src/common/redis/redis.service';
+
+export async function seedDemo(ctx: TestCtx): Promise<Record<string, string>> {
+  return seedDemoUsers(ctx.prisma, ctx.get(CryptoService));
+}
+
+export async function drain(ctx: TestCtx): Promise<void> {
+  await ctx.get(OutboxWorker).drain();
+}
+
+/** Clears rate-limit counters and EDS/MFA tokens between tests. */
+export async function flushRedis(ctx: TestCtx): Promise<void> {
+  const r = ctx.get(RedisService).client;
+  const keys = await r.keys('rl:*');
+  if (keys.length) await r.del(...keys);
+}
+
+/** Last SMS code sent to a phone (demo SMS inbox). */
+export async function lastCode(ctx: TestCtx, phone: string): Promise<string> {
+  await drain(ctx);
+  const sms = await ctx.prisma.demoSms.findFirst({ where: { phone }, orderBy: { createdAt: 'desc' } });
+  const m = sms?.text.match(/\b(\d{6})\b/);
+  if (!m) throw new Error(`no code for ${phone}`);
+  return m[1];
+}
+
+export interface Agent {
+  agent: ReturnType<typeof request.agent>;
+  csrf: () => string;
+  post: (url: string, body?: unknown, headers?: Record<string, string>) => request.Test;
+  get: (url: string) => request.Test;
+  del: (url: string) => request.Test;
+}
+
+/** Supertest agent that keeps cookies and sends the CSRF header automatically. */
+export function agentFor(ctx: TestCtx, kind: 'USER' | 'ADMIN' = 'USER'): Agent {
+  const agent = request.agent(ctx.http);
+  const cookieName = kind === 'USER' ? 'jso_csrf' : 'jso_admin_csrf';
+  const csrf = () => {
+    const jar = (agent as unknown as { jar: { getCookie: (n: string, o: unknown) => { value: string } | undefined } }).jar;
+    return jar.getCookie(cookieName, { domain: '127.0.0.1', path: '/', secure: false, script: false })?.value ?? '';
+  };
+  return {
+    agent,
+    csrf,
+    post: (url, body, headers = {}) => agent.post(url).set({ 'X-CSRF-Token': csrf(), ...headers }).send((body ?? {}) as object),
+    get: (url) => agent.get(url),
+    del: (url) => agent.delete(url).set('X-CSRF-Token', csrf()),
+  };
+}
+
+export async function loginAs(ctx: TestCtx, identifier: string, phone: string, fingerprint = 'fp-test-device-1'): Promise<Agent> {
+  const a = agentFor(ctx);
+  await a.post('/api/v1/auth/code', { identifier }).expect(200);
+  const code = await lastCode(ctx, phone);
+  await a.post('/api/v1/auth/verify', { identifier, code, fingerprint }).expect(200);
+  return a;
+}
+
+export async function adminLogin(ctx: TestCtx, iin: string): Promise<Agent> {
+  const a = agentFor(ctx, 'ADMIN');
+  await a.post('/api/v1/admin/auth/code', { iin }).expect(200);
+  const v = await a.post('/api/v1/admin/auth/verify', { iin, code: '000000' }).expect(200);
+  await a.post('/api/v1/admin/auth/mfa', { mfaToken: v.body.mfaToken, totp: '000000' }).expect(200);
+  return a;
 }

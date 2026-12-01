@@ -32,12 +32,12 @@ export class CryptoService {
     if (this.hmacKey.length < 32) throw new Error('PII_HMAC_KEY must be at least 32 bytes');
   }
 
-  encrypt(plain: string): Buffer {
+  encrypt(plain: string): Uint8Array<ArrayBuffer> {
     const key = this.keys.get(this.currentVersion)!;
     const iv = randomBytes(12);
     const cipher = createCipheriv('aes-256-gcm', key, iv);
     const ct = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-    return Buffer.concat([Buffer.from([this.currentVersion]), iv, cipher.getAuthTag(), ct]);
+    return new Uint8Array(Buffer.concat([Buffer.from([this.currentVersion]), iv, cipher.getAuthTag(), ct]));
   }
 
   decrypt(data: Buffer | Uint8Array): string {
