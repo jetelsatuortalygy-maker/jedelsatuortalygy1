@@ -20,6 +20,7 @@ import { OutboxRegistry } from '../../common/outbox/outbox.registry';
 import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { FilesService } from '../files/files.service';
 import { NotificationService } from '../notifications/notification.service';
+import { ParticipationService } from '../wallet/participation.service';
 import { LOT_INCLUDE, LotGuards, LotsService } from './lots.service';
 import { auctionOf, cardOf, fileRefs, pickTranslation, translationsComplete } from './lot-views';
 
@@ -40,6 +41,7 @@ export class LotsAdminService implements OnModuleInit {
     private readonly files: FilesService,
     private readonly guards: LotGuards,
     private readonly notifications: NotificationService,
+    private readonly participations: ParticipationService,
   ) {}
 
   onModuleInit(): void {
@@ -405,7 +407,7 @@ export class LotsAdminService implements OnModuleInit {
 
   /**
    * Withdraw a published lot before the first bid (AT03). The auction row is locked, so a bid racing with
-   * the withdrawal is decided by whichever commits first. Deposits are returned (stage 4 wires the ledger).
+   * the withdrawal is decided by whichever commits first. All deposits are returned in the same transaction.
    */
   async withdraw(adminId: string, id: string, reason: string, ip: string) {
     await this.tx.run(async (db) => {
@@ -426,6 +428,8 @@ export class LotsAdminService implements OnModuleInit {
             version: { increment: 1 },
           },
         });
+        // Every deposit goes back to its card; unpaid applications are closed (docs/01 §4).
+        await this.participations.refundAllForAuction(db, a.id, 'LOT_WITHDRAWN', { actorUserId: adminId, ip });
       }
       await db.lot.update({
         where: { id },

@@ -49,6 +49,7 @@ export const envSchema = z
     FREEDOMPAY_MERCHANT_ID: z.string().optional(),
     FREEDOMPAY_SECRET_KEY: z.string().optional(),
     FREEDOMPAY_PAYOUT_SECRET_KEY: z.string().optional(),
+    FREEDOMPAY_TESTING_MODE: bool.default('false'),
     PAYMENT_SIMULATOR_SECRET: z.string().default('demo-webhook-secret'),
     // Storage
     STORAGE_LOCAL_DIR: z.string().default('./var/storage'),

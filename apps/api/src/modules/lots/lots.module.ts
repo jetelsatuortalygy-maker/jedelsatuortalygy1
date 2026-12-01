@@ -6,9 +6,10 @@ import { AdminLotsController, CatalogController, SellerLotsController } from './
 import { LotGuards, LotsService } from './lots.service';
 import { LotsAdminService } from './lots-admin.service';
 import { CatalogService } from './catalog.service';
+import { WalletModule } from '../wallet/wallet.module';
 
 @Module({
-  imports: [FilesModule, SanctionsModule, NotificationsModule],
+  imports: [FilesModule, SanctionsModule, NotificationsModule, WalletModule],
   controllers: [CatalogController, SellerLotsController, AdminLotsController],
   providers: [LotGuards, LotsService, LotsAdminService, CatalogService],
   exports: [LotGuards, LotsService],

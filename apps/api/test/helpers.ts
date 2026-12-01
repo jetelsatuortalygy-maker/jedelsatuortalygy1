@@ -62,6 +62,7 @@ export async function resetDb(ctx: TestCtx): Promise<void> {
 import request from 'supertest';
 import { CryptoService } from '../src/common/crypto/crypto.service';
 import { seedDemoLots } from '../src/seed/demo-lots';
+import { seedDemoWallet } from '../src/seed/demo-wallet';
 import { OutboxWorker } from '../src/common/outbox/outbox.worker';
 import { seedDemoUsers } from '../src/seed/demo-users';
 import { RedisService } from '../src/common/redis/redis.service';
@@ -69,6 +70,7 @@ import { RedisService } from '../src/common/redis/redis.service';
 export async function seedDemo(ctx: TestCtx): Promise<Record<string, string>> {
   const ids = await seedDemoUsers(ctx.prisma, ctx.get(CryptoService));
   await seedDemoLots(ctx.prisma, ids);
+  await seedDemoWallet(ctx.prisma, ids);
   return ids;
 }
 

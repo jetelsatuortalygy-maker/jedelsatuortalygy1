@@ -10,6 +10,7 @@ export const DEMO_CADASTRAL = {
   quarantined: '20:316:999:001',
   quarantineExpired: '20:316:999:002',
   moderation: '20:316:012:345',
+  published: '20:316:777:001',
 } as const;
 
 async function photo(color: string, label: string): Promise<{ body: Buffer; preview: Buffer }> {
@@ -21,6 +22,31 @@ async function photo(color: string, label: string): Promise<{ body: Buffer; prev
   const body = await sharp(svg).jpeg({ quality: 80 }).toBuffer();
   const preview = await sharp(body).resize(480).webp().toBuffer();
   return { body, preview };
+}
+
+/** Three generated placeholder photos for a seeded lot. */
+export async function seedLotPhotos(prisma: PrismaClient, lotId: string, ownerUserId: string, store: StoreFn, colors = ['#2f6fb5', '#3b8a6e', '#a0673a']): Promise<void> {
+  for (const [i, c] of colors.entries()) {
+    const p = await photo(c, `Фото ${i + 1}`);
+    const key = `photo/seed-${lotId}-${i}.jpg`;
+    await store(key, p.body, 'PUBLIC');
+    await store(`photo/seed-${lotId}-${i}.preview.webp`, p.preview, 'PUBLIC');
+    await prisma.file.create({
+      data: {
+        ownerUserId,
+        lotId,
+        kind: 'PHOTO',
+        visibility: 'PUBLIC',
+        storageKey: key,
+        previewKey: `photo/seed-${lotId}-${i}.preview.webp`,
+        originalName: `photo-${i + 1}.jpg`,
+        mime: 'image/jpeg',
+        size: p.body.length,
+        sha256: 'seed',
+        sortOrder: i,
+      },
+    });
+  }
 }
 
 /** Idempotent demo data for stage 3. */
@@ -71,28 +97,7 @@ export async function seedDemoLots(prisma: PrismaClient, ids: Record<string, str
     },
   });
   if (!store) return;
-  const colors = ['#2f6fb5', '#3b8a6e', '#a0673a'];
-  for (const [i, c] of colors.entries()) {
-    const p = await photo(c, `Фото ${i + 1}`);
-    const key = `photo/seed-${lot.id}-${i}.jpg`;
-    await store(key, p.body, 'PUBLIC');
-    await store(`photo/seed-${lot.id}-${i}.preview.webp`, p.preview, 'PUBLIC');
-    await prisma.file.create({
-      data: {
-        ownerUserId: ids.seller,
-        lotId: lot.id,
-        kind: 'PHOTO',
-        visibility: 'PUBLIC',
-        storageKey: key,
-        previewKey: `photo/seed-${lot.id}-${i}.preview.webp`,
-        originalName: `photo-${i + 1}.jpg`,
-        mime: 'image/jpeg',
-        size: p.body.length,
-        sha256: 'seed',
-        sortOrder: i,
-      },
-    });
-  }
+  await seedLotPhotos(prisma, lot.id, ids.seller, store);
   const docKey = `ownership_doc/seed-${lot.id}.pdf`;
   await store(docKey, PDF_STUB, 'PRIVATE');
   await prisma.file.create({

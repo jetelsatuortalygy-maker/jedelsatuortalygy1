@@ -21,6 +21,8 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { FilesModule } from './modules/files/files.module';
 import { LotsModule } from './modules/lots/lots.module';
 import { AccountsModule } from './modules/accounts.module';
+import { LedgerModule } from './modules/ledger/ledger.module';
+import { WalletModule } from './modules/wallet/wallet.module';
 
 /** Paths never logged in clear text (docs/06 §8). */
 export const LOG_REDACT = [
@@ -64,6 +66,8 @@ export const LOG_REDACT = [
     NotificationsModule,
     FilesModule,
     AccountsModule,
+    LedgerModule,
+    WalletModule,
     LotsModule,
   ],
   providers: [

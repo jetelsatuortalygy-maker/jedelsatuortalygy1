@@ -176,15 +176,16 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
 
     const guest = agentFor(ctx);
     const cat = await guest.get('/api/v1/lots?lang=ru').expect(200);
-    expect(cat.body.total).toBe(1);
-    expect(cat.body.items[0]).toMatchObject({
+    // the demo seed already has one published flat (stage 4), this one is the second
+    expect(cat.body.total).toBe(2);
+    expect(cat.body.items.find((x: { id: string }) => x.id === lotId)).toMatchObject({
       id: lotId,
       startPriceTenge: 15_900_000,
       depositTiyn: 159_000_000,
       rooms: 2,
       city: 'Алматы',
     });
-    expect(cat.body.items[0].cover.url).toContain('/api/v1/files/');
+    expect(cat.body.items.find((x: { id: string }) => x.id === lotId).cover.url).toContain('/api/v1/files/');
 
     await drain(ctx);
     const active = await ctx.prisma.user.count({ where: { status: { not: 'BANNED' } } });
@@ -371,7 +372,9 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
       where: { action: 'LOT_WITHDRAWN', targetId: lotId },
     });
     expect(audit.reason).toBe('Просьба продавца до первой заявки');
-    expect((await agentFor(ctx).get('/api/v1/lots').expect(200)).body.total).toBe(0);
+    const left = (await agentFor(ctx).get('/api/v1/lots').expect(200)).body;
+    expect(left.total).toBe(1); // only the seeded demo flat stays in the catalog
+    expect(left.items.some((x: { id: string }) => x.id === lotId)).toBe(false);
     expect((await agentFor(ctx).get(`/api/v1/lots/${lotId}`).expect(200)).body.status).toBe('WITHDRAWN');
     await adm.post(`/api/v1/admin/lots/${lotId}/withdraw`, { reason: 'повтор' }).expect(409);
 
@@ -423,7 +426,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     const from = new Date(ctx.clock.now().getTime()).toISOString();
     const to = new Date(ctx.clock.now().getTime() + 7 * 86_400_000).toISOString();
     const cal = await adm.get(`/api/v1/admin/calendar?from=${from}&to=${to}`).expect(200);
-    expect(cal.body).toHaveLength(1);
-    expect(cal.body[0]).toMatchObject({ lotId: id, startsAt: sched.startsAt, startPriceTenge: 15_900_000 });
+    expect(cal.body).toHaveLength(2); // this lot and the seeded demo flat
+    expect(cal.body.find((x: { lotId: string }) => x.lotId === id)).toMatchObject({ lotId: id, startsAt: sched.startsAt, startPriceTenge: 15_900_000 });
   });
 });
