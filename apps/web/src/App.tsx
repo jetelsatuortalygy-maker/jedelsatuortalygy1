@@ -10,6 +10,9 @@ import { RequireAuth } from './lib/auth';
 import { LotPage } from './pages/lots/LotPage';
 import { SellerLotsPage } from './pages/seller/SellerLotsPage';
 import { SellerLotEditPage } from './pages/seller/SellerLotEditPage';
+import { ParticipatePage } from './pages/wallet/ParticipatePage';
+import { DemoPayPage } from './pages/wallet/DemoPayPage';
+import { ParticipationsPage, WalletPage } from './pages/wallet/WalletPage';
 
 export function App() {
   return (
@@ -40,6 +43,31 @@ export function App() {
             }
           />
         ))}
+        <Route
+          path="lots/:id/participate"
+          element={
+            <RequireAuth>
+              <ParticipatePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="cabinet/wallet"
+          element={
+            <RequireAuth>
+              <WalletPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="cabinet/participations"
+          element={
+            <RequireAuth>
+              <ParticipationsPage />
+            </RequireAuth>
+          }
+        />
+        <Route path="demo/pay/:id" element={<DemoPayPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

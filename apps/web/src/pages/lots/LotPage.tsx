@@ -126,8 +126,14 @@ export function LotPage() {
                 )}
               </dl>
             )}
-            {a?.status === 'SCHEDULED' && (
-              <p className="mt-3 text-xs text-slate-500">{t('lots.page.participateSoon')}</p>
+            {a?.status === 'SCHEDULED' && l.status === 'PUBLISHED' && (
+              <Link
+                to={`/lots/${l.id}/participate`}
+                className="mt-4 block rounded-lg bg-brand-600 px-4 py-2.5 text-center text-sm font-medium text-white hover:bg-brand-700"
+                data-testid="participate"
+              >
+                {t('wallet.participate.participate')}
+              </Link>
             )}
           </Card>
           {rules.data && (

@@ -16,6 +16,8 @@ import { ModerationPage } from './pages/lots/ModerationPage';
 import { LotsPage } from './pages/lots/LotsPage';
 import { CalendarPage } from './pages/lots/CalendarPage';
 import { LotReviewPage } from './pages/lots/LotReviewPage';
+import { PaymentsPage } from './pages/money/PaymentsPage';
+import { FinancePage } from './pages/money/FinancePage';
 import { MENU } from './menu';
 
 const READY: Record<string, JSX.Element> = {
@@ -29,6 +31,8 @@ const READY: Record<string, JSX.Element> = {
   moderation: <ModerationPage />,
   lots: <LotsPage />,
   calendar: <CalendarPage />,
+  payments: <PaymentsPage />,
+  finance: <FinancePage />,
 };
 
 export function App() {

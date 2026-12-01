@@ -5,6 +5,7 @@ import { Badge, Card, Money, PageTitle } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { SellerLotRow } from '../../lib/types';
+import { CabinetNav } from '../cabinet/CabinetPage';
 
 export const lotTone = (s: string) =>
   (
@@ -38,6 +39,7 @@ export function SellerLotsPage() {
       >
         {t('lots.seller.myLots')}
       </PageTitle>
+      <CabinetNav />
       {q.data?.length === 0 && <Card>{t('lots.seller.noLots')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="seller-lots">
         {(q.data ?? []).map((l) => (

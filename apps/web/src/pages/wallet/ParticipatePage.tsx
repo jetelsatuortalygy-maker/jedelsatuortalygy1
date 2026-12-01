@@ -1,0 +1,178 @@
+import { useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Alert, Button, Card, Money, PageTitle, Spinner, currentLang, newIdempotencyKey, useErrorText } from '@jso/ui';
+import { formatAlmaty } from '@jso/shared';
+import { api } from '../../lib/api';
+import type { LotCard, ParticipationState } from '../../lib/types';
+import { NotFoundPage } from '../NotFoundPage';
+
+/** «Участие в лоте»: profile, rules, deposit amount, payment, admission (docs/04 этап 4). */
+export function ParticipatePage() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const returnedPayment = params.get('payment');
+  const { t, i18n } = useTranslation();
+  const errText = useErrorText();
+  const qc = useQueryClient();
+  const [terms, setTerms] = useState(false);
+  const [offer, setOffer] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const lot = useQuery({ queryKey: ['lot', id, i18n.language], queryFn: () => api.get<LotCard>(`/lots/${id}?lang=${currentLang()}`), retry: false });
+  const auctionId = lot.data?.auction?.id;
+  const stateKey = ['participation', auctionId, i18n.language];
+  const state = useQuery({
+    queryKey: stateKey,
+    queryFn: () => api.get<ParticipationState>(`/auctions/${auctionId}/participation?lang=${currentLang()}`),
+    enabled: !!auctionId,
+    // While the bank has not confirmed, keep asking: the page updates by itself.
+    refetchInterval: (q) => (q.state.data?.payment?.status === 'PENDING' || ['PENDING', 'PROCESSING'].includes(q.state.data?.refund?.status ?? '') ? 2000 : false),
+  });
+
+  // The browser came back from the payment page: the server checks the payment with the provider itself.
+  useEffect(() => {
+    if (!returnedPayment || !auctionId) return;
+    void api
+      .post(`/payments/${returnedPayment}/sync`)
+      .catch(() => undefined)
+      .finally(() => void qc.invalidateQueries({ queryKey: ['participation', auctionId] }));
+  }, [returnedPayment, auctionId, qc]);
+
+  if (lot.isLoading || (auctionId && state.isLoading)) return <Spinner className="mx-auto mt-10 h-8 w-8" />;
+  if (!lot.data || !auctionId || !state.data) return <NotFoundPage />;
+  const s = state.data;
+  const p = s.participation;
+
+  async function pay() {
+    setBusy(true);
+    setErr(null);
+    try {
+      const part = p ?? (await api.post<{ id: string }>(`/auctions/${auctionId}/participation?lang=${currentLang()}`, { acceptDepositTerms: true, acceptPublicOffer: true }));
+      const d = await api.post<{ redirectUrl: string }>(`/participations/${part.id}/deposit`, {}, newIdempotencyKey());
+      window.location.assign(d.redirectUrl);
+    } catch (e) {
+      setErr(errText(e));
+      void qc.invalidateQueries({ queryKey: ['participation', auctionId] });
+      setBusy(false);
+    }
+  }
+
+  const reasonText = (r: string | null) => (r ? t(`wallet.participate.reasons.${r}`, { defaultValue: r }) : '');
+  const payStatus = s.payment?.status;
+  const canPay = (!p || p.status === 'PENDING_PAYMENT') && s.admissionOpen && !s.blocked;
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-4">
+      <Link to={`/lots/${s.lotId}`} className="text-sm text-brand-700">
+        ← {t('wallet.participate.toLot')}
+      </Link>
+      <PageTitle>{t('wallet.participate.title')}</PageTitle>
+      <Card>
+        <div className="font-medium" data-testid="participate-lot">
+          {s.lotTitle}
+        </div>
+        <div className="mt-1 text-sm text-slate-600">
+          {t('wallet.participate.startsAt')}: {formatAlmaty(s.startsAt)}
+        </div>
+      </Card>
+
+      {p?.status === 'ADMITTED' && (
+        <Alert tone="green" title={t('wallet.participate.admitted')}>
+          <div data-testid="admitted-name">{t('wallet.participate.yourName', { name: t('wallet.participate.pseudonym', { n: p.pseudonymNo }) })}</div>
+          <div className="mt-1">{t('wallet.participate.admittedHint')}</div>
+          <Link to="/cabinet/wallet" className="mt-2 inline-block font-medium underline">
+            {t('wallet.participate.toWallet')}
+          </Link>
+        </Alert>
+      )}
+      {p && ['HELD_RUNNER_UP', 'APPLIED_TO_DEAL', 'FORFEITED'].includes(p.status) && <Alert tone="blue">{t(`wallet.participationStatus.${p.status}`)}</Alert>}
+      {p?.status === 'REJECTED' && (
+        <Alert tone="red" title={t('wallet.participate.rejected')}>
+          {reasonText(p.reason)}
+        </Alert>
+      )}
+      {p?.status === 'REFUNDED' && (
+        <Alert tone="gray" title={t('wallet.participate.refunded')}>
+          {reasonText(p.reason)}
+        </Alert>
+      )}
+      {s.refund && (
+        <Alert tone={s.refund.status === 'SUCCEEDED' ? 'green' : 'yellow'} title={s.refund.status === 'SUCCEEDED' ? t('wallet.participate.refunded') : t('wallet.participate.refundInProgress')}>
+          <span data-testid="refund-status">
+            <Money tiyn={s.refund.amountTiyn} /> · {t(`wallet.refundStatus.${s.refund.status}`)}
+          </span>
+        </Alert>
+      )}
+
+      {(!p || p.status === 'PENDING_PAYMENT') && (
+        <>
+          {s.blocked && <Alert tone="red">{t(`errors.${s.blocked}`)}</Alert>}
+          {!s.admissionOpen && <Alert tone="yellow">{t('wallet.participate.closed')}</Alert>}
+          <Card>
+            <ol className="space-y-4 text-sm">
+              <li className="flex items-start gap-2">
+                <span className={s.blocked === 'PROFILE_NOT_VERIFIED' ? 'text-red-600' : 'text-green-600'}>{s.blocked === 'PROFILE_NOT_VERIFIED' ? '✕' : '✓'}</span>
+                <span>{s.blocked === 'PROFILE_NOT_VERIFIED' ? t('wallet.participate.stepProfileBad') : t('wallet.participate.stepProfile')}</span>
+              </li>
+              <li>
+                <div className="mb-2 font-medium">{t('wallet.participate.stepRules')}</div>
+                {[
+                  { type: 'DEPOSIT_TERMS', v: terms, set: setTerms, label: t('wallet.participate.acceptDepositTerms') },
+                  { type: 'PUBLIC_OFFER', v: offer, set: setOffer, label: t('wallet.participate.acceptPublicOffer') },
+                ].map((c) => (
+                  <label key={c.type} className="mb-2 flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={c.v || !!p}
+                      disabled={!!p}
+                      onChange={(e) => c.set(e.target.checked)}
+                      data-testid={`accept-${c.type}`}
+                    />
+                    <span>
+                      {c.label}{' '}
+                      <Link to={`/rules/${c.type}`} target="_blank" className="text-brand-700 underline">
+                        {t('wallet.participate.readDoc')}
+                      </Link>
+                    </span>
+                  </label>
+                ))}
+              </li>
+              <li>
+                <div className="font-medium">{t('wallet.participate.depositTitle')}</div>
+                <Money tiyn={s.depositTiyn} className="text-2xl font-bold" />
+                <p className="mt-1 text-slate-600">{t('wallet.participate.depositHint')}</p>
+                <p className="text-slate-600">{t('wallet.participate.winnerHint')}</p>
+              </li>
+            </ol>
+            {payStatus === 'FAILED' && (
+              <div className="mt-3">
+                <Alert tone="red">
+                  <span data-testid="pay-failed">{t('wallet.participate.failed')}</span>
+                </Alert>
+              </div>
+            )}
+            {payStatus === 'PENDING' && (
+              <div className="mt-3">
+                <Alert tone="yellow">
+                  <span data-testid="pay-pending">{t('wallet.participate.pendingNote')}</span>
+                </Alert>
+              </div>
+            )}
+            {err && (
+              <div className="mt-3">
+                <Alert tone="red">{err}</Alert>
+              </div>
+            )}
+            <Button className="mt-4 w-full sm:w-auto" loading={busy} disabled={!canPay || (!p && !(terms && offer))} onClick={() => void pay()} data-testid="pay-deposit">
+              {payStatus === 'PENDING' ? t('wallet.participate.continuePay') : payStatus === 'FAILED' ? t('wallet.participate.payAgain') : t('wallet.participate.pay')}
+            </Button>
+          </Card>
+        </>
+      )}
+    </div>
+  );
+}
