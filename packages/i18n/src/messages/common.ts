@@ -1,0 +1,62 @@
+import type { MessageTree } from '../types';
+
+export const common = {
+  appName: { ru: 'Жедел Сату Орталығы', kk: 'Жедел Сату Орталығы', en: 'Zhedel Satu Ortalygy', zh: 'Zhedel Satu Ortalygy' },
+  tagline: {
+    ru: 'Онлайн-торги квартирами в Казахстане',
+    kk: 'Қазақстандағы пәтерлердің онлайн-саудасы',
+    en: 'Online apartment auctions in Kazakhstan',
+    zh: '哈萨克斯坦公寓在线拍卖',
+  },
+  demoBanner: {
+    ru: 'Демо-режим. Платежи, SMS и проверка личности имитируются.',
+    kk: 'Демо-режим. Төлемдер, SMS және жеке басын тексеру имитацияланады.',
+    en: 'Demo mode. Payments, SMS and identity checks are simulated.',
+    zh: '演示模式。支付、短信和身份验证均为模拟。',
+  },
+  language: { ru: 'Язык', kk: 'Тіл', en: 'Language', zh: '语言' },
+  loading: { ru: 'Загрузка…', kk: 'Жүктелуде…', en: 'Loading…', zh: '加载中…' },
+  retry: { ru: 'Повторить', kk: 'Қайталау', en: 'Retry', zh: '重试' },
+  save: { ru: 'Сохранить', kk: 'Сақтау', en: 'Save', zh: '保存' },
+  cancel: { ru: 'Отмена', kk: 'Болдырмау', en: 'Cancel', zh: '取消' },
+  confirm: { ru: 'Подтвердить', kk: 'Растау', en: 'Confirm', zh: '确认' },
+  back: { ru: 'Назад', kk: 'Артқа', en: 'Back', zh: '返回' },
+  next: { ru: 'Далее', kk: 'Әрі қарай', en: 'Next', zh: '下一步' },
+  close: { ru: 'Закрыть', kk: 'Жабу', en: 'Close', zh: '关闭' },
+  search: { ru: 'Поиск', kk: 'Іздеу', en: 'Search', zh: '搜索' },
+  empty: { ru: 'Пока пусто', kk: 'Әзірге бос', en: 'Nothing here yet', zh: '暂无内容' },
+  notFound: { ru: 'Страница не найдена', kk: 'Бет табылмады', en: 'Page not found', zh: '页面未找到' },
+  home: { ru: 'Главная', kk: 'Басты бет', en: 'Home', zh: '首页' },
+  menu: { ru: 'Меню', kk: 'Мәзір', en: 'Menu', zh: '菜单' },
+  serverTime: { ru: 'Время сервера', kk: 'Сервер уақыты', en: 'Server time', zh: '服务器时间' },
+  almatyTime: { ru: 'время Алматы', kk: 'Алматы уақыты', en: 'Almaty time', zh: '阿拉木图时间' },
+  buyerFeeZero: {
+    ru: 'Для покупателя комиссия 0%',
+    kk: 'Сатып алушы үшін комиссия 0%',
+    en: 'No fee for buyers (0%)',
+    zh: '买方零佣金（0%）',
+  },
+  nav: {
+    catalog: { ru: 'Каталог', kk: 'Каталог', en: 'Catalog', zh: '房源目录' },
+    rules: { ru: 'Правила и помощь', kk: 'Ережелер мен көмек', en: 'Rules & help', zh: '规则与帮助' },
+    login: { ru: 'Войти', kk: 'Кіру', en: 'Sign in', zh: '登录' },
+    register: { ru: 'Регистрация', kk: 'Тіркелу', en: 'Sign up', zh: '注册' },
+    cabinet: { ru: 'Кабинет', kk: 'Жеке кабинет', en: 'My account', zh: '个人中心' },
+    logout: { ru: 'Выйти', kk: 'Шығу', en: 'Sign out', zh: '退出' },
+  },
+  home_: {
+    title: {
+      ru: 'Квартиры с прозрачными торгами',
+      kk: 'Ашық саудасы бар пәтерлер',
+      en: 'Apartments with transparent auctions',
+      zh: '透明竞拍的公寓',
+    },
+    subtitle: {
+      ru: 'Стартовая цена — 53% от базовой. Шаг +3%. Таймер 50 секунд после каждой ставки.',
+      kk: 'Бастапқы баға — базалық бағаның 53%. Қадам +3%. Әр ұсыныстан кейін 50 секундтық таймер.',
+      en: 'Start price is 53% of the base. Step +3%. A 50-second timer after every bid.',
+      zh: '起拍价为基准价的53%。加价幅度+3%。每次出价后计时50秒。',
+    },
+    cta: { ru: 'Смотреть каталог', kk: 'Каталогты қарау', en: 'View catalog', zh: '查看目录' },
+  },
+} satisfies MessageTree;

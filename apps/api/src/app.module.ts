@@ -1,0 +1,58 @@
+import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_INTERCEPTOR } from '@nestjs/core';
+import { LoggerModule } from 'nestjs-pino';
+import { ConfigModule, ENV } from './config/config.module';
+import type { Env } from './config/env';
+import { DbModule } from './common/db/db.module';
+import { OutboxModule } from './common/outbox/outbox.module';
+import { CryptoModule } from './common/crypto/crypto.module';
+import { RealtimeModule } from './common/realtime/realtime.module';
+import { SettingsModule } from './common/settings/settings.module';
+import { DomainErrorFilter } from './common/errors/domain-error.filter';
+import { IdempotencyInterceptor } from './common/idempotency/idempotency.interceptor';
+import { HealthModule } from './modules/health/health.module';
+import { MetaModule } from './modules/meta/meta.module';
+import { LegalModule } from './modules/legal/legal.module';
+
+/** Paths never logged in clear text (docs/06 §8). */
+export const LOG_REDACT = [
+  'req.headers.cookie',
+  'req.headers.authorization',
+  'req.headers["x-csrf-token"]',
+  'res.headers["set-cookie"]',
+  '*.iin',
+  '*.bin',
+  '*.phone',
+  '*.code',
+  '*.token',
+];
+
+@Module({
+  imports: [
+    ConfigModule,
+    LoggerModule.forRootAsync({
+      inject: [ENV],
+      useFactory: (env: Env) => ({
+        pinoHttp: {
+          level: env.NODE_ENV === 'test' ? 'silent' : env.LOG_LEVEL,
+          redact: { paths: LOG_REDACT, censor: '***' },
+          transport: env.NODE_ENV === 'development' ? { target: 'pino-pretty', options: { singleLine: true } } : undefined,
+          autoLogging: { ignore: (req) => req.url === '/health' || req.url === '/metrics' },
+        },
+      }),
+    }),
+    DbModule,
+    OutboxModule,
+    CryptoModule,
+    RealtimeModule,
+    SettingsModule,
+    HealthModule,
+    MetaModule,
+    LegalModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: DomainErrorFilter },
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+  ],
+})
+export class AppModule {}

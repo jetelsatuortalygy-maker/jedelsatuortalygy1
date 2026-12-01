@@ -1,0 +1,8 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext", "moduleResolution": "Bundler", "jsx": "react-jsx", "lib": ["ES2022", "DOM", "DOM.Iterable"], "noEmit": true, "types": [],
+    "paths": { "@jso/shared": ["../shared/src/index.ts"], "@jso/i18n": ["../i18n/src/index.ts"] }
+  },
+  "include": ["src"]
+}
