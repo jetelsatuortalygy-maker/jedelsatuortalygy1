@@ -1,0 +1,22 @@
+{
+  "name": "@jso/shared",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "luxon": "3.7.2",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/luxon": "3.7.6",
+    "fast-check": "3.23.2",
+    "vitest": "3.2.7"
+  }
+}

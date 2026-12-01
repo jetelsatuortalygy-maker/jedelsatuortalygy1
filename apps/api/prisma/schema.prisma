@@ -1,0 +1,172 @@
+// JSO database schema. Conventions: docs/03-data-model.md.
+// Money: *_tiyn BIGINT (1 ₸ = 100 tiyn), lot prices: *_tenge BIGINT. Time: timestamptz (UTC).
+// Integrity rules that Prisma cannot express (append-only triggers, partial unique indexes,
+// ledger balance checks) live in SQL migrations next to the generated DDL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────── Users & sessions ─────────────────────────
+
+model User {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  status         String    @default("ACTIVE") // ACTIVE | FROZEN | BANNED
+  lang           String    @default("ru")
+  sessionVersion Int       @default(1) @map("session_version")
+  roles          String[]  @default([]) // BUYER/SELLER implicit; ADMIN, OWNER explicit
+  frozenReason   String?   @map("frozen_reason")
+  frozenUntil    DateTime? @map("frozen_until") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions      Session[]
+  notifications Notification[]
+  consents      Consent[]
+
+  @@map("users")
+}
+
+model Session {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  user           User      @relation(fields: [userId], references: [id])
+  tokenHash      String    @unique @map("token_hash")
+  sessionVersion Int       @map("session_version")
+  kind           String    @default("USER") // USER | ADMIN
+  mfaPassed      Boolean   @default(false) @map("mfa_passed")
+  deviceFingerprint String? @map("device_fingerprint")
+  ip             String?
+  userAgent      String?   @map("user_agent")
+  actingSubject  String    @default("PERSON") @map("acting_subject") // PERSON | <organization id>
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt     DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+// ───────────────────────── Legal & settings ─────────────────────────
+
+model LegalDocument {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  type          String // PUBLIC_OFFER | DEPOSIT_TERMS | SELLER_AGREEMENT | PERSONAL_DATA_CONSENT | PRIVACY_POLICY | FOREIGNER_GUIDE
+  version       Int
+  lang          String
+  title         String
+  bodyMd        String   @map("body_md")
+  effectiveFrom DateTime @map("effective_from") @db.Timestamptz(3)
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([type, version, lang])
+  @@map("legal_documents")
+}
+
+model Consent {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  user         User     @relation(fields: [userId], references: [id])
+  documentType String   @map("document_type")
+  version      Int
+  lang         String
+  acceptedAt   DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
+  ip           String?
+
+  @@index([userId, documentType])
+  @@map("consents")
+}
+
+model OperatorSetting {
+  key       String   @id
+  valueJson Json     @map("value_json")
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("operator_settings")
+}
+
+model PlatformSetting {
+  key       String   @id
+  valueJson Json     @map("value_json")
+  version   Int      @default(1)
+  updatedBy String?  @map("updated_by") @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("platform_settings")
+}
+
+// ───────────────────────── Infrastructure ─────────────────────────
+
+model Notification {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id])
+  type        String
+  payloadJson Json      @map("payload_json")
+  lotId       String?   @map("lot_id") @db.Uuid
+  dealId      String?   @map("deal_id") @db.Uuid
+  dedupeKey   String    @map("dedupe_key")
+  readAt      DateTime? @map("read_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, createdAt])
+  @@map("notifications")
+}
+
+model AuditEvent {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  at            DateTime @default(now()) @db.Timestamptz(3)
+  actorUserId   String?  @map("actor_user_id") @db.Uuid
+  actingSubject String?  @map("acting_subject")
+  action        String
+  targetType    String?  @map("target_type")
+  targetId      String?  @map("target_id")
+  reason        String?
+  ip            String?
+  dataJson      Json?    @map("data_json")
+
+  @@index([at])
+  @@index([targetType, targetId])
+  @@index([actorUserId])
+  @@map("audit_events")
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  type          String
+  payload       Json
+  dedupeKey     String    @unique @map("dedupe_key")
+  status        String    @default("PENDING") // PENDING | DONE | DEAD
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lastError     String?   @map("last_error")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt   DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([status, nextAttemptAt])
+  @@map("outbox_events")
+}
+
+model IdempotencyRecord {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  scope        String // user id or "anon:<ip>"
+  key          String
+  route        String
+  requestHash  String   @map("request_hash")
+  status       String   @default("IN_PROGRESS") // IN_PROGRESS | DONE
+  statusCode   Int?     @map("status_code")
+  responseJson Json?    @map("response_json")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([scope, key])
+  @@map("idempotency_records")
+}

@@ -1,0 +1,35 @@
+import type { MessageTree } from '../types';
+
+export const admin = {
+  title: { ru: 'Админ-панель', kk: 'Әкімші панелі', en: 'Admin panel', zh: '管理后台' },
+  dashboard: { ru: 'Обзор', kk: 'Шолу', en: 'Overview', zh: '概览' },
+  comingSoon: {
+    ru: 'Раздел появится на следующих этапах.',
+    kk: 'Бөлім келесі кезеңдерде пайда болады.',
+    en: 'This section arrives in a later stage.',
+    zh: '该模块将在后续阶段上线。',
+  },
+  menu: {
+    dashboard: { ru: 'Обзор', kk: 'Шолу', en: 'Overview', zh: '概览' },
+    moderation: { ru: 'Модерация', kk: 'Модерация', en: 'Moderation', zh: '审核' },
+    lots: { ru: 'Лоты', kk: 'Лоттар', en: 'Lots', zh: '拍品' },
+    calendar: { ru: 'Календарь торгов', kk: 'Сауда күнтізбесі', en: 'Auction calendar', zh: '拍卖日历' },
+    monitor: { ru: 'Монитор торгов', kk: 'Сауда мониторы', en: 'Live auctions', zh: '拍卖监控' },
+    deals: { ru: 'Сделки', kk: 'Мәмілелер', en: 'Deals', zh: '交易' },
+    payments: { ru: 'Платежи и возвраты', kk: 'Төлемдер мен қайтарулар', en: 'Payments & refunds', zh: '支付与退款' },
+    finance: { ru: 'Финансы', kk: 'Қаржы', en: 'Finance', zh: '财务' },
+    payouts: { ru: 'Выплаты', kk: 'Төлемдер', en: 'Payouts', zh: '提现' },
+    approvals: { ru: 'Согласования', kk: 'Келісімдер', en: 'Approvals', zh: '审批' },
+    disputes: { ru: 'Споры', kk: 'Даулар', en: 'Disputes', zh: '争议' },
+    sanctions: { ru: 'Санкции', kk: 'Санкциялар', en: 'Sanctions', zh: '制裁' },
+    users: { ru: 'Пользователи', kk: 'Пайдаланушылар', en: 'Users', zh: '用户' },
+    organizations: { ru: 'Доверенности ТОО', kk: 'ЖШС сенімхаттары', en: 'Company proxies', zh: '公司授权' },
+    verifications: { ru: 'Верификации', kk: 'Верификациялар', en: 'Verifications', zh: '身份验证' },
+    audit: { ru: 'Аудит', kk: 'Аудит', en: 'Audit log', zh: '审计日志' },
+    legal: { ru: 'Юр. документы', kk: 'Заң құжаттары', en: 'Legal documents', zh: '法律文件' },
+    operator: { ru: 'Реквизиты оператора', kk: 'Оператор деректемелері', en: 'Operator details', zh: '运营方信息' },
+    settings: { ru: 'Настройки платформы', kk: 'Платформа баптаулары', en: 'Platform settings', zh: '平台设置' },
+    admins: { ru: 'Администраторы', kk: 'Әкімшілер', en: 'Administrators', zh: '管理员' },
+    demo: { ru: 'Демо-инструменты', kk: 'Демо-құралдар', en: 'Demo tools', zh: '演示工具' },
+  },
+} satisfies MessageTree;
