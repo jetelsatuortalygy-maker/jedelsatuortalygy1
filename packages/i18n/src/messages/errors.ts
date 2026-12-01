@@ -388,4 +388,58 @@ export const errors = {
     en: 'This refund cannot be retried.',
     zh: '该退款无法重试。',
   },
+  AUCTION_NOT_STARTED: {
+    ru: 'Торги ещё не начались',
+    kk: 'Сауда әлі басталған жоқ',
+    en: 'The auction has not started yet',
+    zh: '拍卖尚未开始',
+  },
+  AUCTION_PAUSED: {
+    ru: 'Торги приостановлены',
+    kk: 'Сауда тоқтатылды',
+    en: 'The auction is paused',
+    zh: '拍卖已暂停',
+  },
+  AUCTION_ENDED: {
+    ru: 'Торги завершены, ставки не принимаются',
+    kk: 'Сауда аяқталды, бәстер қабылданбайды',
+    en: 'The auction has ended, bids are no longer accepted',
+    zh: '拍卖已结束，不再接受出价',
+  },
+  AUCTION_NOT_PAUSED: {
+    ru: 'Эти торги не на паузе',
+    kk: 'Бұл сауда тоқтатылмаған',
+    en: 'This auction is not paused',
+    zh: '该拍卖未处于暂停状态',
+  },
+  AUCTION_NOT_RUNNING: {
+    ru: 'Сейчас нет торгов, которые можно приостановить',
+    kk: 'Қазір тоқтатуға болатын сауда жоқ',
+    en: 'There are no running auctions to pause',
+    zh: '目前没有可暂停的拍卖',
+  },
+  BID_STALE_VERSION: {
+    ru: 'Цена изменилась. Проверьте новую сумму и подтвердите заново',
+    kk: 'Баға өзгерді. Жаңа соманы тексеріп, қайта растаңыз',
+    en: 'The price has changed. Check the new amount and confirm again',
+    zh: '价格已变动。请核对新金额并重新确认',
+  },
+  BID_ALREADY_LEADER: {
+    ru: 'Вы уже лидер, перебивать себя нельзя',
+    kk: 'Сіз қазірдің өзінде көшбасшысыз, өз бәсіңізден асып түсуге болмайды',
+    en: 'You are already leading, you cannot outbid yourself',
+    zh: '您已是领先者，不能超过自己的出价',
+  },
+  BID_AMOUNT_MISMATCH: {
+    ru: 'Сумма ставки не совпадает с текущей. Проверьте новую сумму',
+    kk: 'Бәс сомасы ағымдағы сомаға сәйкес келмейді. Жаңа соманы тексеріңіз',
+    en: 'The bid amount does not match the current one. Check the new amount',
+    zh: '出价金额与当前金额不符。请核对新金额',
+  },
+  PROTOCOL_NOT_READY: {
+    ru: 'Протокол ещё не готов',
+    kk: 'Хаттама әлі дайын емес',
+    en: 'The protocol is not ready yet',
+    zh: '记录尚未生成',
+  },
 } satisfies MessageTree;

@@ -7,6 +7,7 @@ import { notifications, sms } from './notifications';
 import { auth } from './auth';
 import { lots } from './lots';
 import { wallet } from './wallet';
+import { auction } from './auction';
 
 export const messages = {
   common,
@@ -18,4 +19,5 @@ export const messages = {
   auth,
   lots,
   wallet,
+  auction,
 } satisfies MessageTree;
