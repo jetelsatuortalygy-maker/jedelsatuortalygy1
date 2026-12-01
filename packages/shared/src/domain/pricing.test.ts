@@ -56,7 +56,12 @@ describe('pricing (docs/01 examples)', () => {
       toPlatform: 39_750_000n,
       refundToBuyer: 79_500_000n,
     });
-    expect(penaltySplit(101n, 100)).toEqual({ penalty: 101n, toSeller: 51n, toPlatform: 50n, refundToBuyer: 0n });
+    expect(penaltySplit(101n, 100)).toEqual({
+      penalty: 101n,
+      toSeller: 51n,
+      toPlatform: 50n,
+      refundToBuyer: 0n,
+    });
   });
 
   it('rejects invalid input', () => {
@@ -69,16 +74,28 @@ describe('pricing (docs/01 examples)', () => {
 
   it('properties: penalty split always sums to deposit; fee settlement conserves money', () => {
     fc.assert(
-      fc.property(fc.bigInt({ min: 0n, max: 10n ** 13n }), fc.constantFrom(100 as const, 50 as const), (d, pct) => {
-        const s = penaltySplit(d, pct);
-        return s.toSeller + s.toPlatform + s.refundToBuyer === d && s.toSeller >= s.toPlatform && s.refundToBuyer >= 0n;
-      }),
+      fc.property(
+        fc.bigInt({ min: 0n, max: 10n ** 13n }),
+        fc.constantFrom(100 as const, 50 as const),
+        (d, pct) => {
+          const s = penaltySplit(d, pct);
+          return (
+            s.toSeller + s.toPlatform + s.refundToBuyer === d &&
+            s.toSeller >= s.toPlatform &&
+            s.refundToBuyer >= 0n
+          );
+        },
+      ),
     );
     fc.assert(
-      fc.property(fc.bigInt({ min: 0n, max: 10n ** 13n }), fc.bigInt({ min: 0n, max: 10n ** 13n }), (d, f) => {
-        const s = settleFee(d, f);
-        return s.feeFromDeposit + s.sellerReleased === d && s.feeFromDeposit + s.sellerDebt === f;
-      }),
+      fc.property(
+        fc.bigInt({ min: 0n, max: 10n ** 13n }),
+        fc.bigInt({ min: 0n, max: 10n ** 13n }),
+        (d, f) => {
+          const s = settleFee(d, f);
+          return s.feeFromDeposit + s.sellerReleased === d && s.feeFromDeposit + s.sellerDebt === f;
+        },
+      ),
     );
     fc.assert(
       fc.property(fc.bigInt({ min: 1n, max: 10n ** 11n }), (c) => {

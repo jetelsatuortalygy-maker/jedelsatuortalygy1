@@ -25,7 +25,7 @@ model User {
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  demoAccount    Boolean   @default(false) @map("demo_account") // seed account: universal code 000000 in demo mode only
+  demoAccount Boolean @default(false) @map("demo_account") // seed account: universal code 000000 in demo mode only
 
   sessions      Session[]
   notifications Notification[]
@@ -34,28 +34,29 @@ model User {
   phones        Phone[]
   memberships   OrganizationMember[]
   knownDevices  KnownDevice[]
+  lots          Lot[]
   adminMfa      AdminMfa?
 
   @@map("users")
 }
 
 model Session {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  userId         String    @map("user_id") @db.Uuid
-  user           User      @relation(fields: [userId], references: [id])
-  tokenHash      String    @unique @map("token_hash")
-  csrfHash       String    @default("") @map("csrf_hash")
-  sessionVersion Int       @map("session_version")
-  kind           String    @default("USER") // USER | ADMIN
-  mfaPassed      Boolean   @default(false) @map("mfa_passed")
-  deviceFingerprint String? @map("device_fingerprint")
-  ip             String?
-  userAgent      String?   @map("user_agent")
-  actingSubject  String    @default("PERSON") @map("acting_subject") // PERSON | <organization id>
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  lastSeenAt     DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
-  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
-  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  id                String    @id @default(uuid(7)) @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id])
+  tokenHash         String    @unique @map("token_hash")
+  csrfHash          String    @default("") @map("csrf_hash")
+  sessionVersion    Int       @map("session_version")
+  kind              String    @default("USER") // USER | ADMIN
+  mfaPassed         Boolean   @default(false) @map("mfa_passed")
+  deviceFingerprint String?   @map("device_fingerprint")
+  ip                String?
+  userAgent         String?   @map("user_agent")
+  actingSubject     String    @default("PERSON") @map("acting_subject") // PERSON | <organization id>
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastSeenAt        DateTime  @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  expiresAt         DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt         DateTime? @map("revoked_at") @db.Timestamptz(3)
 
   @@index([userId])
   @@map("sessions")
@@ -238,15 +239,15 @@ model IdentityVerification {
 }
 
 model Organization {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  binEnc          Bytes     @map("bin_enc")
-  binHash         String    @unique @map("bin_hash")
+  id              String   @id @default(uuid(7)) @db.Uuid
+  binEnc          Bytes    @map("bin_enc")
+  binHash         String   @unique @map("bin_hash")
   name            String
-  status          String    @default("ACTIVE") // ACTIVE | INACTIVE
-  directorIinHash String?   @map("director_iin_hash")
-  directorName    String?   @map("director_name")
-  verifiedAt      DateTime  @map("verified_at") @db.Timestamptz(3)
-  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  status          String   @default("ACTIVE") // ACTIVE | INACTIVE
+  directorIinHash String?  @map("director_iin_hash")
+  directorName    String?  @map("director_name")
+  verifiedAt      DateTime @map("verified_at") @db.Timestamptz(3)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   members OrganizationMember[]
 
@@ -302,15 +303,15 @@ model KnownDevice {
 }
 
 model OtpCode {
-  id          String    @id @default(uuid(7)) @db.Uuid
-  phoneHash   String    @map("phone_hash")
-  purpose     String // LOGIN | CONFIRM_ACTION | PHONE_BIND | ADMIN_LOGIN
-  codeHash    String    @map("code_hash")
-  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
-  attempts    Int       @default(0)
-  consumedAt  DateTime? @map("consumed_at") @db.Timestamptz(3)
-  actionRef   String?   @map("action_ref")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id         String    @id @default(uuid(7)) @db.Uuid
+  phoneHash  String    @map("phone_hash")
+  purpose    String // LOGIN | CONFIRM_ACTION | PHONE_BIND | ADMIN_LOGIN
+  codeHash   String    @map("code_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  attempts   Int       @default(0)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  actionRef  String?   @map("action_ref")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([phoneHash, purpose, createdAt])
   @@map("otp_codes")
@@ -327,11 +328,11 @@ model OtpLock {
 }
 
 model AdminMfa {
-  userId           String    @id @map("user_id") @db.Uuid
-  user             User      @relation(fields: [userId], references: [id])
-  totpSecretEnc    Bytes     @map("totp_secret_enc")
-  enabledAt        DateTime? @map("enabled_at") @db.Timestamptz(3)
-  recoveryCodesHash String[] @default([]) @map("recovery_codes_hash")
+  userId            String    @id @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id])
+  totpSecretEnc     Bytes     @map("totp_secret_enc")
+  enabledAt         DateTime? @map("enabled_at") @db.Timestamptz(3)
+  recoveryCodesHash String[]  @default([]) @map("recovery_codes_hash")
 
   @@map("admin_mfa")
 }
@@ -349,21 +350,21 @@ model DemoSms {
 }
 
 model File {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  ownerUserId String   @map("owner_user_id") @db.Uuid
-  lotId       String?  @map("lot_id") @db.Uuid
-  dealId      String?  @map("deal_id") @db.Uuid
-  kind        String // PHOTO | OWNERSHIP_DOC | POA | ID_DOC | PROTOCOL | DISPUTE | OTHER
-  visibility  String // PUBLIC | PRIVATE
-  storageKey  String   @unique @map("storage_key")
-  previewKey  String?  @map("preview_key")
-  originalName String  @map("original_name")
-  mime        String
-  size        Int
-  sha256      String
-  status      String   @default("READY") // READY | DELETED
-  sortOrder   Int      @default(0) @map("sort_order")
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id           String   @id @default(uuid(7)) @db.Uuid
+  ownerUserId  String   @map("owner_user_id") @db.Uuid
+  lotId        String?  @map("lot_id") @db.Uuid
+  dealId       String?  @map("deal_id") @db.Uuid
+  kind         String // PHOTO | OWNERSHIP_DOC | POA | ID_DOC | PROTOCOL | DISPUTE | OTHER
+  visibility   String // PUBLIC | PRIVATE
+  storageKey   String   @unique @map("storage_key")
+  previewKey   String?  @map("preview_key")
+  originalName String   @map("original_name")
+  mime         String
+  size         Int
+  sha256       String
+  status       String   @default("READY") // READY | DELETED
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([lotId])
   @@index([ownerUserId])
@@ -389,4 +390,123 @@ model BlacklistedEntity {
 
   @@index([subjectType, subjectHash, status])
   @@map("blacklisted_entities")
+}
+
+// ───────────────────────── Flats, lots, auctions (stage 3) ─────────────────────────
+
+/// A flat with a stable id; re-listing (even from another account) reuses the same asset.
+model Asset {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  category        String       @default("APARTMENT") // APARTMENT (later: COMMERCIAL, LAND, AUTO)
+  cadastralNumber String       @map("cadastral_number")
+  city            String
+  addressFull     String       @map("address_full")
+  addressPublic   String       @map("address_public")
+  areaM2          Decimal      @map("area_m2") @db.Decimal(8, 2)
+  rooms           Int
+  floor           Int
+  floorsTotal     Int          @map("floors_total")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lots            Lot[]
+  quarantines     Quarantine[]
+
+  @@unique([category, cadastralNumber])
+  @@map("assets")
+}
+
+/// One sale cycle of an asset. Status machine: packages/shared/src/domain/lot.ts.
+model Lot {
+  id                      String           @id @default(uuid(7)) @db.Uuid
+  assetId                 String           @map("asset_id") @db.Uuid
+  asset                   Asset            @relation(fields: [assetId], references: [id])
+  sellerUserId            String           @map("seller_user_id") @db.Uuid
+  seller                  User             @relation(fields: [sellerUserId], references: [id])
+  sellerOrgId             String?          @map("seller_org_id") @db.Uuid
+  status                  String           @default("DRAFT") // DRAFT | SUBMITTED | NEEDS_CHANGES | APPROVED | PUBLISHED | CLOSED | REJECTED | WITHDRAWN
+  proposedBaseTenge       BigInt           @map("proposed_base_tenge")
+  approvedBaseTenge       BigInt?          @map("approved_base_tenge")
+  startPriceTenge         BigInt?          @map("start_price_tenge")
+  depositTiyn             BigInt?          @map("deposit_tiyn")
+  selfAdvertising         Boolean          @default(false) @map("self_advertising")
+  feePercentBp            Int              @default(500) @map("fee_percent_bp")
+  cardVersion             Int              @default(1) @map("card_version")
+  rulesVersion            Int              @default(1) @map("rules_version")
+  sourceLang              String           @default("ru") @map("source_lang")
+  moderationChecklistJson Json             @default("{}") @map("moderation_checklist_json")
+  visibleFields           String[]         @default(["city", "addressPublic", "areaM2", "rooms", "floor", "floorsTotal"]) @map("visible_fields")
+  rejectionReason         String?          @map("rejection_reason")
+  submittedAt             DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  publishedAt             DateTime?        @map("published_at") @db.Timestamptz(3)
+  withdrawRequestedAt     DateTime?        @map("withdraw_requested_at") @db.Timestamptz(3)
+  withdrawRequestReason   String?          @map("withdraw_request_reason")
+  closedAt                DateTime?        @map("closed_at") @db.Timestamptz(3)
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  translations            LotTranslation[]
+  auction                 Auction?
+
+  @@index([status])
+  @@index([sellerUserId])
+  @@index([assetId])
+  @@map("lots")
+}
+
+model LotTranslation {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  lotId       String   @map("lot_id") @db.Uuid
+  lot         Lot      @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  lang        String // kk | ru | en | zh-Hans
+  title       String
+  description String
+  source      Boolean  @default(false)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@unique([lotId, lang])
+  @@map("lot_translations")
+}
+
+/// Auction of a published lot (bidding arrives in stage 5). Status machine: packages/shared/src/domain/lot.ts.
+model Auction {
+  id                    String    @id @default(uuid(7)) @db.Uuid
+  lotId                 String    @unique @map("lot_id") @db.Uuid
+  lot                   Lot       @relation(fields: [lotId], references: [id])
+  status                String    @default("SCHEDULED") // SCHEDULED | RUNNING | PAUSED | FINISHED | FAILED | CANCELLED
+  startsAt              DateTime  @map("starts_at") @db.Timestamptz(3)
+  firstBidDeadlineAt    DateTime  @map("first_bid_deadline_at") @db.Timestamptz(3)
+  endsAt                DateTime? @map("ends_at") @db.Timestamptz(3)
+  startPriceTenge       BigInt    @map("start_price_tenge")
+  currentPriceTenge     BigInt?   @map("current_price_tenge")
+  leaderParticipationId String?   @map("leader_participation_id") @db.Uuid
+  winnerParticipationId String?   @map("winner_participation_id") @db.Uuid
+  bidsCount             Int       @default(0) @map("bids_count")
+  version               Int       @default(0)
+  rulesVersion          Int       @map("rules_version")
+  pausedAt              DateTime? @map("paused_at") @db.Timestamptz(3)
+  pausedReason          String?   @map("paused_reason")
+  finishedAt            DateTime? @map("finished_at") @db.Timestamptz(3)
+  cancelReason          String?   @map("cancel_reason")
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@index([status, startsAt])
+  @@map("auctions")
+}
+
+/// 6-month ban on re-listing a flat after a seller refusal/silence (docs/01 §6).
+model Quarantine {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  assetId         String   @map("asset_id") @db.Uuid
+  asset           Asset    @relation(fields: [assetId], references: [id])
+  cadastralNumber String   @map("cadastral_number")
+  incidentId      String?  @unique @map("incident_id") @db.Uuid
+  reason          String
+  startsAt        DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime @map("ends_at") @db.Timestamptz(3)
+  status          String   @default("ACTIVE") // ACTIVE | LIFTED | EXPIRED
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([assetId, status])
+  @@index([cadastralNumber, status])
+  @@map("quarantines")
 }

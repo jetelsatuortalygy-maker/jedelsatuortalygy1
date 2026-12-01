@@ -19,6 +19,7 @@ import { ProvidersModule } from './providers/providers.module';
 import { SanctionsModule } from './modules/sanctions/sanctions.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { FilesModule } from './modules/files/files.module';
+import { LotsModule } from './modules/lots/lots.module';
 import { AccountsModule } from './modules/accounts.module';
 
 /** Paths never logged in clear text (docs/06 §8). */
@@ -63,6 +64,7 @@ export const LOG_REDACT = [
     NotificationsModule,
     FilesModule,
     AccountsModule,
+    LotsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: DomainErrorFilter },

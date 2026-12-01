@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
-import { ADMIN, adminDemoLogin, siteLogin } from './helpers';
+import { ADMIN, adminDemoLogin, publishOpenLot, siteLogin } from './helpers';
 
 /**
  * Screenshots for the customer (not a check): `SCREENS_DIR=/path pnpm test:e2e -- --grep @screens`.
@@ -13,6 +13,7 @@ test.describe('screens @screens', () => {
 
   const shot = async (page: Page, name: string) => {
     mkdirSync(dir!, { recursive: true });
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.waitForTimeout(300);
     await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
   };
@@ -31,8 +32,19 @@ test.describe('screens @screens', () => {
     await shot(page, `${p}04-cabinet`);
     await page.getByTestId('demo-toggle').click();
     await shot(page, `${p}05-demo-panel`);
+    await page.getByTestId('demo-toggle').click();
+    await page.goto('/cabinet/lots/new');
+    await page.getByTestId('lot-proposedBaseTenge').fill('30000000');
+    await shot(page, `${p}06-seller-lot-form`);
+    await page.goto('/cabinet/lots');
+    await page.waitForLoadState('networkidle');
+    await shot(page, `${p}07-seller-lots`);
 
-    const ctx = await browser.newContext({ locale: 'ru-RU', viewport: page.viewportSize() ?? undefined, deviceScaleFactor: 2 });
+    const ctx = await browser.newContext({
+      locale: 'ru-RU',
+      viewport: page.viewportSize() ?? undefined,
+      deviceScaleFactor: 2,
+    });
     const admin = await ctx.newPage();
     await admin.goto(`${ADMIN}/login`);
     await shot(admin, `${p}10-admin-login`);
@@ -50,6 +62,33 @@ test.describe('screens @screens', () => {
       await admin.waitForLoadState('networkidle');
       await shot(admin, `${p}${name}`);
     }
+    // stage 3: moderation queue → lot card → publication → calendar (the seeded demo flat)
+    await admin.goto(`${ADMIN}/moderation`);
+    await admin.waitForLoadState('networkidle');
+    await shot(admin, `${p}20-admin-moderation`);
+    const open = admin.getByTestId('moderation-open').first();
+    if (await open.isVisible()) {
+      await open.click();
+      await admin.getByTestId('checklist').waitFor();
+      await shot(admin, `${p}21-admin-lot-review`);
+      await publishOpenLot(admin);
+      await shot(admin, `${p}22-admin-lot-published`);
+    }
+    for (const [path, name] of [
+      ['/lots', '23-admin-lots'],
+      ['/calendar', '24-admin-calendar'],
+    ] as const) {
+      await admin.goto(`${ADMIN}${path}`);
+      await admin.waitForLoadState('networkidle');
+      await shot(admin, `${p}${name}`);
+    }
     await ctx.close();
+
+    await page.goto('/');
+    await page.getByTestId('lot-tile').first().waitFor();
+    await shot(page, `${p}30-catalog`);
+    await page.getByTestId('lot-tile').first().click();
+    await page.getByTestId('lot-title').waitFor();
+    await shot(page, `${p}31-lot-page`);
   });
 });

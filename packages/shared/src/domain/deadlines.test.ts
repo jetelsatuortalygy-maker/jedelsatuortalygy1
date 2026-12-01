@@ -27,8 +27,12 @@ describe('deadlines', () => {
   });
 
   it('notary: +5 calendar days in Almaty', () => {
-    expect(notaryDeadline(almaty('2026-12-28T23:30:00')).toISOString()).toBe(almaty('2027-01-02T23:30:00').toISOString());
-    expect(addCalendarDays(almaty('2026-02-27T12:00:00'), 2).toISOString()).toBe(almaty('2026-03-01T12:00:00').toISOString());
+    expect(notaryDeadline(almaty('2026-12-28T23:30:00')).toISOString()).toBe(
+      almaty('2027-01-02T23:30:00').toISOString(),
+    );
+    expect(addCalendarDays(almaty('2026-02-27T12:00:00'), 2).toISOString()).toBe(
+      almaty('2026-03-01T12:00:00').toISOString(),
+    );
   });
 
   it('quarantine: 6 months with last-day-of-month rule', () => {
@@ -39,5 +43,22 @@ describe('deadlines', () => {
 
   it('formats Almaty time', () => {
     expect(formatAlmaty('2026-12-01T10:00:00Z')).toBe('01.12.2026 15:00');
+  });
+});
+
+describe('Almaty input helpers', () => {
+  it('round-trips wall time in Asia/Almaty (UTC+5)', async () => {
+    const { almatyInputToDate, dateToAlmatyInput, countdown } = await import('./deadlines');
+    const d = almatyInputToDate('2026-12-05T15:00')!;
+    expect(d.toISOString()).toBe('2026-12-05T10:00:00.000Z');
+    expect(dateToAlmatyInput(d)).toBe('2026-12-05T15:00');
+    expect(almatyInputToDate('nope')).toBeNull();
+    expect(countdown(d, d.getTime() - 90_061_000)).toMatchObject({
+      days: 1,
+      hours: 1,
+      minutes: 1,
+      seconds: 1,
+    });
+    expect(countdown(d, d.getTime() + 5000).totalMs).toBe(0);
   });
 });

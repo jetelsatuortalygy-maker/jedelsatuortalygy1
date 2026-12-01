@@ -13,7 +13,9 @@ test.describe('stage 1: foundation', () => {
     await expect(page.getByRole('heading', { level: 1 })).toContainText('transparent');
     await switcher.selectOption('zh-Hans');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('透明');
-    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
     expect(overflow).toBeLessThanOrEqual(0);
   });
 

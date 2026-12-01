@@ -53,6 +53,66 @@ export const notifications = {
       zh: '{{company}}：{{reason}}。请上传更正后的授权书。',
     },
   },
+  AUCTION_SCHEDULED: {
+    title: { ru: 'Назначены торги', kk: 'Сауда тағайындалды', en: 'Auction scheduled', zh: '拍卖已安排' },
+    body: {
+      ru: '{{rooms}}-комнатная квартира, {{city}}. Старт торгов: {{when}} (время Алматы).',
+      kk: '{{rooms}} бөлмелі пәтер, {{city}}. Сауда басталуы: {{when}} (Алматы уақыты).',
+      en: '{{rooms}}-room flat, {{city}}. Auction starts {{when}} (Almaty time).',
+      zh: '{{city}}，{{rooms}}居室公寓。拍卖开始：{{when}}（阿拉木图时间）。',
+    },
+  },
+  LOT_PUBLISHED: {
+    title: {
+      ru: 'Квартира опубликована',
+      kk: 'Пәтер жарияланды',
+      en: 'Your flat is published',
+      zh: '房源已发布',
+    },
+    body: {
+      ru: '«{{title}}» прошла модерацию. Торги: {{when}} (время Алматы).',
+      kk: '«{{title}}» модерациядан өтті. Сауда: {{when}} (Алматы уақыты).',
+      en: '“{{title}}” passed moderation. Auction: {{when}} (Almaty time).',
+      zh: '“{{title}}”已通过审核。拍卖时间：{{when}}（阿拉木图时间）。',
+    },
+  },
+  LOT_NEEDS_CHANGES: {
+    title: {
+      ru: 'Нужна доработка карточки',
+      kk: 'Карточканы толықтыру қажет',
+      en: 'Listing needs changes',
+      zh: '房源需修改',
+    },
+    body: {
+      ru: '«{{title}}»: {{reason}}. Исправьте и отправьте снова.',
+      kk: '«{{title}}»: {{reason}}. Түзетіп, қайта жіберіңіз.',
+      en: '“{{title}}”: {{reason}}. Fix it and submit again.',
+      zh: '“{{title}}”：{{reason}}。请修改后重新提交。',
+    },
+  },
+  LOT_REJECTED: {
+    title: {
+      ru: 'Квартира не допущена к торгам',
+      kk: 'Пәтер саудаға жіберілмеді',
+      en: 'Listing rejected',
+      zh: '房源未通过',
+    },
+    body: {
+      ru: '«{{title}}»: {{reason}}.',
+      kk: '«{{title}}»: {{reason}}.',
+      en: '“{{title}}”: {{reason}}.',
+      zh: '“{{title}}”：{{reason}}。',
+    },
+  },
+  LOT_WITHDRAWN: {
+    title: { ru: 'Лот снят с торгов', kk: 'Лот саудадан алынды', en: 'Lot withdrawn', zh: '拍品已撤回' },
+    body: {
+      ru: '«{{title}}»: {{reason}}.',
+      kk: '«{{title}}»: {{reason}}.',
+      en: '“{{title}}”: {{reason}}.',
+      zh: '“{{title}}”：{{reason}}。',
+    },
+  },
 } satisfies MessageTree;
 
 /** SMS texts: `sms.<TYPE>`. Short; codes are never logged. */

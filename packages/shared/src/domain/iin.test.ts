@@ -3,7 +3,14 @@ import { iinBirthDate, isValidBin, isValidIin, normalizePhone } from './iin';
 
 describe('ИИН/БИН', () => {
   it('accepts demo identifiers from docs/05', () => {
-    for (const v of ['900101300007', '850515400002', '880808400000', '930909300005', '000101500001', '800101300958']) {
+    for (const v of [
+      '900101300007',
+      '850515400002',
+      '880808400000',
+      '930909300005',
+      '000101500001',
+      '800101300958',
+    ]) {
       expect(isValidIin(v), v).toBe(true);
     }
     expect(isValidBin('150540000126')).toBe(true);

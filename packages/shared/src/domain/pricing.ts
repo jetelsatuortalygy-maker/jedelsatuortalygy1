@@ -49,7 +49,11 @@ export function feeBp(selfAdvertising: boolean, p: PricingParams = DEFAULT_PRICI
 }
 
 /** Platform fee in tiyn: ceil(price × 5% or 2%) rounded up to whole tenge. */
-export function fee(priceTenge: bigint, selfAdvertising: boolean, p: PricingParams = DEFAULT_PRICING): bigint {
+export function fee(
+  priceTenge: bigint,
+  selfAdvertising: boolean,
+  p: PricingParams = DEFAULT_PRICING,
+): bigint {
   assertPositiveTenge(priceTenge, 'price');
   return tengeToTiyn(ceilDiv(priceTenge * BigInt(feeBp(selfAdvertising, p)), BP));
 }

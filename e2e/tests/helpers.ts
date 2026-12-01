@@ -11,7 +11,9 @@ export async function smsCode(page: Page, phone: string, since = 0): Promise<str
       async () => {
         const res = await page.request.get(`${API}/demo/sms`);
         const rows = (await res.json()) as Array<{ phone: string; text: string; createdAt: string }>;
-        const m = rows.find((r) => r.phone === phone && Date.parse(r.createdAt) >= since && /\b\d{6}\b/.test(r.text));
+        const m = rows.find(
+          (r) => r.phone === phone && Date.parse(r.createdAt) >= since && /\b\d{6}\b/.test(r.text),
+        );
         code = m?.text.match(/\b\d{6}\b/)?.[0];
         return code;
       },
@@ -62,4 +64,28 @@ export async function adminDemoLogin(page: Page, key = 'owner') {
   await page.getByTestId('demo-tab-accounts').click();
   await page.getByTestId(`demo-login-${key}`).click();
   await expect(page.getByTestId('admin-logout')).toBeVisible();
+}
+
+/** On the admin lot card: fill the checklist and translations, approve 30 000 000 and publish. */
+export async function publishOpenLot(page: Page) {
+  const boxes = page.getByTestId('checklist').locator('input[type=checkbox]');
+  await expect(boxes).toHaveCount(7);
+  for (const box of await boxes.all()) await box.check();
+  await page.getByTestId('save-checklist').click();
+  await expect(page.getByText('Чек-лист сохранён')).toBeVisible();
+  for (const l of ['ru', 'kk', 'en', 'zh-Hans'])
+    await page.getByTestId(`tr-title-${l}`).locator('xpath=..').getByRole('button').click();
+  await page.getByTestId('save-translations').click();
+  await expect(page.getByText('Сохранено')).toBeVisible();
+  await page.getByTestId('approved-base').fill('30000000');
+  await expect(page.getByTestId('computed')).toContainText('15 900 000');
+  await expect(page.getByTestId('computed')).toContainText('1 590 000');
+  await page.getByTestId('publish').click();
+  await expect(page.getByText('Опубликовано')).toBeVisible();
+}
+
+export async function adminPublish(page: Page, lotId: string) {
+  await page.goto(`${ADMIN}/moderation`);
+  await page.locator(`a[href="/lots/${lotId}"]`).click();
+  await publishOpenLot(page);
 }

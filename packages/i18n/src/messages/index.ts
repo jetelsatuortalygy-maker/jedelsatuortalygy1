@@ -5,5 +5,6 @@ import { admin } from './admin';
 import { web } from './web';
 import { notifications, sms } from './notifications';
 import { auth } from './auth';
+import { lots } from './lots';
 
-export const messages = { common, errors, admin, web, notifications, sms, auth } satisfies MessageTree;
+export const messages = { common, errors, admin, web, notifications, sms, auth, lots } satisfies MessageTree;

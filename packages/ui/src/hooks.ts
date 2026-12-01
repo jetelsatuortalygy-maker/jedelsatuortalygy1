@@ -27,3 +27,18 @@ export function useTicker(ms = 1000): number {
   }, [ms]);
   return now;
 }
+
+/** Live countdown to a server time, corrected by the clock skew from /meta. */
+export function useCountdown(target: string | Date | null | undefined, skewMs = 0) {
+  const now = useTicker(1000);
+  if (!target) return null;
+  const totalMs = Math.max(0, new Date(target).getTime() - (now + skewMs));
+  const s = Math.floor(totalMs / 1000);
+  return {
+    totalMs,
+    days: Math.floor(s / 86400),
+    hours: Math.floor((s % 86400) / 3600),
+    minutes: Math.floor((s % 3600) / 60),
+    seconds: s % 60,
+  };
+}

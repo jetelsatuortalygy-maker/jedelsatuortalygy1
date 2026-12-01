@@ -64,8 +64,16 @@ describe('foundation (integration)', () => {
   });
 
   it('idempotency: same key → same response, no double effect', async () => {
-    const a = await request(ctx.http).post('/test/counter').set('Idempotency-Key', 'key-00000001').send({ by: 5 }).expect(201);
-    const b = await request(ctx.http).post('/test/counter').set('Idempotency-Key', 'key-00000001').send({ by: 5 }).expect(201);
+    const a = await request(ctx.http)
+      .post('/test/counter')
+      .set('Idempotency-Key', 'key-00000001')
+      .send({ by: 5 })
+      .expect(201);
+    const b = await request(ctx.http)
+      .post('/test/counter')
+      .set('Idempotency-Key', 'key-00000001')
+      .send({ by: 5 })
+      .expect(201);
     expect(a.body).toEqual({ counter: 5 });
     expect(b.body).toEqual({ counter: 5 });
     expect(b.headers['idempotent-replay']).toBe('true');
@@ -73,8 +81,16 @@ describe('foundation (integration)', () => {
   });
 
   it('idempotency: key reused for a different body → IDEMPOTENCY_KEY_REUSED', async () => {
-    await request(ctx.http).post('/test/counter').set('Idempotency-Key', 'key-00000002').send({ by: 1 }).expect(201);
-    const r = await request(ctx.http).post('/test/counter').set('Idempotency-Key', 'key-00000002').send({ by: 2 }).expect(422);
+    await request(ctx.http)
+      .post('/test/counter')
+      .set('Idempotency-Key', 'key-00000002')
+      .send({ by: 1 })
+      .expect(201);
+    const r = await request(ctx.http)
+      .post('/test/counter')
+      .set('Idempotency-Key', 'key-00000002')
+      .send({ by: 2 })
+      .expect(422);
     expect(r.body.code).toBe('IDEMPOTENCY_KEY_REUSED');
   });
 
@@ -82,14 +98,19 @@ describe('foundation (integration)', () => {
     const r = await request(ctx.http).post('/test/counter').send({}).expect(400);
     expect(r.body.code).toBe('IDEMPOTENCY_KEY_REQUIRED');
     await request(ctx.http).post('/test/fail').set('Idempotency-Key', 'key-00000003').expect(403);
-    const again = await request(ctx.http).post('/test/fail').set('Idempotency-Key', 'key-00000003').expect(403);
+    const again = await request(ctx.http)
+      .post('/test/fail')
+      .set('Idempotency-Key', 'key-00000003')
+      .expect(403);
     expect(again.body.code).toBe('ACCESS_DENIED');
     expect(counter).toBe(1);
   });
 
   it('idempotency: parallel duplicates execute once', async () => {
     const results = await Promise.all(
-      Array.from({ length: 8 }, () => request(ctx.http).post('/test/counter').set('Idempotency-Key', 'key-parallel1').send({ by: 1 })),
+      Array.from({ length: 8 }, () =>
+        request(ctx.http).post('/test/counter').set('Idempotency-Key', 'key-parallel1').send({ by: 1 }),
+      ),
     );
     expect(counter).toBe(1);
     const ok = results.filter((r) => r.status === 201);
@@ -99,8 +120,12 @@ describe('foundation (integration)', () => {
 
   it('audit_events are append-only', async () => {
     const tx = ctx.get(TxService);
-    await tx.run((db) => ctx.get(AuditService).record(db, { action: 'TEST', targetType: 'x', targetId: '1' }));
-    await expect(ctx.prisma.$executeRawUnsafe(`UPDATE audit_events SET action = 'HACK'`)).rejects.toThrow(/append-only/);
+    await tx.run((db) =>
+      ctx.get(AuditService).record(db, { action: 'TEST', targetType: 'x', targetId: '1' }),
+    );
+    await expect(ctx.prisma.$executeRawUnsafe(`UPDATE audit_events SET action = 'HACK'`)).rejects.toThrow(
+      /append-only/,
+    );
     await expect(ctx.prisma.$executeRawUnsafe(`DELETE FROM audit_events`)).rejects.toThrow(/append-only/);
   });
 
@@ -132,9 +157,13 @@ describe('foundation (integration)', () => {
     await worker.tick();
     expect(seen).toEqual([{ n: 1 }]);
 
-    await ctx.get(TxService).run((db) => outbox.enqueue(db, { type: 'test.flaky', payload: {}, dedupeKey: 'flaky-1' }));
+    await ctx
+      .get(TxService)
+      .run((db) => outbox.enqueue(db, { type: 'test.flaky', payload: {}, dedupeKey: 'flaky-1' }));
     for (let i = 0; i < OUTBOX_MAX_ATTEMPTS; i++) {
-      await ctx.prisma.$executeRawUnsafe(`UPDATE outbox_events SET next_attempt_at = now() WHERE dedupe_key = 'flaky-1'`);
+      await ctx.prisma.$executeRawUnsafe(
+        `UPDATE outbox_events SET next_attempt_at = now() WHERE dedupe_key = 'flaky-1'`,
+      );
       await worker.tick();
     }
     const row = await ctx.prisma.outboxEvent.findUniqueOrThrow({ where: { dedupeKey: 'flaky-1' } });
