@@ -49,7 +49,7 @@ export function WalletPage() {
           {(w.data?.holds ?? []).map((x) => (
             <li key={x.holdRef} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
-                <div className="text-slate-500">{t('wallet.page.holdParticipation')}</div>
+                <div className="text-slate-500">{t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : 'wallet.page.holdParticipation')}</div>
                 {x.lotId ? (
                   <Link to={`/lots/${x.lotId}`} className="font-medium text-brand-700">
                     {x.lotTitle}

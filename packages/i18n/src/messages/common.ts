@@ -49,6 +49,7 @@ export const common = {
     cabinet: { ru: 'Кабинет', kk: 'Жеке кабинет', en: 'My account', zh: '个人中心' },
     wallet: { ru: 'Кошелёк', kk: 'Әмиян', en: 'Wallet', zh: '钱包' },
     participations: { ru: 'Мои участия', kk: 'Менің қатысуларым', en: 'My participations', zh: '我的参拍' },
+    deals: { ru: 'Сделки', kk: 'Мәмілелер', en: 'Deals', zh: '交易' },
     myLots: { ru: 'Мои квартиры', kk: 'Менің пәтерлерім', en: 'My flats', zh: '我的房源' },
     logout: { ru: 'Выйти', kk: 'Шығу', en: 'Sign out', zh: '退出' },
   },

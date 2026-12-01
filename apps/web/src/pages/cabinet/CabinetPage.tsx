@@ -36,7 +36,13 @@ export function CabinetPage() {
       <CabinetNav />
       {me.status !== 'ACTIVE' && (
         <Alert tone={me.status === 'BANNED' ? 'red' : 'yellow'} title={t(`auth.status.user.${me.status}`)}>
-          {me.frozenReason}
+          {me.frozenReason?.startsWith('SELLER_SILENT:') ? (
+            <NavLink to={`/cabinet/deals/${me.frozenReason.slice('SELLER_SILENT:'.length)}`} className="font-medium underline" data-testid="frozen-deal-link">
+              {t('deal.list.open')}
+            </NavLink>
+          ) : (
+            me.frozenReason
+          )}
         </Alert>
       )}
       <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
@@ -362,6 +368,7 @@ export function CabinetNav() {
     { to: '/cabinet', label: t('common.nav.cabinet'), id: 'cabinet' },
     { to: '/cabinet/lots', label: t('common.nav.myLots'), id: 'lots' },
     { to: '/cabinet/participations', label: t('common.nav.participations'), id: 'participations' },
+    { to: '/cabinet/deals', label: t('common.nav.deals'), id: 'deals' },
     { to: '/cabinet/wallet', label: t('common.nav.wallet'), id: 'wallet' },
   ];
   return (

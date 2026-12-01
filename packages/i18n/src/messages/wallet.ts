@@ -268,6 +268,12 @@ export const wallet = {
       en: 'Deposit for participation',
       zh: '参拍保证金',
     },
+    holdDeal: {
+      ru: 'Задаток покупателя по сделке',
+      kk: 'Мәміле бойынша сатып алушының кепілақысы',
+      en: 'Buyer’s deposit for the deal',
+      zh: '交易中的买方保证金',
+    },
     history: { ru: 'История операций', kk: 'Операциялар тарихы', en: 'Transaction history', zh: '交易记录' },
     noHistory: {
       ru: 'Операций пока нет',
@@ -317,6 +323,12 @@ export const wallet = {
       kk: 'Төлем провайдері',
       en: 'Payment provider',
       zh: '支付服务商',
+    },
+    BANK_CLEARING: {
+      ru: 'Банковский счёт оператора',
+      kk: 'Оператордың банк шоты',
+      en: 'Operator’s bank account',
+      zh: '运营方银行账户',
     },
     SELLER_FEE_DEBT: {
       ru: 'Долг продавца по комиссии',
