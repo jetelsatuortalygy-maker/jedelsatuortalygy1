@@ -129,7 +129,7 @@ export function ParticipationsPage() {
       {q.data?.length === 0 && <Card>{t('wallet.parts.empty')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="my-participations">
         {(q.data ?? []).map((p) => (
-          <Link key={p.id} to={`/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400">
+          <Link key={p.id} to={p.pseudonymNo && p.auctionStatus !== 'SCHEDULED' ? `/lots/${p.lotId}/auction` : `/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 font-medium">{p.lotTitle}</div>
               <Badge tone={partTone(p.status)}>{t(`wallet.participationStatus.${p.status}`)}</Badge>

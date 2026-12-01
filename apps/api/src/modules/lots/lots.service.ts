@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { LOT_EDITABLE, formatAlmaty, lotMachine, type LotStatus } from '@jso/shared';
+import { AUCTION_WITHDRAWABLE, LOT_EDITABLE, formatAlmaty, lotMachine, type AuctionStatus, type LotStatus } from '@jso/shared';
 import type { z } from 'zod';
 import type { createLotSchema, updateLotSchema } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
@@ -335,7 +335,7 @@ export class LotsService {
       if (
         lot.status !== 'PUBLISHED' ||
         !lot.auction ||
-        !['SCHEDULED', 'RUNNING', 'PAUSED'].includes(lot.auction.status)
+        !AUCTION_WITHDRAWABLE.includes(lot.auction.status as AuctionStatus)
       ) {
         throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
       }

@@ -206,6 +206,94 @@ export const notifications = {
       zh: '资金记录中发现差异，请打开“财务”栏目。',
     },
   },
+  AUCTION_STARTED: {
+    title: { ru: 'Торги начались', kk: 'Сауда басталды', en: 'The auction has started', zh: '拍卖已开始' },
+    body: {
+      ru: 'Торги по лоту «{{title}}» начались. Стартовая цена {{price}}.',
+      kk: '«{{title}}» лоты бойынша сауда басталды. Бастапқы баға {{price}}.',
+      en: 'The auction for “{{title}}” has started. Start price {{price}}.',
+      zh: '拍品“{{title}}”的拍卖已开始。起拍价{{price}}。',
+    },
+  },
+  BID_OUTBID: {
+    title: {
+      ru: 'Вашу ставку перебили',
+      kk: 'Бәсіңізден асып түсті',
+      en: 'You have been outbid',
+      zh: '您的出价已被超过',
+    },
+    body: {
+      ru: 'Новая цена по лоту «{{title}}»: {{price}}.',
+      kk: '«{{title}}» лоты бойынша жаңа баға: {{price}}.',
+      en: 'New price for “{{title}}”: {{price}}.',
+      zh: '拍品“{{title}}”的新价格：{{price}}。',
+    },
+  },
+  AUCTION_WON: {
+    title: {
+      ru: 'Вы победили в торгах',
+      kk: 'Сіз саудада жеңдіңіз',
+      en: 'You won the auction',
+      zh: '您已中拍',
+    },
+    body: {
+      ru: 'Лот «{{title}}», цена {{price}}. Продавец ответит в течение 24 часов.',
+      kk: 'Лот «{{title}}», баға {{price}}. Сатушы 24 сағат ішінде жауап береді.',
+      en: 'Lot “{{title}}”, price {{price}}. The seller will respond within 24 hours.',
+      zh: '拍品“{{title}}”，价格{{price}}。卖家将在24小时内答复。',
+    },
+  },
+  AUCTION_SOLD: {
+    title: {
+      ru: 'Торги завершены: есть победитель',
+      kk: 'Сауда аяқталды: жеңімпаз бар',
+      en: 'Auction finished: there is a winner',
+      zh: '拍卖结束：已有中拍者',
+    },
+    body: {
+      ru: 'Лот «{{title}}» продан за {{price}}. Ответьте в кабинете в течение {{hours}} часов: согласие или отказ.',
+      kk: '«{{title}}» лоты {{price}} сомаға сатылды. Кабинетте {{hours}} сағат ішінде жауап беріңіз: келісім немесе бас тарту.',
+      en: 'Lot “{{title}}” sold for {{price}}. Reply in your account within {{hours}} hours: accept or decline.',
+      zh: '拍品“{{title}}”以{{price}}成交。请在{{hours}}小时内于个人中心答复：同意或拒绝。',
+    },
+  },
+  AUCTION_RUNNER_UP: {
+    title: {
+      ru: 'Вы на втором месте',
+      kk: 'Сіз екінші орындасыз',
+      en: 'You are in second place',
+      zh: '您位列第二',
+    },
+    body: {
+      ru: 'Лот «{{title}}», итоговая цена {{price}}. Ваш задаток заморожен до завершения сделки с победителем.',
+      kk: 'Лот «{{title}}», түпкілікті баға {{price}}. Жеңімпазбен мәміле аяқталғанша кепілақыңыз бұғатталып тұрады.',
+      en: 'Lot “{{title}}”, final price {{price}}. Your deposit stays frozen until the deal with the winner is completed.',
+      zh: '拍品“{{title}}”，成交价{{price}}。在与中拍者的交易完成前，您的保证金将保持冻结。',
+    },
+  },
+  AUCTION_LOST: {
+    title: { ru: 'Торги завершены', kk: 'Сауда аяқталды', en: 'Auction finished', zh: '拍卖已结束' },
+    body: {
+      ru: 'Лот «{{title}}» ушёл за {{price}}. Ваш задаток возвращается на карту.',
+      kk: '«{{title}}» лоты {{price}} сомаға кетті. Кепілақыңыз картаға қайтарылады.',
+      en: 'Lot “{{title}}” went for {{price}}. Your deposit is being returned to your card.',
+      zh: '拍品“{{title}}”以{{price}}成交。您的保证金将退回银行卡。',
+    },
+  },
+  AUCTION_UNSOLD: {
+    title: {
+      ru: 'Торги не состоялись',
+      kk: 'Сауда өтпеді',
+      en: 'The auction did not take place',
+      zh: '拍卖流拍',
+    },
+    body: {
+      ru: 'По лоту «{{title}}» никто не подал первую заявку. Задатки возвращаются.',
+      kk: '«{{title}}» лоты бойынша ешкім алғашқы өтінім бермеді. Кепілақылар қайтарылады.',
+      en: 'Nobody submitted the first bid for “{{title}}”. Deposits are being returned.',
+      zh: '拍品“{{title}}”无人提交首次出价。保证金将退还。',
+    },
+  },
 } satisfies MessageTree;
 
 /** SMS texts: `sms.<TYPE>`. Short; codes are never logged. */
@@ -251,5 +339,23 @@ export const sms = {
     kk: 'ЖСО: {{company}} сенімхаты қабылданбады. Толығырақ кабинетте.',
     en: 'JSO: power of attorney for {{company}} rejected. Details in your account.',
     zh: 'JSO：{{company}}授权书被拒绝，详情请查看个人中心。',
+  },
+  AUCTION_STARTED: {
+    ru: 'JSO: торги по лоту «{{title}}» начались. Стартовая цена {{price}}.',
+    kk: 'JSO: «{{title}}» лоты бойынша сауда басталды. Бастапқы баға {{price}}.',
+    en: 'JSO: the auction for “{{title}}” has started. Start price {{price}}.',
+    zh: 'JSO：拍品“{{title}}”拍卖已开始，起拍价{{price}}。',
+  },
+  AUCTION_WON: {
+    ru: 'JSO: вы победили в торгах по лоту «{{title}}», цена {{price}}. Ждите ответа продавца.',
+    kk: 'JSO: «{{title}}» лоты бойынша саудада жеңдіңіз, баға {{price}}. Сатушының жауабын күтіңіз.',
+    en: 'JSO: you won the auction for “{{title}}”, price {{price}}. Wait for the seller’s reply.',
+    zh: 'JSO：您已中拍“{{title}}”，价格{{price}}。请等待卖家答复。',
+  },
+  AUCTION_SOLD: {
+    ru: 'JSO: лот «{{title}}» продан за {{price}}. Ответьте в кабинете в течение {{hours}} ч.',
+    kk: 'JSO: «{{title}}» лоты {{price}} сомаға сатылды. Кабинетте {{hours}} сағат ішінде жауап беріңіз.',
+    en: 'JSO: lot “{{title}}” sold for {{price}}. Reply in your account within {{hours}} h.',
+    zh: 'JSO：拍品“{{title}}”以{{price}}成交。请在{{hours}}小时内于个人中心答复。',
   },
 } satisfies MessageTree;

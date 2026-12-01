@@ -76,7 +76,8 @@ export class OutboxWorker implements OnApplicationBootstrap, OnModuleDestroy {
   /** Drains the queue completely (tests and demo tooling). */
   async drain(maxRounds = 20): Promise<void> {
     for (let i = 0; i < maxRounds; i++) {
-      await this.prisma.$executeRawUnsafe(`UPDATE outbox_events SET next_attempt_at = now() WHERE status = 'PENDING' AND attempts = 0`);
+      // One second back: the column keeps milliseconds, and now() rounded up would not be due yet for the tick below.
+      await this.prisma.$executeRawUnsafe(`UPDATE outbox_events SET next_attempt_at = now() - interval '1 second' WHERE status = 'PENDING' AND attempts = 0`);
       const n = await this.tick(500);
       if (n === 0) return;
     }

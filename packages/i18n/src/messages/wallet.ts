@@ -145,6 +145,12 @@ export const wallet = {
     },
     pseudonym: { ru: 'Участник {{n}}', kk: 'Қатысушы {{n}}', en: 'Participant {{n}}', zh: '参与者{{n}}' },
     reasons: {
+      AUCTION_LOST: {
+        ru: 'Торги завершены, вы не победили',
+        kk: 'Сауда аяқталды, сіз жеңген жоқсыз',
+        en: 'The auction ended, you did not win',
+        zh: '拍卖已结束，您未中拍',
+      },
       ADMISSION_CLOSED: {
         ru: 'Оплата пришла после начала торгов',
         kk: 'Төлем сауда басталғаннан кейін келді',

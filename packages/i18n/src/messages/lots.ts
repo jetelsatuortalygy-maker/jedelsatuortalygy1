@@ -23,11 +23,12 @@ export const lots = {
   },
   auctionStatus: {
     SCHEDULED: { ru: 'Торги назначены', kk: 'Сауда тағайындалды', en: 'Scheduled', zh: '即将开拍' },
-    RUNNING: { ru: 'Идут торги', kk: 'Сауда жүріп жатыр', en: 'Live', zh: '拍卖中' },
+    WAIT_FIRST_BID: { ru: 'Торги начались, ждём первую заявку', kk: 'Сауда басталды, алғашқы өтінімді күтудеміз', en: 'Started, waiting for the first bid', zh: '已开拍，等待首次出价' },
+    ACTIVE: { ru: 'Идут торги', kk: 'Сауда жүріп жатыр', en: 'Live', zh: '拍卖中' },
     PAUSED: { ru: 'Пауза', kk: 'Үзіліс', en: 'Paused', zh: '暂停' },
     FINISHED: { ru: 'Торги завершены', kk: 'Сауда аяқталды', en: 'Finished', zh: '已结束' },
-    FAILED: { ru: 'Торги не состоялись', kk: 'Сауда өтпеді', en: 'No bids', zh: '流拍' },
-    CANCELLED: { ru: 'Снят с торгов', kk: 'Саудадан алынды', en: 'Withdrawn', zh: '已撤回' },
+    UNSOLD: { ru: 'Торги не состоялись', kk: 'Сауда өтпеді', en: 'No bids', zh: '流拍' },
+    WITHDRAWN: { ru: 'Снят с торгов', kk: 'Саудадан алынды', en: 'Withdrawn', zh: '已撤回' },
   },
   lotStatus: {
     DRAFT: { ru: 'Черновик', kk: 'Жоба', en: 'Draft', zh: '草稿' },

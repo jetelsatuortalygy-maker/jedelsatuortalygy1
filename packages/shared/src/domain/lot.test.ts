@@ -18,9 +18,9 @@ describe('lot state machine', () => {
     for (const s of ['CLOSED', 'REJECTED', 'WITHDRAWN'] as const) expect(lotMachine.isTerminal(s)).toBe(true);
   });
   it('auction cannot restart once finished or cancelled', () => {
-    expect(auctionMachine.can('SCHEDULED', 'CANCELLED')).toBe(true);
-    expect(auctionMachine.can('FINISHED', 'RUNNING')).toBe(false);
-    expect(auctionMachine.can('CANCELLED', 'SCHEDULED')).toBe(false);
+    expect(auctionMachine.can('SCHEDULED', 'WITHDRAWN')).toBe(true);
+    expect(auctionMachine.can('FINISHED', 'ACTIVE')).toBe(false);
+    expect(auctionMachine.can('WITHDRAWN', 'SCHEDULED')).toBe(false);
   });
 });
 

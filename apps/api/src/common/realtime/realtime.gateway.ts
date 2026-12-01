@@ -31,6 +31,15 @@ export class RealtimeGateway implements OnGatewayConnection {
     }
   }
 
+  /** How many sockets are in a room right now (across all API replicas). */
+  async roomSize(room: string): Promise<number> {
+    try {
+      return (await this.server.in(room).fetchSockets()).length;
+    } catch {
+      return 0;
+    }
+  }
+
   @SubscribeMessage('time')
   time(): { serverTime: string } {
     return { serverTime: new Date().toISOString() };

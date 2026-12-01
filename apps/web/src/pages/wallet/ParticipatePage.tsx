@@ -86,6 +86,9 @@ export function ParticipatePage() {
           <Link to="/cabinet/wallet" className="mt-2 inline-block font-medium underline">
             {t('wallet.participate.toWallet')}
           </Link>
+          <Link to={`/lots/${s.lotId}/auction`} className="ml-4 mt-2 inline-block font-medium underline" data-testid="to-auction">
+            {t('auction.page.openAuction')}
+          </Link>
         </Alert>
       )}
       {p && ['HELD_RUNNER_UP', 'APPLIED_TO_DEAL', 'FORFEITED'].includes(p.status) && <Alert tone="blue">{t(`wallet.participationStatus.${p.status}`)}</Alert>}

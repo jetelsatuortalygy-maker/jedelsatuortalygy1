@@ -329,7 +329,7 @@ export function SellerLotEditPage() {
             )}
             {l.status === 'PUBLISHED' &&
               l.auction &&
-              ['SCHEDULED', 'RUNNING', 'PAUSED'].includes(l.auction.status) && (
+              ['SCHEDULED', 'WAIT_FIRST_BID', 'PAUSED'].includes(l.auction.status) && (
                 <Card>
                   {l.withdrawRequestedAt ? (
                     <p className="text-sm text-slate-600">

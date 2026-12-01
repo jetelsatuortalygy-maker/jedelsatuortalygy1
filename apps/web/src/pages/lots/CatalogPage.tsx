@@ -84,7 +84,7 @@ export function Catalog() {
           <option value="">{t('lots.catalog.statusAll')}</option>
           {['SCHEDULED', 'RUNNING', 'FINISHED'].map((s) => (
             <option key={s} value={s}>
-              {t(`lots.auctionStatus.${s}`)}
+              {t(s === 'RUNNING' ? 'lots.auctionStatus.ACTIVE' : `lots.auctionStatus.${s}`)}
             </option>
           ))}
         </Select>

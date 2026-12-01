@@ -1,0 +1,108 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { Alert, Button, Card, Money, PageTitle, Spinner, Table, Td, currentLang } from '@jso/ui';
+import { formatAlmaty } from '@jso/shared';
+import { api } from '../../lib/api';
+import type { LotCard } from '../../lib/types';
+import { NotFoundPage } from '../NotFoundPage';
+
+export interface Protocol {
+  number: string;
+  lotTitle: string;
+  startsAt: string;
+  startedAt: string | null;
+  finishedAt: string;
+  startPriceTenge: number;
+  finalPriceTenge: number;
+  participants: number;
+  winnerNo: number;
+  runnerUpNo: number | null;
+  bids: Array<{ seq: number; amountTenge: number; pseudonymNo: number; acceptedAt: string }>;
+  pdfUrl: string | null;
+}
+
+/** Auction protocol for bidders and the seller: the result, every accepted bid (by pseudonym) and the PDF. */
+export function ProtocolPage() {
+  const { id } = useParams();
+  const { t, i18n } = useTranslation();
+  const lot = useQuery({ queryKey: ['lot', id, i18n.language], queryFn: () => api.get<LotCard>(`/lots/${id}?lang=${currentLang()}`), retry: false });
+  const auctionId = lot.data?.auction?.id;
+  const q = useQuery({
+    queryKey: ['auction', auctionId, 'protocol'],
+    queryFn: () => api.get<Protocol>(`/auctions/${auctionId}/protocol`),
+    enabled: !!auctionId,
+    retry: false,
+    // The PDF is rendered a moment after the auction ends.
+    refetchInterval: (x) => (x.state.data && !x.state.data.pdfUrl ? 2000 : false),
+  });
+  if (lot.isLoading || (auctionId && q.isLoading)) return <Spinner className="mx-auto mt-10 h-8 w-8" />;
+  if (!lot.data || !auctionId) return <NotFoundPage />;
+  const p = q.data;
+  const who = (no: number | null) => (no ? t('wallet.participate.pseudonym', { n: no }) : '—');
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <Link to={`/lots/${id}/auction`} className="text-sm text-brand-700">
+        ← {t('auction.page.title')}
+      </Link>
+      {!p ? (
+        <Alert tone="gray">{t('auction.protocol.notReady')}</Alert>
+      ) : (
+        <>
+          <PageTitle
+            actions={
+              p.pdfUrl ? (
+                <a href={p.pdfUrl} target="_blank" rel="noreferrer" data-testid="protocol-pdf">
+                  <Button variant="secondary">{t('auction.protocol.download')}</Button>
+                </a>
+              ) : (
+                <span className="text-sm text-slate-500">{t('auction.protocol.pdfPending')}</span>
+              )
+            }
+          >
+            <span data-testid="protocol-number">{t('auction.protocol.title', { number: p.number })}</span>
+          </PageTitle>
+          <Card>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+              <dt className="text-slate-500">{t('auction.protocol.lot')}</dt>
+              <dd>{p.lotTitle}</dd>
+              <dt className="text-slate-500">{t('auction.protocol.started')}</dt>
+              <dd>{formatAlmaty(p.startedAt ?? p.startsAt, true)}</dd>
+              <dt className="text-slate-500">{t('auction.protocol.finished')}</dt>
+              <dd>{formatAlmaty(p.finishedAt, true)}</dd>
+              <dt className="text-slate-500">{t('auction.protocol.startPrice')}</dt>
+              <dd>
+                <Money tenge={p.startPriceTenge} />
+              </dd>
+              <dt className="text-slate-500">{t('auction.protocol.finalPrice')}</dt>
+              <dd className="font-semibold" data-testid="protocol-final">
+                <Money tenge={p.finalPriceTenge} />
+              </dd>
+              <dt className="text-slate-500">{t('auction.protocol.participants')}</dt>
+              <dd>{p.participants}</dd>
+              <dt className="text-slate-500">{t('auction.protocol.winner')}</dt>
+              <dd className="font-semibold" data-testid="protocol-winner">
+                {who(p.winnerNo)}
+              </dd>
+              <dt className="text-slate-500">{t('auction.protocol.runnerUp')}</dt>
+              <dd>{who(p.runnerUpNo)}</dd>
+            </dl>
+          </Card>
+          <h2 className="font-semibold">{t('auction.protocol.bids')}</h2>
+          <Table head={[t('auction.protocol.colNo'), t('auction.protocol.colWho'), t('auction.protocol.colAmount'), t('auction.protocol.colTime')]}>
+            {p.bids.map((b) => (
+              <tr key={b.seq}>
+                <Td>{b.seq}</Td>
+                <Td>{who(b.pseudonymNo)}</Td>
+                <Td className="font-semibold">
+                  <Money tenge={b.amountTenge} />
+                </Td>
+                <Td className="whitespace-nowrap">{formatAlmaty(b.acceptedAt, true)}</Td>
+              </tr>
+            ))}
+          </Table>
+        </>
+      )}
+    </div>
+  );
+}

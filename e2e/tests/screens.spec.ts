@@ -19,6 +19,7 @@ test.describe('screens @screens', () => {
   };
 
   test('site and admin screens', async ({ page, browser }, info) => {
+    test.setTimeout(300_000);
     const p = info.project.name === 'mobile' ? 'mobile-' : '';
     await page.goto('/register');
     await shot(page, `${p}01-register-type`);
@@ -123,7 +124,8 @@ test.describe('screens @screens', () => {
     await buyer.goto('/cabinet/participations');
     await buyer.getByTestId('my-participations').waitFor();
     await shot(buyer, `${p}44-my-participations`);
-    await bctx.close();
+    const mobileBuyer = p ? buyer : null;
+    if (!mobileBuyer) await bctx.close();
 
     if (!p) {
       const actx = await browser.newContext({ locale: 'ru-RU', deviceScaleFactor: 2 });
@@ -138,16 +140,81 @@ test.describe('screens @screens', () => {
       await adm.goto(`${ADMIN}/finance`);
       await adm.getByTestId('journal-row').first().waitFor();
       await shot(adm, '47-admin-finance');
-      await adm.goto(`${ADMIN}/lots/${lotId}`);
-      await adm.getByTestId('withdraw').click();
-      await adm.getByTestId('reason-input').fill('Продавец попросил снять квартиру с торгов');
+      // stage 5: live auction on the demo flat — two bidders, a guest, the admin monitor, pause, the result
+      const open = async (key: string) => {
+        const c = await browser.newContext({ locale: 'ru-RU', deviceScaleFactor: 2 });
+        const pg = await c.newPage();
+        await siteDemoLogin(pg, key);
+        await pg.goto(`/lots/${lotId}/auction`);
+        await pg.getByTestId('auction-price').waitFor();
+        return pg;
+      };
+      const u1 = await open('buyer1');
+      const u2 = await open('buyer2');
+      const gctx = await browser.newContext({ locale: 'ru-RU', deviceScaleFactor: 2 });
+      const guest = await gctx.newPage();
+      await guest.goto(`/lots/${lotId}/auction`);
+      await guest.getByTestId('auction-price').waitFor();
+      await shot(u1, '50-auction-before-start');
+      await adm.goto(`${ADMIN}/monitor`);
+      const row = adm.getByTestId('monitor-row').filter({ hasText: 'Самал-2' });
+      await row.getByTestId('start-soon').click();
+      await u1.getByTestId('bid-button').waitFor({ timeout: 30_000 });
+      await shot(u1, '51-auction-first-bid');
+      await u1.getByTestId('bid-button').click();
+      await u1.getByTestId('confirm-amount').waitFor();
+      await shot(u1, '52-auction-confirm');
+      await u1.getByTestId('confirm-bid').click();
+      await u1.getByTestId('you-lead').waitFor();
+      await u2.getByTestId('bid-button').click();
+      await u2.getByTestId('confirm-bid').click();
+      await u2.getByTestId('you-lead').waitFor();
+      await u1.getByTestId('bid-button').click();
+      await u1.getByTestId('confirm-bid').click();
+      await u1.getByTestId('you-lead').waitFor();
+      await shot(u1, '53-auction-leader');
+      await u2.getByTestId('outbid').waitFor();
+      await shot(u2, '54-auction-outbid');
+      await shot(guest, '55-auction-guest');
+      await adm.waitForTimeout(2500);
+      await shot(adm, '56-admin-monitor');
+      await row.getByTestId('pause').click();
+      await adm.getByTestId('reason-input').fill('Проверка связи');
       await adm.getByTestId('reason-confirm').click();
+      await u2.getByTestId('paused').waitFor();
+      await shot(u2, '57-auction-paused');
+      await row.getByTestId('resume').click();
+      await adm.getByTestId('reason-input').fill('Связь проверена');
+      await adm.getByTestId('reason-confirm').click();
+      await u1.getByTestId('last-seconds').waitFor({ timeout: 60_000 });
+      await shot(u1, '58-auction-last-seconds');
+      await u1.getByTestId('auction-result').waitFor({ timeout: 30_000 });
+      await shot(u1, '59-auction-won');
+      await u1.getByTestId('protocol-link').click();
+      await u1.getByTestId('protocol-pdf').waitFor({ timeout: 20_000 });
+      await shot(u1, '60-protocol');
+      await row.getByRole('link').first().click();
+      await adm.getByTestId('admin-bid-row').first().waitFor();
+      await shot(adm, '61-admin-auction-bids');
+      await gctx.close();
+
+      // losers' deposits are on their way back
       await adm.goto(`${ADMIN}/payments`);
       await adm.getByTestId('tab-refunds').click();
       await adm.getByTestId('refund-row').first().waitFor();
       await adm.waitForTimeout(4000);
       await shot(adm, '48-admin-refunds');
       await actx.close();
+    }
+    if (mobileBuyer) {
+      // mobile runs after desktop: the demo auction is finished, buyer 1 is the winner
+      await mobileBuyer.getByTestId('my-participations').locator('a').first().click();
+      await mobileBuyer.getByTestId('auction-price').waitFor();
+      await shot(mobileBuyer, `${p}59-auction-won`);
+      await mobileBuyer.getByTestId('protocol-link').click();
+      await mobileBuyer.getByTestId('protocol-number').waitFor();
+      await shot(mobileBuyer, `${p}60-protocol`);
+      await bctx.close();
     }
   });
 });

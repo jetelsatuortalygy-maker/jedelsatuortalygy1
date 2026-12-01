@@ -11,6 +11,8 @@ import { LotPage } from './pages/lots/LotPage';
 import { SellerLotsPage } from './pages/seller/SellerLotsPage';
 import { SellerLotEditPage } from './pages/seller/SellerLotEditPage';
 import { ParticipatePage } from './pages/wallet/ParticipatePage';
+import { AuctionPage } from './pages/auction/AuctionPage';
+import { ProtocolPage } from './pages/auction/ProtocolPage';
 import { DemoPayPage } from './pages/wallet/DemoPayPage';
 import { ParticipationsPage, WalletPage } from './pages/wallet/WalletPage';
 
@@ -32,6 +34,15 @@ export function App() {
           }
         />
         <Route path="lots/:id" element={<LotPage />} />
+        <Route path="lots/:id/auction" element={<AuctionPage />} />
+        <Route
+          path="lots/:id/protocol"
+          element={
+            <RequireAuth>
+              <ProtocolPage />
+            </RequireAuth>
+          }
+        />
         {(['cabinet/lots', 'cabinet/lots/new', 'cabinet/lots/:id'] as const).map((p) => (
           <Route
             key={p}

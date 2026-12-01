@@ -4,5 +4,5 @@ import { RealtimeGateway } from './realtime.gateway';
 import { RoomAuthorizer } from './room-authorizer';
 
 @Global()
-@Module({ providers: [RealtimeService, RealtimeGateway, RoomAuthorizer], exports: [RealtimeService, RoomAuthorizer] })
+@Module({ providers: [RealtimeService, RealtimeGateway, RoomAuthorizer], exports: [RealtimeService, RoomAuthorizer, RealtimeGateway] })
 export class RealtimeModule {}

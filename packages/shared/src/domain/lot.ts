@@ -27,24 +27,36 @@ export const lotMachine = defineMachine<LotStatus>('lot', {
 /** Seller may edit the card only in these statuses; after publication any change needs a new moderation. */
 export const LOT_EDITABLE: readonly LotStatus[] = ['DRAFT', 'NEEDS_CHANGES'];
 
+/**
+ * Auction statuses (docs/01 §2). SCHEDULED: published, admissions open. WAIT_FIRST_BID: started, waits for the
+ * first bid until its deadline. ACTIVE: bids are raising the price. UNSOLD: no first bid in time.
+ * WITHDRAWN: removed before the first bid.
+ */
 export const AUCTION_STATUSES = [
   'SCHEDULED',
-  'RUNNING',
+  'WAIT_FIRST_BID',
+  'ACTIVE',
   'PAUSED',
   'FINISHED',
-  'FAILED',
-  'CANCELLED',
+  'UNSOLD',
+  'WITHDRAWN',
 ] as const;
 export type AuctionStatus = (typeof AUCTION_STATUSES)[number];
 
 export const auctionMachine = defineMachine<AuctionStatus>('auction', {
-  SCHEDULED: ['RUNNING', 'CANCELLED', 'FAILED'],
-  RUNNING: ['PAUSED', 'FINISHED', 'FAILED', 'CANCELLED'],
-  PAUSED: ['RUNNING', 'CANCELLED'],
+  SCHEDULED: ['WAIT_FIRST_BID', 'WITHDRAWN'],
+  WAIT_FIRST_BID: ['ACTIVE', 'PAUSED', 'UNSOLD', 'WITHDRAWN'],
+  ACTIVE: ['PAUSED', 'FINISHED'],
+  PAUSED: ['WAIT_FIRST_BID', 'ACTIVE', 'WITHDRAWN'],
   FINISHED: [],
-  FAILED: [],
-  CANCELLED: [],
+  UNSOLD: [],
+  WITHDRAWN: [],
 });
+
+/** Bidding is going on (or is paused in the middle of it). */
+export const AUCTION_LIVE: readonly AuctionStatus[] = ['WAIT_FIRST_BID', 'ACTIVE', 'PAUSED'];
+/** Statuses in which a lot may still be withdrawn (and only while there are no bids). */
+export const AUCTION_WITHDRAWABLE: readonly AuctionStatus[] = ['SCHEDULED', 'WAIT_FIRST_BID', 'PAUSED'];
 
 /** Card fields an admin can show or hide on the public page. The full address and cadastral number are never public. */
 export const LOT_PUBLIC_FIELDS = [
