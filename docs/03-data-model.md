@@ -1,0 +1,101 @@
+# 03. Модель данных (PostgreSQL)
+
+Конвенции: `id uuid` (v7), `created_at/updated_at timestamptz`, деньги `*_tiyn bigint` (1 ₸ = 100 тиын), ИИН/БИН — строки. Персональные идентификаторы: `iin_enc bytea` (AES-256-GCM, ключ из env/KMS) + `iin_hash bytea` (HMAC-SHA256, отдельный ключ) для поиска и уникальности. Телефон аналогично. Перечисления — Postgres enum или `text` + CHECK.
+
+Ниже — минимальный состав. Поля можно добавлять, но ограничения целостности — **обязательны**.
+
+## Пользователи и идентичность
+
+| Таблица | Поля (ключевые) | Ограничения |
+|---|---|---|
+| `users` | id, status (`ACTIVE`/`FROZEN`/`BANNED`), lang, session_version int, roles text[], frozen_reason, frozen_until | |
+| `person_profiles` | user_id, iin_enc, iin_hash, full_name, birth_date, is_resident, verified_at, verification_id | UNIQUE(iin_hash) |
+| `phones` | user_id, phone_enc, phone_hash, verified_at, is_primary | UNIQUE(phone_hash) WHERE is_primary |
+| `identity_verifications` | id, user_id?, kind (`PERSON`/`COMPANY`/`EDS`), provider, provider_request_id, status (`PENDING`/`VERIFIED`/`REJECTED`/`RETRY`), result_json (разрешённые поля), consent_id, error_code | UNIQUE(provider, provider_request_id) |
+| `organizations` | id, bin_enc, bin_hash, name, status, director_iin_hash, verified_at | UNIQUE(bin_hash) |
+| `organization_members` | org_id, user_id, role (`DIRECTOR`/`REPRESENTATIVE`), poa_file_id, valid_until, status, decided_by, decision_reason | UNIQUE(org_id,user_id) |
+| `entity_relations` | subject_hash, subject_type, related_hash, related_type, relation (`DIRECTOR`/`FOUNDER`), source, actual_at | |
+| `sessions` | id, user_id, token_hash, device_fingerprint, ip, user_agent, created_at, last_seen_at, revoked_at, acting_subject (`PERSON`/org_id) | |
+| `known_devices` | user_id, fingerprint_hash, first_seen_at | UNIQUE(user_id,fingerprint_hash) |
+| `otp_codes` | id, phone_hash, purpose (`LOGIN`/`CONFIRM_ACTION`/`PHONE_BIND`), code_hash, expires_at, attempts, consumed_at, action_ref | |
+| `admin_mfa` | user_id, totp_secret_enc, enabled_at, recovery_codes_hash[] | |
+
+## Юридическое
+
+| Таблица | Поля | Ограничения |
+|---|---|---|
+| `legal_documents` | type, version, lang, body_md, effective_from | UNIQUE(type,version,lang) |
+| `consents` | user_id, document_type, version, lang, accepted_at, ip | |
+| `operator_settings` | key, value_json, updated_by | (реквизиты ТОО, контакты поддержки) |
+| `platform_settings` | key, value_json, version, updated_by | (проценты, сроки — `docs/01`) |
+
+## Квартиры, лоты, аукционы
+
+| Таблица | Поля | Ограничения |
+|---|---|---|
+| `assets` | id, category (`APARTMENT`), cadastral_number, city, address_full, address_public, area_m2 numeric(8,2), rooms, floor, floors_total | UNIQUE(category, cadastral_number) |
+| `lots` | id, asset_id, seller_user_id, seller_org_id?, status, proposed_base_tenge, approved_base_tenge, start_price_tenge, deposit_tiyn, self_advertising bool, fee_percent_bp (500/200), card_version, rules_version, moderation_checklist_json, rejection_reason | частичный UNIQUE(asset_id) WHERE status in активных |
+| `lot_translations` | lot_id, lang, title, description, source bool | UNIQUE(lot_id, lang) |
+| `files` | id, owner_user_id, lot_id?, deal_id?, kind (`PHOTO`/`OWNERSHIP_DOC`/`POA`/`ID_DOC`/`PROTOCOL`/`OTHER`), visibility (`PUBLIC`/`PRIVATE`), storage_key, mime, size, sha256, status | |
+| `auctions` | id, lot_id, status, starts_at, first_bid_deadline_at, ends_at?, current_price_tenge, leader_participation_id, version int, rules_version, paused_at, paused_reason, finished_at, winner_participation_id | UNIQUE(lot_id) для одного цикла (новый цикл = новый лот) |
+| `bids` | id, auction_id, participation_id, seq int, amount_tenge, accepted_at, idempotency_key, auction_version | UNIQUE(auction_id, seq), UNIQUE(auction_id, idempotency_key) |
+| `participations` | id, auction_id, user_id, acting_org_id?, status (`PENDING_PAYMENT`/`ADMITTED`/`REJECTED`/`REFUNDED`/`HELD_RUNNER_UP`/`APPLIED_TO_DEAL`/`FORFEITED`), rules_accepted_version, deposit_payment_id, pseudonym, admitted_at, reason | UNIQUE(auction_id, user_id) |
+| `auction_protocols` | auction_id, json, pdf_file_id, created_at | UNIQUE(auction_id) |
+| `quarantines` | asset_id, incident_id, starts_at, ends_at, status | UNIQUE(incident_id) |
+
+## Деньги (леджер)
+
+| Таблица | Поля | Ограничения |
+|---|---|---|
+| `ledger_accounts` | id, owner_type (`USER`/`PLATFORM`/`EXTERNAL`), owner_id?, kind (`AVAILABLE`/`FROZEN`/`PLATFORM_REVENUE`/`PSP_CLEARING`/`SELLER_FEE_DEBT`), currency `KZT`, balance_tiyn (кэш) | UNIQUE(owner_type, owner_id, kind) |
+| `journal_entries` | id, type (`DEPOSIT_IN`/`DEPOSIT_REFUND`/`DEPOSIT_TO_SELLER`/`FEE_CHARGE`/`PENALTY_SPLIT`/`PAYOUT`/`ADJUSTMENT`), ref_type, ref_id, idempotency_key, created_by, approved_by?, memo | UNIQUE(idempotency_key) |
+| `postings` | id, entry_id, account_id, amount_tiyn (±), hold_ref (participation/deal id для заморозок) | |
+| `payments` | id, user_id, participation_id, provider, provider_payment_id, amount_tiyn, status (`CREATED`/`PENDING`/`PAID`/`FAILED`/`REFUNDED`/`PARTIALLY_REFUNDED`), raw_status, paid_at | UNIQUE(provider, provider_payment_id) |
+| `refunds` | id, payment_id, amount_tiyn, status, provider_refund_id, idempotency_key | UNIQUE(idempotency_key) |
+| `payout_requisites` | user_id, type (`CARD`/`IBAN`), masked, token/enc, verified_at, changed_at | |
+| `payouts` | id, user_id, amount_tiyn, requisites_id, status (`REQUESTED`/`AWAITING_APPROVAL`/`APPROVED`/`SENT`/`FAILED`/`CANCELLED`), approval_id, provider_payout_id | |
+| `webhook_events` | provider, event_id, raw, signature_ok, processed_at | UNIQUE(provider, event_id) |
+
+**Инварианты леджера (обязательно):**
+- `SUM(amount_tiyn) = 0` для каждой `journal_entry` — проверка в коде **и** deferred constraint trigger.
+- `postings` и `journal_entries` — append-only: триггер запрещает `UPDATE`/`DELETE`. Ошибка исправляется сторнирующей проводкой.
+- `balance_tiyn` кэша = сумма постингов; ночная задача сверки, расхождение → алерт.
+- Баланс `AVAILABLE`/`FROZEN` пользователя не может стать отрицательным (проверка под блокировкой аккаунта).
+- Ведётся отдельный счёт `PSP_CLEARING` (деньги у Freedom Pay/на счёте ТОО) — сверка с выпиской провайдера.
+
+**Типовые проводки:**
+- Оплата задатка: `PSP_CLEARING −D`, `buyer.FROZEN(hold=participation) +D`.
+- Возврат: `buyer.FROZEN −D`, `PSP_CLEARING +D` + refund через провайдера (outbox).
+- Согласие продавца: `buyer.FROZEN −D`, `seller.FROZEN(hold=deal) +D`.
+- Завершение: `seller.FROZEN −D`, `PLATFORM_REVENUE +fee`, `seller.AVAILABLE +(D−fee)`; если fee > D — `SELLER_FEE_DEBT` фиксирует разницу.
+- Штраф (100%): `FROZEN −D`, `seller.AVAILABLE +D/2`, `PLATFORM_REVENUE +D/2` (нечётный тиын — в пользу продавца). При 50% — `D/2` штраф делится, остальное возврат.
+- Выплата: `seller.AVAILABLE −X`, `PSP_CLEARING +X` после подтверждения провайдера.
+
+## Сделки
+
+| Таблица | Поля | Ограничения |
+|---|---|---|
+| `deals` | id, auction_id, lot_id, buyer_participation_id, seller_user_id, seller_org_id, price_tenge, attempt_no, status, seller_deadline_at (24h), seller_ban_at (72h), notary_deadline_at (5d), notary_meeting_json, seller_responded_at, seller_confirmed_at, buyer_confirmed_at, admin_reviewed_by, admin_review_result, closed_reason | частичный UNIQUE(auction_id) WHERE status not in закрытых |
+| `backup_offers` | id, deal_id_prev, participation_id, price_tenge, expires_at, status (`SENT`/`ACCEPTED`/`DECLINED`/`EXPIRED`) | UNIQUE(deal_id_prev) |
+| `penalties` | id, deal_id, participation_id, percent (100/50), amount_tiyn, reason, approval_id, journal_entry_id | UNIQUE(deal_id) |
+
+## Санкции, споры, согласования
+
+| Таблица | Поля | Ограничения |
+|---|---|---|
+| `incidents` | id, type (`SELLER_REFUSAL`/`SELLER_SILENCE`/`BUYER_DEFAULT`/`FRAUD`/`OTHER`), deal_id?, subject_type, subject_hash, actor_user_id, evidence_json, dedupe_key | UNIQUE(dedupe_key) — повтор отказа = тот же инцидент |
+| `blacklisted_entities` | id, subject_type (`IIN`/`BIN`/`IP`), subject_hash (для IP — сам IP/CIDR), incident_id, reason, starts_at, ends_at?, permanent bool, source (`AUTO`/`ADMIN`), status (`ACTIVE`/`LIFTED`/`EXPIRED`), corrects_id? | частичный UNIQUE(subject_type, subject_hash, incident_id) |
+| `account_freezes` | user_id, reason (`SELLER_SILENT`/`DISPUTE`/`SECURITY`), ref_id, starts_at, ends_at?, lifted_at | |
+| `disputes` | id, deal_id, opened_by, reason, status (`OPEN`/`IN_REVIEW`/`RESOLVED`), resolution, frozen_amount_tiyn | |
+| `dispute_messages` | dispute_id, author_id, body, file_ids | |
+| `approvals` | id, action_type (`PAYOUT`/`PENALTY`/`PENALTY_REDUCE`/`UNBAN`/`MANUAL_ADJUSTMENT`/`REFUND_OVERRIDE`), payload_json, requested_by, approved_by?, status, decided_at | CHECK(approved_by <> requested_by) |
+| `confirmations` | id, user_id, action (`PAYOUT`/`CHANGE_PHONE`/`CHANGE_REQUISITES`/`SELLER_REFUSE`/`BUYER_REFUSE`), otp_id, token_hash, expires_at, used_at | |
+
+## Служебное
+
+| Таблица | Поля | Ограничения |
+|---|---|---|
+| `notifications` | user_id, type, payload_json, lot_id?, deal_id?, dedupe_key, read_at | UNIQUE(user_id, dedupe_key) |
+| `audit_events` | id, at, actor_user_id, acting_subject, action, target_type, target_id, reason, ip, data_json | append-only (триггер) |
+| `outbox_events` | id, type, payload, dedupe_key, status, attempts, next_attempt_at, last_error | UNIQUE(dedupe_key) |
+| `idempotency_records` | key, user_id, route, request_hash, status_code, response_json, created_at | UNIQUE(user_id, key) |
