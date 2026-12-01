@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { adminDemoLogin } from './helpers';
 
 test.describe('stage 1: foundation', () => {
   test('site opens with demo banner and switches between 4 languages @mobile', async ({ page }) => {
@@ -25,7 +26,7 @@ test.describe('stage 1: foundation', () => {
   });
 
   test('admin panel opens with the full menu @mobile', async ({ page }) => {
-    await page.goto('http://localhost:4174/');
+    await adminDemoLogin(page);
     await expect(page.getByTestId('demo-banner')).toBeVisible();
     const vw = page.viewportSize()?.width ?? 1280;
     if (vw < 1024) await page.getByRole('button', { name: 'Меню' }).click();

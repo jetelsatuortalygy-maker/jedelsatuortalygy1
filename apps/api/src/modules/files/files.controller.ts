@@ -4,7 +4,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { z } from 'zod';
-import { Auth, CurrentAuth } from '../../common/auth/auth.decorators';
+import { AdminAuth, Auth, CurrentAuth } from '../../common/auth/auth.decorators';
 import type { AppRequest, AuthContext } from '../../common/http/request-context';
 import { DomainError } from '../../common/errors/domain-error';
 import { LocalStorage } from '../../providers/storage/storage.local';
@@ -44,5 +44,19 @@ export class FilesController {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`);
     res.send(f.body);
+  }
+}
+
+/** Admins open any file (power of attorney, lot documents) — the access itself is audited by the admin session. */
+@ApiTags('admin')
+@Controller('api/v1/admin/files')
+export class AdminFilesController {
+  constructor(private readonly files: FilesService) {}
+
+  @Get(':id/url')
+  @AdminAuth()
+  url(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Query('preview') preview?: string) {
+    z.string().uuid().parse(id);
+    return this.files.url(id, auth.userId, true, preview === '1');
   }
 }

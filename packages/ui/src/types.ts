@@ -1,0 +1,39 @@
+/** Shapes returned by the API (dates arrive as ISO strings). */
+export interface MeView {
+  id: string;
+  fullName: string;
+  maskedIin: string | null;
+  isResident: boolean;
+  maskedPhone: string | null;
+  lang: string;
+  roles: string[];
+  status: string;
+  frozenReason: string | null;
+  actingSubject: string;
+  demoAccount: boolean;
+  organizations: Array<{
+    id: string;
+    name: string;
+    maskedBin: string;
+    role: string;
+    status: string;
+    validUntil: string | null;
+    decisionReason: string | null;
+  }>;
+}
+
+const DEVICE_KEY = 'jso.device';
+
+/** Random per-browser id used to recognise known devices (not a tracking fingerprint). */
+export function deviceId(): string {
+  try {
+    let v = localStorage.getItem(DEVICE_KEY);
+    if (!v) {
+      v = `d-${crypto.randomUUID()}`;
+      localStorage.setItem(DEVICE_KEY, v);
+    }
+    return v;
+  } catch {
+    return 'd-no-storage-device';
+  }
+}

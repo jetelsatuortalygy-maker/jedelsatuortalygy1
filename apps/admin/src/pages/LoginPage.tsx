@@ -1,0 +1,128 @@
+import { useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  Alert,
+  Button,
+  Card,
+  CodeInput,
+  DemoBanner,
+  DemoPanel,
+  Field,
+  Input,
+  LanguageSwitcher,
+  useErrorText,
+  useMeta,
+} from '@jso/ui';
+import { api } from '../lib/api';
+
+export function LoginPage() {
+  const { t, i18n } = useTranslation();
+  const errText = useErrorText();
+  const meta = useMeta(api);
+  const qc = useQueryClient();
+  const nav = useNavigate();
+  const [params] = useSearchParams();
+  const next = params.get('next')?.startsWith('/') ? params.get('next')! : '/';
+  const [step, setStep] = useState<'iin' | 'code' | 'totp'>('iin');
+  const [iin, setIin] = useState('');
+  const [code, setCode] = useState('');
+  const [totp, setTotp] = useState('');
+  const [mfaToken, setMfaToken] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const done = async () => {
+    // drop the cached «not signed in» answer so the guard asks the server again
+    qc.removeQueries({ queryKey: ['admin-me'] });
+    nav(next, { replace: true });
+  };
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setErr(null);
+    setBusy(true);
+    try {
+      if (step === 'iin') {
+        const r = await api.post<{ maskedPhone: string }>('/admin/auth/code', { iin });
+        setSentTo(r.maskedPhone);
+        setStep('code');
+      } else if (step === 'code') {
+        const r = await api.post<{ mfaToken: string }>('/admin/auth/verify', { iin, code });
+        setMfaToken(r.mfaToken);
+        setStep('totp');
+      } else {
+        await api.post('/admin/auth/mfa', { mfaToken, totp });
+        await done();
+      }
+    } catch (x) {
+      setErr(errText(x));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col bg-slate-100">
+      {meta.data?.mode === 'demo' && <DemoBanner text={t('common.demoBanner')} />}
+      <div className="flex justify-end p-3">
+        <LanguageSwitcher
+          value={i18n.language}
+          onChange={(l) => void i18n.changeLanguage(l)}
+          label={t('common.language')}
+        />
+      </div>
+      <div className="mx-auto w-full max-w-sm flex-1 px-4 pt-8">
+        <h1 className="mb-4 text-center text-xl font-semibold">{t('admin.login.title')}</h1>
+        <Card>
+          <form onSubmit={(e) => void submit(e)} className="space-y-4">
+            {step === 'iin' && (
+              <Field label={t('admin.login.iin')}>
+                <Input
+                  value={iin}
+                  onChange={(e) => setIin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                  inputMode="numeric"
+                  autoFocus
+                  data-testid="admin-iin"
+                />
+              </Field>
+            )}
+            {step === 'code' && (
+              <Field label={t('auth.login.code')} hint={t('auth.login.codeSent', { phone: sentTo })}>
+                <CodeInput value={code} onValue={setCode} autoFocus data-testid="admin-code" />
+              </Field>
+            )}
+            {step === 'totp' && (
+              <Field label={t('admin.login.totp')} hint={t('admin.login.totpHint')}>
+                <CodeInput value={totp} onValue={setTotp} autoFocus data-testid="admin-totp" />
+              </Field>
+            )}
+            {err && <Alert tone="red">{err}</Alert>}
+            <Button
+              type="submit"
+              className="w-full"
+              loading={busy}
+              disabled={
+                (step === 'iin' && iin.length !== 12) ||
+                (step === 'code' && code.length !== 6) ||
+                (step === 'totp' && totp.length !== 6)
+              }
+              data-testid="admin-login-submit"
+            >
+              {step === 'iin'
+                ? t('auth.login.getCode')
+                : step === 'code'
+                  ? t('common.next')
+                  : t('auth.login.signIn')}
+            </Button>
+          </form>
+        </Card>
+      </div>
+      {meta.data?.mode === 'demo' && (
+        <DemoPanel api={api} kind="admin" onLoggedIn={() => void done()} onUseCode={setCode} />
+      )}
+    </div>
+  );
+}

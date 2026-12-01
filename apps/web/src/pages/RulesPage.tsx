@@ -6,8 +6,20 @@ import { api } from '../lib/api';
 import { Markdown } from '../lib/Markdown';
 
 interface Rules {
-  pricing: { startPriceBp: number; bidStepBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number };
-  deadlines: { sellerAnswerHours: number; sellerBanHours: number; notaryDays: number; quarantineMonths: number; bidTimerSeconds: number };
+  pricing: {
+    startPriceBp: number;
+    bidStepBp: number;
+    depositBp: number;
+    feeBp: number;
+    feeSelfAdsBp: number;
+  };
+  deadlines: {
+    sellerAnswerHours: number;
+    sellerBanHours: number;
+    notaryDays: number;
+    quarantineMonths: number;
+    bidTimerSeconds: number;
+  };
 }
 
 const pct = (bp: number) => (bp / 100).toString();
@@ -17,9 +29,13 @@ export function RulesPage() {
   const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<Rules>('/rules') });
   const docs = useQuery({
     queryKey: ['legal', i18n.language],
-    queryFn: () => api.get<Array<{ type: string; version: number; title: string }>>(`/legal?lang=${i18n.language}`),
+    queryFn: () =>
+      api.get<Array<{ type: string; version: number; title: string }>>(`/legal?lang=${i18n.language}`),
   });
-  const operator = useQuery({ queryKey: ['operator'], queryFn: () => api.get<Record<string, unknown>>('/operator') });
+  const operator = useQuery({
+    queryKey: ['operator'],
+    queryFn: () => api.get<Record<string, unknown>>('/operator'),
+  });
   const r = rules.data;
   return (
     <div className="space-y-4">
@@ -64,7 +80,8 @@ export function RulesPage() {
         <Card>
           <h2 className="mb-2 font-semibold">{t('web.rules.operator')}</h2>
           <p className="text-sm text-slate-600">
-            {String(operator.data.legalName ?? '')} · {String(operator.data.bin ?? '')} · {String(operator.data.address ?? '')}
+            {String(operator.data.legalName ?? '')} · {String(operator.data.bin ?? '')} ·{' '}
+            {String(operator.data.address ?? '')}
           </p>
         </Card>
       )}
@@ -77,7 +94,8 @@ export function LegalDocPage() {
   const { i18n, t } = useTranslation();
   const doc = useQuery({
     queryKey: ['legal', type, i18n.language],
-    queryFn: () => api.get<{ title: string; bodyMd: string; version: number }>(`/legal/${type}?lang=${i18n.language}`),
+    queryFn: () =>
+      api.get<{ title: string; bodyMd: string; version: number }>(`/legal/${type}?lang=${i18n.language}`),
   });
   return (
     <Card>

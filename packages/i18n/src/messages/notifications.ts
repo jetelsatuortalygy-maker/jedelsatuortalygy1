@@ -12,7 +12,12 @@ export const notifications = {
     },
   },
   NEW_DEVICE: {
-    title: { ru: 'Вход с нового устройства', kk: 'Жаңа құрылғыдан кіру', en: 'Sign-in from a new device', zh: '新设备登录' },
+    title: {
+      ru: 'Вход с нового устройства',
+      kk: 'Жаңа құрылғыдан кіру',
+      en: 'Sign-in from a new device',
+      zh: '新设备登录',
+    },
     body: {
       ru: 'Выполнен вход с нового устройства ({{device}}, IP {{ip}}). Если это не вы — завершите все сеансы в профиле.',
       kk: 'Жаңа құрылғыдан кіру орындалды ({{device}}, IP {{ip}}). Бұл сіз болмасаңыз — профильде барлық сеансты аяқтаңыз.',
@@ -21,7 +26,12 @@ export const notifications = {
     },
   },
   POA_APPROVED: {
-    title: { ru: 'Доверенность принята', kk: 'Сенімхат қабылданды', en: 'Power of attorney approved', zh: '授权书已通过' },
+    title: {
+      ru: 'Доверенность принята',
+      kk: 'Сенімхат қабылданды',
+      en: 'Power of attorney approved',
+      zh: '授权书已通过',
+    },
     body: {
       ru: 'Вы можете действовать от имени {{company}}.',
       kk: 'Сіз {{company}} атынан әрекет ете аласыз.',
@@ -30,7 +40,12 @@ export const notifications = {
     },
   },
   POA_REJECTED: {
-    title: { ru: 'Доверенность отклонена', kk: 'Сенімхат қабылданбады', en: 'Power of attorney rejected', zh: '授权书被拒绝' },
+    title: {
+      ru: 'Доверенность отклонена',
+      kk: 'Сенімхат қабылданбады',
+      en: 'Power of attorney rejected',
+      zh: '授权书被拒绝',
+    },
     body: {
       ru: '{{company}}: {{reason}}. Загрузите исправленную доверенность.',
       kk: '{{company}}: {{reason}}. Түзетілген сенімхатты жүктеңіз.',

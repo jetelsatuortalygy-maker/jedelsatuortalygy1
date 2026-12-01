@@ -177,6 +177,10 @@ describe('stage 2: registration, login, organizations, admins', () => {
     const admin = await adminLogin(ctx, '850515400002');
     const queue = await admin.get('/api/v1/admin/organizations/members').expect(200);
     expect(queue.body).toHaveLength(1);
+    // admin opens the power of attorney through the admin route; a user session cannot use it
+    const doc = await admin.get(`/api/v1/admin/files/${queue.body[0].poaFileId}/url`).expect(200);
+    expect(doc.body.url).toContain('/api/v1/files/');
+    await rep.get(`/api/v1/admin/files/${queue.body[0].poaFileId}/url`).expect(401);
     await admin.post(`/api/v1/admin/organizations/members/${queue.body[0].memberId}/approve`, { reason: 'Доверенность проверена' }).expect(200);
     await rep.post('/api/v1/me/acting-subject', { subject: org.id }).expect(200);
 

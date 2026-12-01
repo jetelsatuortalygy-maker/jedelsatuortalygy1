@@ -47,6 +47,17 @@ export function useErrorText(): (err: unknown) => string {
   const { t } = useTranslation();
   return (err: unknown) => {
     if (err instanceof ApiError) {
+      // zod issues carry error codes as messages (e.g. INVALID_IIN) — show the most specific one.
+      const issues = (err.details as { issues?: Array<{ message?: string }> } | undefined)?.issues;
+      const issueCode =
+        err.code === 'VALIDATION_FAILED'
+          ? issues?.find((i) => i.message && /^[A-Z_]+$/.test(i.message))?.message
+          : undefined;
+      if (issueCode) {
+        const ik = `errors.${issueCode}`;
+        const it = t(ik);
+        if (it !== ik) return it;
+      }
       const key = `errors.${err.code}`;
       const txt = t(key, (err.details ?? {}) as Record<string, string>);
       return txt === key ? t('errors.INTERNAL') : txt;
@@ -56,3 +67,15 @@ export function useErrorText(): (err: unknown) => string {
 }
 
 export const currentLang = (): Lang => (i18next.language as Lang) ?? 'ru';
+
+/** Date/time in Asia/Almaty, in the current UI language. */
+export function formatDateTime(value: string | Date | null | undefined, withTime = true): string {
+  if (!value) return '—';
+  const d = typeof value === 'string' ? new Date(value) : value;
+  const lang = i18next.language || 'ru';
+  return new Intl.DateTimeFormat(lang, {
+    timeZone: 'Asia/Almaty',
+    dateStyle: 'short',
+    ...(withTime ? { timeStyle: 'short' } : {}),
+  }).format(d);
+}

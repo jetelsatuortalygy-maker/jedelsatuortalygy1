@@ -2,15 +2,47 @@ import { Route, Routes } from 'react-router-dom';
 import { AdminLayout } from './AdminLayout';
 import { DashboardPage } from './pages/DashboardPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
+import { LoginPage } from './pages/LoginPage';
+import { UsersPage } from './pages/UsersPage';
+import { UserCardPage } from './pages/UserCardPage';
+import { OrganizationsPage } from './pages/OrganizationsPage';
+import { VerificationsPage } from './pages/VerificationsPage';
+import { LegalPage } from './pages/LegalPage';
+import { OperatorPage } from './pages/OperatorPage';
+import { AdminsPage } from './pages/AdminsPage';
+import { DemoPage } from './pages/DemoPage';
+import { RequireAdmin } from './lib/auth';
 import { MENU } from './menu';
+
+const READY: Record<string, JSX.Element> = {
+  users: <UsersPage />,
+  organizations: <OrganizationsPage />,
+  verifications: <VerificationsPage />,
+  legal: <LegalPage />,
+  operator: <OperatorPage />,
+  admins: <AdminsPage />,
+  demo: <DemoPage />,
+};
 
 export function App() {
   return (
     <Routes>
-      <Route element={<AdminLayout />}>
+      <Route path="login" element={<LoginPage />} />
+      <Route
+        element={
+          <RequireAdmin>
+            <AdminLayout />
+          </RequireAdmin>
+        }
+      >
         <Route index element={<DashboardPage />} />
+        <Route path="users/:id" element={<UserCardPage />} />
         {MENU.filter((m) => m.path !== '/').map((m) => (
-          <Route key={m.key} path={m.path.slice(1)} element={<PlaceholderPage menuKey={m.key} stage={m.stage} />} />
+          <Route
+            key={m.key}
+            path={m.path.slice(1)}
+            element={READY[m.key] ?? <PlaceholderPage menuKey={m.key} stage={m.stage} />}
+          />
         ))}
         <Route path="*" element={<PlaceholderPage menuKey="dashboard" stage={0} />} />
       </Route>
