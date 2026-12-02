@@ -12,6 +12,8 @@ RUN pnpm install --frozen-lockfile \
 
 FROM node:22.22.0-alpine
 ENV NODE_ENV=production
+# Fonts for the generated demo photo captions (Cyrillic).
+RUN apk add --no-cache fontconfig font-dejavu
 WORKDIR /app
 COPY --from=build --chown=node:node /out/api /app
 COPY --chown=node:node infra/render/start.sh /app/start.sh
