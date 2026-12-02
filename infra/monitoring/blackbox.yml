@@ -1,0 +1,10 @@
+modules:
+  http_2xx:
+    prober: http
+    timeout: 10s
+    http:
+      preferred_ip_protocol: ip4
+      valid_status_codes: [200]
+      follow_redirects: true
+      # A test stand with CADDY_LOCAL_CERTS uses Caddy's own CA; the certificate expiry is still watched.
+      tls_config: { insecure_skip_verify: false }

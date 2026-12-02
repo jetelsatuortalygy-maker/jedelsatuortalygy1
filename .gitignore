@@ -10,3 +10,4 @@ test-results
 playwright-report
 apps/api/var
 .DS_Store
+!.env.prod.example

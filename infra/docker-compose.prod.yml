@@ -1,0 +1,343 @@
+# Жедел Сату Орталығы — production / acceptance stand on one server in Kazakhstan.
+# Full guide: docs/ops/deploy.md. Short version:
+#   cd infra && ./install.sh            # creates infra/.env with fresh secrets (once)
+#   docker compose -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.prod.yml run --rm seed     # demo stand only
+#
+# Only Caddy publishes ports (80/443). Monitoring UIs listen on 127.0.0.1 and are reached through an SSH tunnel.
+name: jso
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: '20m', max-file: '5' }
+
+# Everything the API and the worker need. Values come from infra/.env (see .env.prod.example).
+x-app-env: &app-env
+  NODE_ENV: production
+  APP_MODE: ${APP_MODE:-demo}
+  APP_VERSION: ${APP_VERSION:-0.0.0}
+  PORT: '3000'
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  DATABASE_URL: postgresql://jso:${POSTGRES_PASSWORD:?run install.sh}@postgres:5432/jso?schema=public&connection_limit=20
+  REDIS_URL: redis://:${REDIS_PASSWORD:?run install.sh}@redis:6379
+  PUBLIC_WEB_URL: https://${WEB_DOMAIN:?set WEB_DOMAIN}
+  PUBLIC_ADMIN_URL: https://${ADMIN_DOMAIN:?set ADMIN_DOMAIN}
+  PUBLIC_API_URL: https://${WEB_DOMAIN}
+  COOKIE_SECURE: 'true'
+  PII_ENC_KEYS: ${PII_ENC_KEYS:?run install.sh}
+  PII_HMAC_KEY: ${PII_HMAC_KEY:?run install.sh}
+  SESSION_SECRET: ${SESSION_SECRET:?run install.sh}
+  IDENTITY_PROVIDER: ${IDENTITY_PROVIDER:-simulator}
+  EDS_PROVIDER: ${EDS_PROVIDER:-simulator}
+  SMS_PROVIDER: ${SMS_PROVIDER:-simulator}
+  PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-simulator}
+  DEMO_TIME_SCALE: ${DEMO_TIME_SCALE:-1}
+  SMARTBRIDGE_BASE_URL: ${SMARTBRIDGE_BASE_URL:-}
+  SMARTBRIDGE_TOKEN: ${SMARTBRIDGE_TOKEN:-}
+  MOBIZON_BASE_URL: ${MOBIZON_BASE_URL:-https://api.mobizon.kz}
+  MOBIZON_API_KEY: ${MOBIZON_API_KEY:-}
+  MOBIZON_SENDER: ${MOBIZON_SENDER:-}
+  FREEDOMPAY_BASE_URL: ${FREEDOMPAY_BASE_URL:-https://api.freedompay.kz}
+  FREEDOMPAY_MERCHANT_ID: ${FREEDOMPAY_MERCHANT_ID:-}
+  FREEDOMPAY_SECRET_KEY: ${FREEDOMPAY_SECRET_KEY:-}
+  FREEDOMPAY_PAYOUT_SECRET_KEY: ${FREEDOMPAY_PAYOUT_SECRET_KEY:-}
+  FREEDOMPAY_TESTING_MODE: ${FREEDOMPAY_TESTING_MODE:-false}
+  PAYMENT_SIMULATOR_SECRET: ${PAYMENT_SIMULATOR_SECRET:?run install.sh}
+  STORAGE_PROVIDER: s3
+  S3_ENDPOINT: http://s3:8333
+  S3_PUBLIC_ENDPOINT: https://${FILES_DOMAIN:?set FILES_DOMAIN}
+  S3_REGION: kz-ala-1
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY:?run install.sh}
+  S3_SECRET_KEY: ${S3_SECRET_KEY:?run install.sh}
+  S3_BUCKET_PUBLIC: public
+  S3_BUCKET_PRIVATE: private
+  ADMIN_IP_ALLOWLIST: ${ADMIN_IP_ALLOWLIST:-}
+  ADMIN_SESSION_HOURS: ${ADMIN_SESSION_HOURS:-8}
+  USER_SESSION_DAYS: ${USER_SESSION_DAYS:-30}
+
+x-app: &app
+  image: jso-app:${APP_VERSION:-latest}
+  build:
+    context: ..
+    dockerfile: infra/docker/Dockerfile
+    target: app
+    args: { APP_VERSION: '${APP_VERSION:-0.0.0}' }
+    secrets: [extra_ca]
+  restart: unless-stopped
+  logging: *logging
+  environment: *app-env
+  networks: [backend]
+
+services:
+  # ── HTTPS front: site, admin panel, files; API behind it ───────────────────
+  caddy:
+    image: jso-caddy:${APP_VERSION:-latest}
+    build:
+      context: ..
+      dockerfile: infra/docker/Dockerfile
+      target: caddy
+      secrets: [extra_ca]
+    restart: unless-stopped
+    logging: *logging
+    ports: ['80:80', '443:443', '443:443/udp']
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      FILES_DOMAIN: ${FILES_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+      # `local_certs` = Caddy's own certificates for a test stand without public DNS; empty = Let's Encrypt.
+      CADDY_LOCAL_CERTS: ${CADDY_LOCAL_CERTS:-}
+    volumes: [caddy-data:/data, caddy-config:/config]
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [backend, monitoring]
+
+  # ── application ───────────────────────────────────────────────────────────
+  migrate:
+    <<: *app
+    restart: 'no'
+    command: ['sh', '-c', 'npx prisma migrate deploy && node dist/cli/foundation.js']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    <<: *app
+    environment:
+      <<: *app-env
+      RUN_WORKERS: 'false'
+    deploy: { replicas: 2 }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      s3-init: { condition: service_completed_successfully }
+    networks: [backend, monitoring]
+
+  # Outbox, auction timers, deal deadlines, refunds, reconciliation. Exactly one.
+  worker:
+    <<: *app
+    command: ['node', '--enable-source-maps', 'dist/worker.js']
+    environment:
+      <<: *app-env
+      RUN_WORKERS: 'true'
+    healthcheck: { disable: true } # no HTTP port; the heartbeat is watched by Prometheus (jso_worker_heartbeat_age_seconds)
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+
+  # Demo accounts and data (docs/05). Refuses to run when APP_MODE=production.
+  seed:
+    <<: *app
+    restart: 'no'
+    profiles: [tools]
+    command: ['sh', '-c', 'test "$$APP_MODE" = demo || { echo "seed is for the demo stand only"; exit 1; }; node dist/cli/seed.js']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      s3-init: { condition: service_completed_successfully }
+
+  # ── data ──────────────────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16.11-alpine
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      POSTGRES_USER: jso
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: jso
+      TZ: UTC
+    # WAL archiving for point-in-time recovery: a segment is closed at least every 60 s and copied to the archive
+    # volume at once; the backup service ships it off the server (RPO ≤ 5 min, docs/ops/backup-restore.md).
+    command:
+      - sh
+      - -c
+      - >-
+        mkdir -p /wal-archive && chown postgres:postgres /wal-archive &&
+        exec docker-entrypoint.sh postgres
+        -c hba_file=/etc/postgresql/pg_hba.conf
+        -c wal_level=replica -c archive_mode=on -c archive_timeout=60
+        -c "archive_command=test ! -f /wal-archive/%f && cp %p /wal-archive/%f"
+        -c max_wal_senders=4 -c max_connections=200
+        -c shared_buffers=${PG_SHARED_BUFFERS:-512MB} -c effective_cache_size=${PG_EFFECTIVE_CACHE:-1536MB}
+        -c log_min_duration_statement=1000 -c timezone=UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - wal-archive:/wal-archive
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U jso -d jso']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [backend]
+
+  redis:
+    image: redis:7.4.6-alpine
+    restart: unless-stopped
+    logging: *logging
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD}', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    volumes: [redisdata:/data]
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli -a "$$REDIS_PASSWORD" --no-auth-warning ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    environment: { REDIS_PASSWORD: '${REDIS_PASSWORD}' }
+    networks: [backend]
+
+  # S3-compatible file storage (photos, documents, protocols). Buckets: public, private.
+  s3:
+    image: chrislusf/seaweedfs:4.54
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ['/bin/sh', '/etc/seaweedfs/start.sh']
+    environment:
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      BACKUP_S3_READ_KEY: ${S3_BACKUP_ACCESS_KEY:?run install.sh}
+      BACKUP_S3_READ_SECRET: ${S3_BACKUP_SECRET_KEY:?run install.sh}
+    volumes:
+      - s3data:/data
+      - ./s3/start.sh:/etc/seaweedfs/start.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8333/healthz || wget -q -S -O /dev/null http://127.0.0.1:8333/ 2>&1 | grep -q "HTTP/"']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    networks: [backend]
+
+  s3-init:
+    image: rclone/rclone:1.71.1
+    restart: 'no'
+    entrypoint: ['/bin/sh', '-c']
+    command: ['rclone mkdir s3:public && rclone mkdir s3:private && echo buckets ready']
+    environment: &rclone-local
+      RCLONE_CONFIG_S3_TYPE: s3
+      RCLONE_CONFIG_S3_PROVIDER: SeaweedFS
+      RCLONE_CONFIG_S3_ENDPOINT: http://s3:8333
+      RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+      RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    depends_on:
+      s3: { condition: service_healthy }
+    networks: [backend]
+
+  # ── backups: base backup + WAL archive + logical dump + files, shipped off the server ──
+  backup:
+    image: jso-backup:${APP_VERSION:-latest}
+    build: { context: ./backup }
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      PGHOST: postgres
+      PGUSER: jso
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: jso
+      TZ: UTC
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      # Off-site copy (another server or object storage in Kazakhstan). Empty = local copies only + alert.
+      OFFSITE_S3_ENDPOINT: ${OFFSITE_S3_ENDPOINT:-}
+      OFFSITE_S3_BUCKET: ${OFFSITE_S3_BUCKET:-}
+      OFFSITE_S3_ACCESS_KEY: ${OFFSITE_S3_ACCESS_KEY:-}
+      OFFSITE_S3_SECRET_KEY: ${OFFSITE_S3_SECRET_KEY:-}
+      OFFSITE_S3_REGION: ${OFFSITE_S3_REGION:-kz}
+      # Read-only access to the platform's own files for the file copy.
+      FILES_S3_ENDPOINT: http://s3:8333
+      FILES_S3_ACCESS_KEY: ${S3_BACKUP_ACCESS_KEY}
+      FILES_S3_SECRET_KEY: ${S3_BACKUP_SECRET_KEY}
+    volumes:
+      - wal-archive:/wal-archive
+      - backups:/backups
+      - backup-metrics:/metrics
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+
+  # ── monitoring (docs/ops/monitoring.md) ───────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ['/bin/sh', '/etc/prometheus/start.sh']
+    volumes:
+      - ./monitoring/prometheus-start.sh:/etc/prometheus/start.sh:ro
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.tmpl.yml:ro
+      - ./monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    environment:
+      WEB_DOMAIN: ${WEB_DOMAIN}
+      ADMIN_DOMAIN: ${ADMIN_DOMAIN}
+      STAND_NAME: ${STAND_NAME:-JSO}
+    ports: ['127.0.0.1:9090:9090']
+    networks: [monitoring, backend]
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ['/bin/sh', '/etc/alertmanager/start.sh']
+    environment:
+      TELEGRAM_BOT_TOKEN: ${ALERT_TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${ALERT_TELEGRAM_CHAT_ID:-}
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      SMTP_HOST: ${ALERT_SMTP_HOST:-}
+      SMTP_FROM: ${ALERT_SMTP_FROM:-}
+      SMTP_USER: ${ALERT_SMTP_USER:-}
+      SMTP_PASSWORD: ${ALERT_SMTP_PASSWORD:-}
+      STAND_NAME: ${STAND_NAME:-JSO}
+    volumes: ['./monitoring/alertmanager-start.sh:/etc/alertmanager/start.sh:ro', 'alertmanager-data:/alertmanager']
+    ports: ['127.0.0.1:9093:9093']
+    networks: [monitoring]
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    restart: unless-stopped
+    logging: *logging
+    command:
+      - --path.rootfs=/host
+      - --collector.textfile.directory=/backup-metrics
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|run|var/lib/docker/.+)($$|/)
+    pid: host
+    volumes: ['/:/host:ro', 'backup-metrics:/backup-metrics:ro']
+    networks: [monitoring]
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    restart: unless-stopped
+    logging: *logging
+    volumes: ['./monitoring/blackbox.yml:/etc/blackbox_exporter/config.yml:ro']
+    networks: [monitoring, backend]
+
+  grafana:
+    image: grafana/grafana:12.1.1
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?run install.sh}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports: ['127.0.0.1:3001:3000']
+    networks: [monitoring]
+
+secrets:
+  # Optional CA of a TLS-inspecting proxy for the image build (empty file = none). See infra/docker/Dockerfile.
+  extra_ca:
+    file: ${BUILD_EXTRA_CA:-./docker/no-extra-ca.crt}
+
+networks:
+  backend: {}
+  monitoring: {}
+
+volumes:
+  pgdata: {}
+  wal-archive: {}
+  backups: {}
+  backup-metrics: {}
+  redisdata: {}
+  s3data: {}
+  caddy-data: {}
+  caddy-config: {}
+  prometheus-data: {}
+  alertmanager-data: {}
+  grafana-data: {}

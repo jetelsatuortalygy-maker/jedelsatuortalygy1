@@ -62,3 +62,19 @@ jobs:
           name: playwright-report
           path: e2e/playwright-report
           retention-days: 7
+
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production compose file is valid
+        working-directory: infra
+        run: |
+          sh install.sh
+          docker compose -f docker-compose.prod.yml config --quiet
+          docker compose -f docker-compose.prod.yml --profile tools config --services
+      - name: Alert rules
+        run: docker run --rm -v "$PWD/infra/monitoring:/m" --entrypoint promtool prom/prometheus:v3.5.0 check rules /m/alerts.yml
+      - name: Shell scripts parse
+        run: for f in infra/*.sh infra/backup/*.sh infra/backup/scripts/*.sh infra/monitoring/*.sh infra/s3/*.sh; do sh -n "$f" || exit 1; done
