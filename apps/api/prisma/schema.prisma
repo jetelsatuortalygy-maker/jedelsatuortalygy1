@@ -443,6 +443,7 @@ model Lot {
   withdrawRequestedAt     DateTime?        @map("withdraw_requested_at") @db.Timestamptz(3)
   withdrawRequestReason   String?          @map("withdraw_request_reason")
   closedAt                DateTime?        @map("closed_at") @db.Timestamptz(3)
+  previousLotId           String?          @map("previous_lot_id") @db.Uuid // re-listing after a failed deal (docs/01 §5)
   createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   translations            LotTranslation[]
@@ -547,10 +548,31 @@ model Deal {
   sellerOrgId          String?   @map("seller_org_id") @db.Uuid
   priceTenge           BigInt    @map("price_tenge")
   attemptNo            Int       @default(1) @map("attempt_no")
-  status               String    @default("AWAITING_SELLER")
+  status               String    @default("AWAITING_SELLER") // packages/shared/src/domain/deal.ts
   sellerDeadlineAt     DateTime  @map("seller_deadline_at") @db.Timestamptz(3)
   sellerBanAt          DateTime  @map("seller_ban_at") @db.Timestamptz(3)
+  sellerRespondedAt    DateTime? @map("seller_responded_at") @db.Timestamptz(3)
+  sellerRespondedBy    String?   @map("seller_responded_by") @db.Uuid // the person who pressed the button (a representative for a ТОО)
+  silentAt             DateTime? @map("silent_at") @db.Timestamptz(3)
+  depositTiyn          BigInt?   @map("deposit_tiyn") // moved to the seller's frozen balance on agreement
+  notaryDeadlineAt     DateTime? @map("notary_deadline_at") @db.Timestamptz(3)
+  notaryMeetingJson    Json?     @map("notary_meeting_json") // { at, notary, address, note }
+  notarySignedAt       DateTime? @map("notary_signed_at") @db.Timestamptz(3)
+  notarySignedBy       String?   @map("notary_signed_by") @db.Uuid
+  buyerRefusedAt       DateTime? @map("buyer_refused_at") @db.Timestamptz(3)
+  reviewReason         String?   @map("review_reason") // NOTARY_OVERDUE | BUYER_REFUSED
+  sellerConfirmedAt    DateTime? @map("seller_confirmed_at") @db.Timestamptz(3)
+  buyerConfirmedAt     DateTime? @map("buyer_confirmed_at") @db.Timestamptz(3)
+  adminReviewedBy      String?   @map("admin_reviewed_by") @db.Uuid
+  adminReviewedAt      DateTime? @map("admin_reviewed_at") @db.Timestamptz(3)
+  adminReviewNote      String?   @map("admin_review_note")
+  feeBp                Int?      @map("fee_bp") // fixed at completion from the lot (5% or 2%)
+  feeTiyn              BigInt?   @map("fee_tiyn")
+  feeDebtTiyn          BigInt    @default(0) @map("fee_debt_tiyn")
+  feeDebtPaidAt        DateTime? @map("fee_debt_paid_at") @db.Timestamptz(3)
+  feeDebtPaidBy        String?   @map("fee_debt_paid_by") @db.Uuid
   closedReason         String?   @map("closed_reason")
+  closedAt             DateTime? @map("closed_at") @db.Timestamptz(3)
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -559,6 +581,110 @@ model Deal {
   @@index([buyerUserId])
   @@index([sellerUserId])
   @@map("deals")
+}
+
+/// Offer to the runner-up after the winner's default (docs/01 §5 «Следующее предложение»).
+model BackupOffer {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  dealIdPrev      String    @unique @map("deal_id_prev") @db.Uuid
+  auctionId       String    @map("auction_id") @db.Uuid
+  lotId           String    @map("lot_id") @db.Uuid
+  participationId String    @map("participation_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  priceTenge      BigInt    @map("price_tenge")
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  status          String    @default("SENT") // SENT | ACCEPTED | DECLINED | EXPIRED
+  respondedAt     DateTime? @map("responded_at") @db.Timestamptz(3)
+  newDealId       String?   @map("new_deal_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, status])
+  @@index([status, expiresAt])
+  @@map("backup_offers")
+}
+
+/// Penalty of a defaulted winner. One per deal; applied only after a second admin approved it.
+model Penalty {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  dealId          String   @unique @map("deal_id") @db.Uuid
+  participationId String   @map("participation_id") @db.Uuid
+  percent         Int // 100 | 50
+  amountTiyn      BigInt   @map("amount_tiyn")
+  toSellerTiyn    BigInt   @map("to_seller_tiyn")
+  toPlatformTiyn  BigInt   @map("to_platform_tiyn")
+  refundTiyn      BigInt   @map("refund_tiyn")
+  reason          String
+  approvalId      String   @map("approval_id") @db.Uuid
+  journalEntryId  String   @map("journal_entry_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("penalties")
+}
+
+/// A fact that leads to sanctions. `dedupeKey` makes a repeated refusal the same incident (AT21).
+model Incident {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  type         String // SELLER_REFUSAL | SELLER_SILENCE | BUYER_DEFAULT | FRAUD | OTHER
+  dealId       String?  @map("deal_id") @db.Uuid
+  subjectType  String   @map("subject_type") // IIN | BIN | EDS
+  subjectHash  String   @map("subject_hash")
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  evidenceJson Json     @default("{}") @map("evidence_json")
+  dedupeKey    String   @unique @map("dedupe_key")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([dealId])
+  @@map("incidents")
+}
+
+/// Four-eyes: an action asked by one admin and decided by another (docs/06 §4).
+model Approval {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  actionType   String    @map("action_type") // PAYOUT | PENALTY | PENALTY_REDUCE | UNBAN | MANUAL_ADJUSTMENT | REFUND_OVERRIDE
+  refType      String?   @map("ref_type")
+  refId        String?   @map("ref_id") @db.Uuid
+  payloadJson  Json      @map("payload_json")
+  reason       String
+  requestedBy  String    @map("requested_by") @db.Uuid
+  approvedBy   String?   @map("approved_by") @db.Uuid
+  status       String    @default("PENDING") // PENDING | APPROVED | REJECTED | CANCELLED
+  decisionNote String?   @map("decision_note")
+  decidedAt    DateTime? @map("decided_at") @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, actionType])
+  @@index([refType, refId])
+  @@map("approvals")
+}
+
+/// SMS confirmation of a critical user action (docs/06 §2). The code itself lives in otp_codes.
+model Confirmation {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  action    String // SELLER_REFUSE | BUYER_REFUSE | PAYOUT | CHANGE_PHONE | CHANGE_REQUISITES
+  actionRef String    @map("action_ref")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, action, actionRef])
+  @@map("confirmations")
+}
+
+/// Work queue of the admins: «продавец молчит», «срок нотариуса истёк», «финальная проверка».
+model AdminTask {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  type      String // SELLER_SILENT | BUYER_DEFAULT_REVIEW | FINAL_REVIEW | FEE_DEBT | RELIST_REVIEW
+  dealId    String?   @map("deal_id") @db.Uuid
+  lotId     String?   @map("lot_id") @db.Uuid
+  status    String    @default("OPEN") // OPEN | DONE
+  dedupeKey String    @unique @map("dedupe_key")
+  doneAt    DateTime? @map("done_at") @db.Timestamptz(3)
+  doneBy    String?   @map("done_by") @db.Uuid
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, type])
+  @@map("admin_tasks")
 }
 
 /// 6-month ban on re-listing a flat after a seller refusal/silence (docs/01 §6).
@@ -615,7 +741,7 @@ model LedgerAccount {
   id          String    @id @default(uuid(7)) @db.Uuid
   ownerType   String    @map("owner_type") // USER | PLATFORM | EXTERNAL
   ownerId     String    @default("00000000-0000-0000-0000-000000000000") @map("owner_id") @db.Uuid
-  kind        String // AVAILABLE | FROZEN | PLATFORM_REVENUE | PSP_CLEARING | SELLER_FEE_DEBT
+  kind        String // AVAILABLE | FROZEN | PLATFORM_REVENUE | PSP_CLEARING | BANK_CLEARING | SELLER_FEE_DEBT
   currency    String    @default("KZT")
   balanceTiyn BigInt    @default(0) @map("balance_tiyn") // cache, maintained only by the postings trigger
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)

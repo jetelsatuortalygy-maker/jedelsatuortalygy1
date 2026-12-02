@@ -215,6 +215,13 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
                   </Link>
                 </div>
               )}
+              {(me?.isWinner || s.role === 'SELLER') && (
+                <div className="mt-2">
+                  <Link to="/cabinet/deals" className="font-medium underline" data-testid="deals-link">
+                    {t('common.nav.deals')}
+                  </Link>
+                </div>
+              )}
             </Alert>
           </div>
         )}

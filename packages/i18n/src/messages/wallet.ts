@@ -193,6 +193,54 @@ export const wallet = {
         en: 'You did not win the auction',
         zh: '您未在拍卖中中拍',
       },
+      SELLER_REFUSAL: {
+        ru: 'Продавец отказался от продажи',
+        kk: 'Сатушы сатудан бас тартты',
+        en: 'The seller refused to sell',
+        zh: '卖家拒绝出售',
+      },
+      SELLER_SILENCE: {
+        ru: 'Продавец не ответил',
+        kk: 'Сатушы жауап бермеді',
+        en: 'The seller did not reply',
+        zh: '卖家未答复',
+      },
+      DEAL_COMPLETED: {
+        ru: 'Сделка с победителем завершена',
+        kk: 'Жеңімпазбен мәміле аяқталды',
+        en: 'The deal with the winner is completed',
+        zh: '与得主的交易已完成',
+      },
+      BACKUP_DECLINED: {
+        ru: 'Вы отказались от предложения',
+        kk: 'Сіз ұсыныстан бас тарттыңыз',
+        en: 'You declined the offer',
+        zh: '您已拒绝邀约',
+      },
+      BACKUP_EXPIRED: {
+        ru: 'Срок предложения истёк',
+        kk: 'Ұсыныс мерзімі өтті',
+        en: 'The offer expired',
+        zh: '邀约已过期',
+      },
+      NO_BACKUP_OFFER: {
+        ru: 'Предложение не состоялось',
+        kk: 'Ұсыныс өтпеді',
+        en: 'The offer did not take place',
+        zh: '邀约未成立',
+      },
+      PENALTY_REDUCED: {
+        ru: 'Возврат части задатка после штрафа',
+        kk: 'Айыппұлдан кейін кепілақының бір бөлігін қайтару',
+        en: 'Partial deposit refund after the penalty',
+        zh: '罚款后退还部分保证金',
+      },
+      BUYER_DEFAULT: {
+        ru: 'Задаток удержан как штраф',
+        kk: 'Кепілақы айыппұл ретінде ұсталды',
+        en: 'The deposit was withheld as a penalty',
+        zh: '保证金已作为罚款扣留',
+      },
     },
   },
 
@@ -219,6 +267,12 @@ export const wallet = {
       kk: 'Қатысу үшін кепілақы',
       en: 'Deposit for participation',
       zh: '参拍保证金',
+    },
+    holdDeal: {
+      ru: 'Задаток покупателя по сделке',
+      kk: 'Мәміле бойынша сатып алушының кепілақысы',
+      en: 'Buyer’s deposit for the deal',
+      zh: '交易中的买方保证金',
     },
     history: { ru: 'История операций', kk: 'Операциялар тарихы', en: 'Transaction history', zh: '交易记录' },
     noHistory: {
@@ -269,6 +323,12 @@ export const wallet = {
       kk: 'Төлем провайдері',
       en: 'Payment provider',
       zh: '支付服务商',
+    },
+    BANK_CLEARING: {
+      ru: 'Банковский счёт оператора',
+      kk: 'Оператордың банк шоты',
+      en: 'Operator’s bank account',
+      zh: '运营方银行账户',
     },
     SELLER_FEE_DEBT: {
       ru: 'Долг продавца по комиссии',

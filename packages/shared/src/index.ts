@@ -13,3 +13,5 @@ export * from './domain/ledger';
 export * from './schemas/wallet';
 export * from './domain/auction';
 export * from './schemas/auction';
+export * from './domain/deal';
+export * from './schemas/deal';

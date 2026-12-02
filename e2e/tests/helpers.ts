@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test';
+import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 
 export const API = 'http://localhost:3100/api/v1';
 export const ADMIN = 'http://localhost:4174';
@@ -150,10 +150,49 @@ export async function goToPayment(page: Page, lotId: string) {
   await expect(page.getByText(DEPOSIT).first()).toBeVisible();
 }
 
-export async function buyerPage(browser: Browser, key: string) {
-  const ctx = await browser.newContext({ locale: 'ru-RU' });
+export async function buyerPage(browser: Browser, key: string, opts: BrowserContextOptions = {}) {
+  const ctx = await browser.newContext({ locale: 'ru-RU', ...opts });
   const page = await ctx.newPage();
   await siteDemoLogin(page, key);
   return page;
 }
 
+
+/**
+ * A whole auction in the browser: the seller's flat is published, two buyers pay the deposit, the first one bids
+ * the start price, the second one outbids and wins after 50 quiet seconds. Returns everybody's pages.
+ */
+export async function finishedAuction(browser: Browser, seller: Page, title: string, runnerUpKey: string, winnerKey: string, opts: BrowserContextOptions = {}) {
+  await siteDemoLogin(seller, 'seller');
+  const lotId = await createAndSubmit(seller, title);
+  const adminCtx = await browser.newContext({ locale: 'ru-RU', ...opts });
+  const admin = await adminCtx.newPage();
+  await adminDemoLogin(admin, 'admin1');
+  await adminPublish(admin, lotId);
+  const pages: Page[] = [];
+  for (const key of [runnerUpKey, winnerKey]) {
+    const b = await buyerPage(browser, key, opts);
+    await goToPayment(b, lotId);
+    await b.getByTestId('demo-pay-success').click();
+    await expect(b.getByTestId('admitted-name')).toBeVisible();
+    await b.getByTestId('to-auction').click();
+    await expect(b.getByTestId('auction-price')).toBeVisible();
+    pages.push(b);
+  }
+  const [runnerUp, winner] = pages as [Page, Page];
+  await admin.goto(`${ADMIN}/monitor`);
+  await admin.getByTestId('monitor-row').filter({ hasText: title }).getByTestId('start-soon').click();
+  for (const p of [runnerUp, winner]) {
+    await expect(p.getByTestId('bid-button')).toBeEnabled({ timeout: 30_000 });
+    await p.getByTestId('bid-button').click();
+    await p.getByTestId('confirm-bid').click();
+    await expect(p.getByTestId('you-lead')).toBeVisible();
+  }
+  await expect(winner.getByTestId('auction-result')).toContainText('Вы победили', { timeout: 80_000 });
+  return { lotId, admin, runnerUp, winner };
+}
+
+/** Waits until the deal page (site or admin) shows the status. Pages poll every few seconds. */
+export async function dealStatus(page: Page, status: string) {
+  await expect(page.getByTestId('deal-status')).toHaveAttribute('data-status', status, { timeout: 20_000 });
+}

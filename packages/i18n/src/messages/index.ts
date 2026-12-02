@@ -8,6 +8,7 @@ import { auth } from './auth';
 import { lots } from './lots';
 import { wallet } from './wallet';
 import { auction } from './auction';
+import { deal } from './deal';
 
 export const messages = {
   common,
@@ -20,4 +21,5 @@ export const messages = {
   lots,
   wallet,
   auction,
+  deal,
 } satisfies MessageTree;

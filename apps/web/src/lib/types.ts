@@ -138,3 +138,70 @@ export interface WalletEntries {
   pageSize: number;
   items: Array<{ id: string; at: string; type: string; account: string; amountTiyn: number; lotId: string | null; lotTitle: string; refundStatus: string | null }>;
 }
+
+// ───────── stage 6: deals ─────────
+
+export type DealStatus =
+  | 'AWAITING_SELLER'
+  | 'SELLER_SILENT'
+  | 'NOTARY_PENDING'
+  | 'COMPLETION_PENDING'
+  | 'BUYER_DEFAULT_REVIEW'
+  | 'COMPLETED'
+  | 'SELLER_REFUSED'
+  | 'SELLER_BANNED_SILENCE'
+  | 'BUYER_DEFAULTED';
+
+export interface DealBase {
+  id: string;
+  lotId: string;
+  auctionId: string;
+  lotTitle: string;
+  city: string;
+  addressPublic: string;
+  priceTenge: number;
+  attemptNo: number;
+  status: DealStatus;
+  closed: boolean;
+  role: 'SELLER' | 'BUYER';
+  sellerDeadlineAt: string;
+  sellerBanAt: string;
+  notaryDeadlineAt: string | null;
+  meeting: { at: string; notary: string; address: string; note: string } | null;
+  reviewReason: string | null;
+  sellerConfirmed: boolean;
+  buyerConfirmed: boolean;
+}
+
+export interface BackupOfferView {
+  id: string;
+  lotId: string;
+  lotTitle: string;
+  priceTenge: number;
+  expiresAt: string;
+  status: 'SENT' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
+  newDealId: string | null;
+}
+
+export interface MyDeals {
+  serverTime: string;
+  deals: DealBase[];
+  offers: BackupOfferView[];
+}
+
+export interface DealView extends DealBase {
+  serverTime: string;
+  money: {
+    depositTiyn: number | null;
+    feeBp: number;
+    feeTiyn: number;
+    sellerNetTiyn: number | null;
+    feeDebtTiyn: number | null;
+    feeDebtPaid: boolean;
+    remainderTiyn: number | null;
+  };
+  counterparty: { fullName: string; phone: string | null; company: string | null } | null;
+  sellerFrozen: boolean;
+  penalty: { percent: number; amountTiyn: number; toSellerTiyn: number | null; refundTiyn: number | null } | null;
+  nextOffer: { status: string; expiresAt: string } | null;
+}

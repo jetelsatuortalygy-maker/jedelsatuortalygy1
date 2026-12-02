@@ -31,7 +31,9 @@ export function WalletPage() {
       <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <div className="text-sm text-slate-500">{t('wallet.page.available')}</div>
-          <Money tiyn={w.data?.availableTiyn ?? 0} className="text-2xl font-bold" />
+          <span data-testid="wallet-available">
+            <Money tiyn={w.data?.availableTiyn ?? 0} className="text-2xl font-bold" />
+          </span>
           <div className="text-xs text-slate-500">{t('wallet.page.availableHint')}</div>
         </Card>
         <Card>
@@ -49,7 +51,7 @@ export function WalletPage() {
           {(w.data?.holds ?? []).map((x) => (
             <li key={x.holdRef} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
-                <div className="text-slate-500">{t('wallet.page.holdParticipation')}</div>
+                <div className="text-slate-500">{t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : 'wallet.page.holdParticipation')}</div>
                 {x.lotId ? (
                   <Link to={`/lots/${x.lotId}`} className="font-medium text-brand-700">
                     {x.lotTitle}
@@ -59,7 +61,7 @@ export function WalletPage() {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {x.status && <Badge tone={partTone(x.status)}>{t(`wallet.participationStatus.${x.status}`)}</Badge>}
+                {x.status && (x.kind === 'DEAL' ? <Badge tone="blue">{t(`deal.status.${x.status}`)}</Badge> : <Badge tone={partTone(x.status)}>{t(`wallet.participationStatus.${x.status}`)}</Badge>)}
                 <Money tiyn={x.amountTiyn} className="font-semibold" />
               </div>
             </li>

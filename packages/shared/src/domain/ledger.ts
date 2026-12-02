@@ -2,9 +2,10 @@
  * Double-entry ledger rules (docs/03 «Деньги»). Amounts are signed tiyn: a positive posting increases
  * what the platform owes to the account owner (or its revenue), a negative one decreases it.
  * `PSP_CLEARING` mirrors the money physically held at the payment provider, so it is negative
- * while user deposits are on the platform.
+ * while user deposits are on the platform. `BANK_CLEARING` is money received on the operator's bank account
+ * outside the provider (a seller paying the fee debt at the notary).
  */
-export const ACCOUNT_KINDS = ['AVAILABLE', 'FROZEN', 'PLATFORM_REVENUE', 'PSP_CLEARING', 'SELLER_FEE_DEBT'] as const;
+export const ACCOUNT_KINDS = ['AVAILABLE', 'FROZEN', 'PLATFORM_REVENUE', 'PSP_CLEARING', 'BANK_CLEARING', 'SELLER_FEE_DEBT'] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 export const ENTRY_TYPES = [
@@ -21,7 +22,7 @@ export type EntryType = (typeof ENTRY_TYPES)[number];
 export type AccountRef =
   | { owner: 'USER'; userId: string; kind: 'AVAILABLE' | 'FROZEN' }
   | { owner: 'PLATFORM'; kind: 'PLATFORM_REVENUE' | 'SELLER_FEE_DEBT' }
-  | { owner: 'EXTERNAL'; kind: 'PSP_CLEARING' };
+  | { owner: 'EXTERNAL'; kind: 'PSP_CLEARING' | 'BANK_CLEARING' };
 
 export interface PostingInput {
   account: AccountRef;
