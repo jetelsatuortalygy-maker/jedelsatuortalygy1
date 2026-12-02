@@ -3,7 +3,6 @@ import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import {
   LANGS,
-  approvalDecisionSchema,
   buyerDefaultSchema,
   dealExtendSchema,
   dealReasonSchema,
@@ -156,16 +155,6 @@ export class AdminDealController {
   async requestDefault(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
     const ap = await this.deals.requestDefault(a.userId, id, buyerDefaultSchema.parse(body), ip);
     return { approvalId: ap.id, status: ap.status };
-  }
-
-  /** Second admin: approve or reject. */
-  @Post('approvals/:id/decide')
-  @Idempotent()
-  @HttpCode(200)
-  async decide(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
-    const dto = approvalDecisionSchema.parse(body);
-    const r = await this.deals.decideDefault(a.userId, id, dto.approve, dto.note ?? null, ip);
-    return { approvalId: r.approval.id, status: r.approval.status, dealStatus: r.deal.status };
   }
 
   @Post('deals/:id/complete')

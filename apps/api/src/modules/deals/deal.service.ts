@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import type { BackupOffer, Deal, Lot, LotTranslation } from '@prisma/client';
 import {
   backupOfferDeadline,
@@ -41,6 +41,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService, titleOf } from '../wallet/participation.service';
 import { RefundsService } from '../wallet/refunds.service';
+import { ApprovalsService } from '../security/approvals.service';
 import { ConfirmationService } from './confirmation.service';
 
 export type DealWithLot = Deal & { lot: Lot & { translations: LotTranslation[] } };
@@ -60,7 +61,7 @@ const frozenReason = (dealId: string) => `SELLER_SILENT:${dealId}`;
  * Lock order: deal → participation → ledger accounts.
  */
 @Injectable()
-export class DealService {
+export class DealService implements OnModuleInit {
   private readonly logger = new Logger('DealService');
 
   constructor(
@@ -75,7 +76,25 @@ export class DealService {
     private readonly participations: ParticipationService,
     private readonly refunds: RefundsService,
     private readonly confirmations: ConfirmationService,
+    private readonly approvals: ApprovalsService,
   ) {}
+
+  onModuleInit(): void {
+    // Penalties are decided through the common approvals queue but keep the deal's own lock order.
+    this.approvals.register('PENALTY', {
+      approve: async () => undefined,
+      decide: async (adminId, approvalId, approve, note, ip) => {
+        const r = await this.decideDefault(adminId, approvalId, approve, note, ip);
+        return { approval: r.approval, extra: { dealId: r.deal.id, dealStatus: r.deal.status } };
+      },
+    });
+  }
+
+  /** While a dispute is open the deal's money does not move (docs/06 §5). */
+  private async assertNoOpenDispute(db: Db, dealId: string): Promise<void> {
+    const open = await db.dispute.findFirst({ where: { dealId, status: { not: 'RESOLVED' } }, select: { id: true } });
+    if (open) throw new DomainError('DISPUTE_OPEN', 409, { disputeId: open.id });
+  }
 
   get timeScale(): number {
     return this.env.APP_MODE === 'demo' ? this.env.DEMO_TIME_SCALE : 1;
@@ -400,8 +419,12 @@ export class DealService {
       orderBy: { updatedAt: 'asc' },
       take: limit,
     });
+    const disputed = new Set(
+      (await this.prisma.dispute.findMany({ where: { dealId: { in: deals.map((d) => d.id) }, status: { not: 'RESOLVED' } }, select: { dealId: true } })).map((x) => x.dealId),
+    );
     let done = 0;
     for (const d of deals) {
+      if (disputed.has(d.id)) continue; // the clock stands still while a dispute is open
       try {
         const due = dealDue(this.timers(d), now);
         const ok = due === 'SELLER_BAN' ? await this.banForSilence(d.id) : due === 'SELLER_SILENT' ? await this.markSilent(d.id) : due === 'NOTARY_OVERDUE' ? await this.notaryOverdue(d.id) : false;
@@ -561,6 +584,7 @@ export class DealService {
         return { approval: decided, deal };
       }
       if (deal.status !== 'BUYER_DEFAULT_REVIEW') throw new DomainError('DEAL_WRONG_STATE', 409, { status: deal.status });
+      await this.assertNoOpenDispute(db, deal.id);
       const payload = approval.payloadJson as { percent: PenaltyPercent; banUntil: string | null };
       const updated = await this.applyDefault(db, deal, { percent: payload.percent, banUntil: payload.banUntil, reason: approval.reason, approvalId: approval.id, requestedBy: approval.requestedBy, approvedBy: adminId, ip });
       return { approval: decided, deal: updated };
@@ -660,6 +684,7 @@ export class DealService {
       if (deal.status === 'COMPLETED') return deal;
       if (deal.status !== 'COMPLETION_PENDING') throw new DomainError('DEAL_WRONG_STATE', 409, { status: deal.status });
       if (!deal.sellerConfirmedAt || !deal.buyerConfirmedAt) throw new DomainError('DEAL_NOT_CONFIRMED_BY_PARTIES', 409, { seller: !!deal.sellerConfirmedAt, buyer: !!deal.buyerConfirmedAt });
+      await this.assertNoOpenDispute(db, deal.id);
       this.move(deal, 'COMPLETED');
       const now = this.clock.now();
       const deposit = await this.ledger.holdBalance(db, deal.sellerUserId, deal.id);

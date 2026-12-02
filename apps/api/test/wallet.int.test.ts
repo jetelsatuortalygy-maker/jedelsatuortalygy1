@@ -384,11 +384,14 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
     // One-sided entry: refused at commit by the deferred trigger.
     await expect(
       ctx.prisma.$transaction(async (db) => {
-        const e = await db.journalEntry.create({ data: { type: 'ADJUSTMENT', refType: 'test', refId: hold, idempotencyKey: randomUUID() } });
+        const e = await db.journalEntry.create({ data: { type: 'ADJUSTMENT', refType: 'test', refId: hold, idempotencyKey: randomUUID(), createdBy: ids.admin1, approvedBy: ids.admin2 } });
         await db.posting.create({ data: { entryId: e.id, accountId: acc.id, amountTiyn: 100n, holdRef: hold } });
       }),
     ).rejects.toThrow(/not balanced/);
-    await expect(ctx.prisma.journalEntry.create({ data: { type: 'ADJUSTMENT', refType: 'test', refId: hold, idempotencyKey: randomUUID() } })).rejects.toThrow(/not balanced/);
+    await expect(ctx.prisma.journalEntry.create({ data: { type: 'ADJUSTMENT', refType: 'test', refId: hold, idempotencyKey: randomUUID(), createdBy: ids.admin1, approvedBy: ids.admin2 } })).rejects.toThrow(/not balanced/);
+    // A manual correction needs two different admins even in raw SQL (stage 7).
+    await expect(ctx.prisma.journalEntry.create({ data: { type: 'ADJUSTMENT', refType: 'test', refId: hold, idempotencyKey: randomUUID() } })).rejects.toThrow(/journal_entries_adjustment_chk/);
+    await expect(ctx.prisma.journalEntry.create({ data: { type: 'ADJUSTMENT', refType: 'test', refId: hold, idempotencyKey: randomUUID(), createdBy: ids.admin1, approvedBy: ids.admin1 } })).rejects.toThrow(/journal_entries_adjustment_chk/);
     expect((await ledger().reconcile()).unbalancedEntries).toBe(0);
   });
 

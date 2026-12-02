@@ -16,6 +16,30 @@ export class SanctionsService {
     private readonly clock: ClockService,
   ) {}
 
+  private ipCache: { at: number; rows: Array<{ subjectHash: string; reason: string; startsAt: Date; endsAt: Date | null; permanent: boolean }> } | null = null;
+
+  /** Drops the short in-memory list of IP bans (called after a ban is added or lifted). */
+  invalidateIpCache(): void {
+    this.ipCache = null;
+  }
+
+  /**
+   * IP bans are checked on every request, so the list is kept in memory for a few seconds. The term itself is
+   * compared at the moment of the check, so an expired ban stops working exactly on time (AT23).
+   */
+  async assertIpNotBanned(ip: string): Promise<void> {
+    if (!this.ipCache || Date.now() - this.ipCache.at > 3000) {
+      const rows = await this.prisma.blacklistedEntity.findMany({
+        where: { subjectType: 'IP', status: 'ACTIVE' },
+        select: { subjectHash: true, reason: true, startsAt: true, endsAt: true, permanent: true },
+      });
+      this.ipCache = { at: Date.now(), rows };
+    }
+    const now = this.clock.now();
+    const ban = this.ipCache.rows.find((b) => b.subjectHash === ip && b.startsAt <= now && (b.permanent || (b.endsAt !== null && b.endsAt > now)));
+    if (ban) throw new DomainError('ACCOUNT_BANNED', 403, { reason: ban.reason, subjectType: 'IP', until: ban.permanent ? null : ban.endsAt?.toISOString() });
+  }
+
   async activeBan(type: SubjectType, subjectHash: string, db: Db = this.prisma) {
     const now = this.clock.now();
     return db.blacklistedEntity.findFirst({

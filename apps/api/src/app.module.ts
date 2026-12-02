@@ -25,6 +25,8 @@ import { LedgerModule } from './modules/ledger/ledger.module';
 import { WalletModule } from './modules/wallet/wallet.module';
 import { AuctionsModule } from './modules/auctions/auctions.module';
 import { DealsModule } from './modules/deals/deals.module';
+import { ApprovalsModule } from './modules/security/approvals.service';
+import { SecurityModule } from './modules/security/security.module';
 
 /** Paths never logged in clear text (docs/06 §8). */
 export const LOG_REDACT = [
@@ -65,6 +67,7 @@ export const LOG_REDACT = [
     AuthCoreModule,
     ProvidersModule,
     SanctionsModule,
+    ApprovalsModule,
     NotificationsModule,
     FilesModule,
     AccountsModule,
@@ -72,6 +75,7 @@ export const LOG_REDACT = [
     WalletModule,
     AuctionsModule,
     DealsModule,
+    SecurityModule,
     LotsModule,
   ],
   providers: [

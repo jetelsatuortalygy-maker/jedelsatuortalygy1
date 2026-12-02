@@ -22,6 +22,9 @@ model User {
   roles          String[]  @default([]) // BUYER/SELLER implicit; ADMIN, OWNER explicit
   frozenReason   String?   @map("frozen_reason")
   frozenUntil    DateTime? @map("frozen_until") @db.Timestamptz(3)
+  /// Withdrawals are closed until this moment (docs/06 §3: after a phone/requisites change or a new device).
+  payoutBlockedUntil  DateTime? @map("payout_blocked_until") @db.Timestamptz(3)
+  payoutBlockedReason String?   @map("payout_blocked_reason") // REQUISITES_CHANGED | PHONE_CHANGED | NEW_DEVICE
   createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -857,4 +860,77 @@ model DemoPspOperation {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("demo_psp_operations")
+}
+
+// ───────────────────────── Payouts, disputes (stage 7) ─────────────────────────
+
+/// Where a seller's money is sent. One active row per user; a change keeps the old row as REPLACED.
+model PayoutRequisite {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  type       String // CARD | IBAN
+  masked     String
+  valueEnc   Bytes     @map("value_enc")
+  holderName String    @map("holder_name")
+  status     String    @default("ACTIVE") // ACTIVE | REPLACED
+  verifiedAt DateTime? @map("verified_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId, status])
+  @@map("payout_requisites")
+}
+
+/// Withdrawal of the available balance. The money is frozen under the payout id until it is sent or released.
+model Payout {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  amountTiyn       BigInt    @map("amount_tiyn")
+  requisitesId     String    @map("requisites_id") @db.Uuid
+  status           String    @default("AWAITING_APPROVAL") // packages/shared/src/domain/payout.ts
+  approvalId       String?   @map("approval_id") @db.Uuid
+  providerPayoutId String?   @map("provider_payout_id")
+  attempts         Int       @default(0)
+  lastError        String?   @map("last_error")
+  closeReason      String?   @map("close_reason")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt        DateTime? @map("decided_at") @db.Timestamptz(3)
+  sentAt           DateTime? @map("sent_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([status])
+  @@map("payouts")
+}
+
+/// A dispute on a deal (docs/06 §5). While it is open the deal's deadlines stand still and its money does not move.
+model Dispute {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  dealId     String    @map("deal_id") @db.Uuid
+  openedBy   String    @map("opened_by") @db.Uuid
+  reason     String
+  status     String    @default("OPEN") // OPEN | IN_REVIEW | RESOLVED
+  resolution String?
+  resolvedBy String?   @map("resolved_by") @db.Uuid
+  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+  /// Time that was left until the notary deadline when the dispute stopped the clock; given back on resolution.
+  pausedLeftMs BigInt? @map("paused_left_ms")
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  messages   DisputeMessage[]
+
+  @@index([dealId])
+  @@index([status])
+  @@map("disputes")
+}
+
+model DisputeMessage {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  disputeId  String   @map("dispute_id") @db.Uuid
+  dispute    Dispute  @relation(fields: [disputeId], references: [id])
+  authorId   String   @map("author_id") @db.Uuid
+  authorRole String   @map("author_role") // SELLER | BUYER | ADMIN
+  body       String
+  fileIds    String[] @default([]) @map("file_ids") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([disputeId])
+  @@map("dispute_messages")
 }

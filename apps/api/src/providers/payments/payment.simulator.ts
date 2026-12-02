@@ -78,7 +78,8 @@ export class PaymentSimulator implements PaymentProvider {
 
   async payout(req: { requisites: PayoutRequisites; amountTiyn: bigint; idempotencyKey: string }): Promise<PayoutResult> {
     const id = `sim_out_${createHash('sha256').update(req.idempotencyKey).digest('hex').slice(0, 24)}`;
-    if (req.amountTiyn % 100n === 13n) return { providerPayoutId: id, status: 'FAILED', error: 'Демо: банк отклонил выплату' };
+    // Demo trigger: a payout whose amount ends in 13 ₸ (e.g. 1 013 ₸) is declined by the «bank».
+    if (req.amountTiyn % 10_000n === 1_300n) return { providerPayoutId: id, status: 'FAILED', error: 'Демо: банк отклонил выплату' };
     return { providerPayoutId: id, status: 'SUCCEEDED' };
   }
 
