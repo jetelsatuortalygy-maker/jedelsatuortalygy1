@@ -1,7 +1,8 @@
 import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 
-export const API = 'http://localhost:3100/api/v1';
-export const ADMIN = 'http://localhost:4174';
+// A deployed stand can be tested too: E2E_WEB_URL=https://… E2E_ADMIN_URL=https://… E2E_API_URL=https://…/api/v1
+export const API = process.env.E2E_API_URL ?? 'http://localhost:3100/api/v1';
+export const ADMIN = process.env.E2E_ADMIN_URL ?? 'http://localhost:4174';
 
 /** Latest 6-digit code sent to a phone (demo SMS inbox). Waits until a message newer than `since` arrives. */
 export async function smsCode(page: Page, phone: string, since = 0): Promise<string> {
@@ -182,8 +183,12 @@ export async function finishedAuction(browser: Browser, seller: Page, title: str
   const [runnerUp, winner] = pages as [Page, Page];
   await admin.goto(`${ADMIN}/monitor`);
   await admin.getByTestId('monitor-row').filter({ hasText: title }).getByTestId('start-soon').click();
-  for (const p of [runnerUp, winner]) {
+  for (const [i, p] of [runnerUp, winner].entries()) {
     await expect(p.getByTestId('bid-button')).toBeEnabled({ timeout: 30_000 });
+    // A real buyer bids on the price they see: wait until the previous bid has reached this screen (on a deployed
+    // stand the update comes over the network a few hundred milliseconds later; bidding earlier is answered with
+    // «Цена изменилась», which is correct but not what this scenario checks).
+    await expect(p.getByTestId('auction-bids-count')).toHaveText(`Ставок: ${i}`);
     await p.getByTestId('bid-button').click();
     await p.getByTestId('confirm-bid').click();
     await expect(p.getByTestId('you-lead')).toBeVisible();

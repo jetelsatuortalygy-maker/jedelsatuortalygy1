@@ -20,6 +20,9 @@ const apiEnv = {
 } as Record<string, string>;
 
 
+/** Set to test a deployed stand instead of the locally started apps (docs/ops/acceptance.md). */
+const STAND = process.env.E2E_WEB_URL;
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
@@ -28,7 +31,10 @@ export default defineConfig({
   timeout: 60_000,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: STAND ?? 'http://localhost:4173',
+    ignoreHTTPSErrors: Boolean(STAND),
+    // A test stand with Caddy's own certificates: contexts opened inside tests trust it too.
+    launchOptions: STAND ? { args: ['--ignore-certificate-errors'] } : {},
     trace: 'off',
     locale: 'ru-RU',
     timezoneId: 'Asia/Almaty',
@@ -37,7 +43,7 @@ export default defineConfig({
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'mobile', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } }, grep: /@mobile|@screens/ },
   ],
-  webServer: [
+  webServer: STAND ? [] : [
     {
       command: 'pnpm --filter api start',
       url: 'http://localhost:3100/health',
