@@ -33,7 +33,7 @@ export const envSchema = z
     EDS_PROVIDER: z.enum(['simulator', 'ncalayer']).default('simulator'),
     SMS_PROVIDER: z.enum(['simulator', 'mobizon']).default('simulator'),
     PAYMENT_PROVIDER: z.enum(['simulator', 'freedompay']).default('simulator'),
-    STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
+    STORAGE_PROVIDER: z.enum(['local', 's3', 'database']).default('local'),
 
     DEMO_TIME_SCALE: z.coerce.number().min(1).default(1),
 
@@ -75,6 +75,9 @@ export const envSchema = z
       }
       if (DEV_KEYS.some((k) => env.PII_ENC_KEYS.includes(k) || env.PII_HMAC_KEY === k) || env.SESSION_SECRET.startsWith('dev-only')) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['PII_ENC_KEYS'], message: 'demo keys from .env.example are forbidden in production' });
+      }
+      if (env.STORAGE_PROVIDER === 'database') {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['STORAGE_PROVIDER'], message: 'STORAGE_PROVIDER=database is for hosted demo stands only' });
       }
       if (env.DEMO_TIME_SCALE !== 1) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['DEMO_TIME_SCALE'], message: 'DEMO_TIME_SCALE must be 1 in production' });

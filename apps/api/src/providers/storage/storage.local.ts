@@ -8,7 +8,7 @@ import type { StorageProvider, Visibility } from './storage.port';
  * (`/api/v1/files/:id/content?exp=…&sig=…`) and are HMAC-signed with an expiry.
  */
 export class LocalStorage implements StorageProvider {
-  readonly name = 'local';
+  readonly name: string = 'local';
   constructor(
     private readonly dir: string,
     private readonly secret: string,

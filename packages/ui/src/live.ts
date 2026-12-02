@@ -48,9 +48,14 @@ interface Envelope {
 }
 
 let socket: Socket | null = null;
+/**
+ * Hosted demo stand: the site host proxies HTTP to the API but not WebSocket upgrades, so the build sets
+ * VITE_LIVE_POLLING_ONLY=1 and Socket.IO uses long-polling only (docs/ops/demo-hosting.md).
+ */
+const pollingOnly = (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_LIVE_POLLING_ONLY === '1';
 /** One socket per tab; cookies identify the user. */
 export function liveSocket(): Socket {
-  if (!socket) socket = io({ path: '/socket.io', withCredentials: true, transports: ['websocket', 'polling'] });
+  if (!socket) socket = io({ path: '/socket.io', withCredentials: true, transports: pollingOnly ? ['polling'] : ['websocket', 'polling'] });
   return socket;
 }
 
