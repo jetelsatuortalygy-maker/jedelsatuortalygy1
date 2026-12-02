@@ -31,7 +31,6 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
   let ids: Record<string, string>;
   let auctionId: string;
   let lotId: string;
-  let fp = 0;
 
   beforeAll(async () => {
     ctx = await createTestApp();
@@ -679,7 +678,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     const csv = await a1.get('/api/v1/admin/audit/export.csv?action=BAN_CREATED').expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.headers['content-disposition']).toContain('audit.csv');
-    const lines = csv.text.replace(/^﻿/, '').trim().split('\r\n');
+    const lines = csv.text.replace(/^\uFEFF/, '').trim().split('\r\n');
     expect(lines[0]).toBe('at,actor,actor_id,acting_subject,action,target_type,target_id,reason,ip,data');
     expect(lines).toHaveLength(2);
     // A reason that looks like a formula is neutralised for spreadsheets.

@@ -73,6 +73,6 @@ export class AuditQuery {
       [r.at.toISOString(), r.actorName, r.actorUserId, r.actingSubject, r.action, r.targetType, r.targetId, r.reason, r.ip, r.dataJson ? JSON.stringify(r.dataJson) : ''].map(cell).join(','),
     );
     // BOM: Excel opens UTF-8 with Cyrillic correctly.
-    return `﻿${head.join(',')}\r\n${lines.join('\r\n')}\r\n`;
+    return `\uFEFF${head.join(',')}\r\n${lines.join('\r\n')}\r\n`;
   }
 }
