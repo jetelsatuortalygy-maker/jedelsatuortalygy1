@@ -18,6 +18,7 @@ import { api } from '../../lib/api';
 import { useReasonDialog } from '../../lib/useReason';
 import { lotTone, type AdminLot } from './types';
 import { Admissions } from '../money/Admissions';
+import { RelationsCard } from '../security/SanctionsPage';
 
 const FIELD_LABEL: Record<string, string> = {
   city: 'lots.seller.city',
@@ -141,6 +142,7 @@ export function LotReviewPage() {
       </div>
       <Translations lot={l} onSaved={set} />
       {inModeration && <Publish lot={l} onSaved={set} />}
+      <RelationsCard kind="lots" id={l.id} />
       {l.auction && <Admissions lotId={l.id} />}
       <Card>
         <div className="flex flex-wrap gap-2">

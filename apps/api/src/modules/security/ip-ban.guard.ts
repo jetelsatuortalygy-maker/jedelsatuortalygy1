@@ -15,7 +15,7 @@ export class IpBanGuard implements CanActivate {
     if (ctx.getType() !== 'http') return true;
     const req = ctx.switchToHttp().getRequest<AppRequest>();
     const path = req.path;
-    if (!path.startsWith('/api/v1/') || path.startsWith('/api/v1/admin/') || path.startsWith('/api/v1/meta') || path.startsWith('/api/v1/webhooks/')) return true;
+    if (!path.startsWith('/api/v1/') || path.startsWith('/api/v1/admin/') || path.startsWith('/api/v1/meta') || path === '/api/v1/operator' || path.startsWith('/api/v1/webhooks/')) return true;
     await this.sanctions.assertIpNotBanned(clientIp(req));
     return true;
   }

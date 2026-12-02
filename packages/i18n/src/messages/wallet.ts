@@ -306,6 +306,13 @@ export const wallet = {
     FEE_CHARGE: { ru: 'Комиссия платформы', kk: 'Платформа комиссиясы', en: 'Platform fee', zh: '平台佣金' },
     PENALTY_SPLIT: { ru: 'Штраф', kk: 'Айыппұл', en: 'Penalty', zh: '罚款' },
     PAYOUT: { ru: 'Вывод средств', kk: 'Қаражатты шығару', en: 'Withdrawal', zh: '提现' },
+    PAYOUT_HOLD: { ru: 'Заморозка под вывод', kk: 'Шығаруға бұғаттау', en: 'Hold for withdrawal', zh: '提现冻结' },
+    PAYOUT_RELEASE: {
+      ru: 'Возврат после отмены вывода',
+      kk: 'Шығару тоқтатылғаннан кейін қайтару',
+      en: 'Returned after a cancelled withdrawal',
+      zh: '提现取消后退回',
+    },
     ADJUSTMENT: { ru: 'Корректировка', kk: 'Түзету', en: 'Adjustment', zh: '调整' },
   },
 

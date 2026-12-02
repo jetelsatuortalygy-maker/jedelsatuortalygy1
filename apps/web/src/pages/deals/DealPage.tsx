@@ -8,6 +8,7 @@ import type { DealView } from '../../lib/types';
 import { CabinetNav } from '../cabinet/CabinetPage';
 import { Countdown } from '../lots/parts';
 import { dealTone } from './DealsPage';
+import { DisputeCard } from './DisputeCard';
 
 const fmtTenge = (n: number) => `${new Intl.NumberFormat('ru-RU').format(n)} ₸`;
 const fmtTiyn = (n: number) => fmtTenge(Math.round(n / 100));
@@ -336,6 +337,8 @@ export function DealPage() {
           </Card>
         )}
       </div>
+
+      <DisputeCard dealId={d.id} myRole={d.role} />
 
       <Modal open={agreeOpen} title={t('deal.page.agreeConfirmTitle')} onClose={() => !busy && setAgreeOpen(false)}>
         <div className="space-y-3">

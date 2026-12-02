@@ -3,7 +3,8 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { DemoBanner, DemoPanel, LanguageSwitcher, cx, useMeta } from '@jso/ui';
-import { api } from './lib/api';
+import { api, useBlocked } from './lib/api';
+import { BlockedScreen } from './pages/BlockedScreen';
 import { useMe, useSetMe } from './lib/auth';
 
 export function Layout() {
@@ -14,6 +15,7 @@ export function Layout() {
   const setMe = useSetMe();
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const blocked = useBlocked();
   const links = [
     { to: '/', label: t('common.nav.catalog') },
     { to: '/rules', label: t('common.nav.rules') },
@@ -109,7 +111,7 @@ export function Layout() {
         )}
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6">
-        <Outlet />
+        {blocked ? <BlockedScreen blocked={blocked} /> : <Outlet />}
       </main>
       <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
         {t('common.appName')} · {t('common.buyerFeeZero')} · v{meta.data?.version}

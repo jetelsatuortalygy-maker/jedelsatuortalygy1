@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { PhoneChangeDialog } from './PhoneChange';
 import { useTranslation } from 'react-i18next';
 import {
   Alert,
@@ -69,6 +70,7 @@ function ProfileCard({ me }: { me: MeView }) {
   const errText = useErrorText();
   const setMe = useSetMe();
   const [err, setErr] = useState<string | null>(null);
+  const [phoneOpen, setPhoneOpen] = useState(false);
   const acting = useMutation({
     mutationFn: (subject: string) => api.post<MeView>('/me/acting-subject', { subject }),
     onSuccess: setMe,
@@ -89,7 +91,21 @@ function ProfileCard({ me }: { me: MeView }) {
         <span data-testid="me-name">{me.fullName}</span>
       </Row>
       {me.maskedIin && <Row label={t('auth.cabinet.iin')}>{me.maskedIin}</Row>}
-      <Row label={t('auth.cabinet.phone')}>{me.maskedPhone ?? '—'}</Row>
+      <Row label={t('auth.cabinet.phone')}>
+        <span data-testid="me-phone">{me.maskedPhone ?? '—'}</span>
+        <button className="ml-2 text-sm font-normal text-brand-700 underline" onClick={() => setPhoneOpen(true)} data-testid="phone-change">
+          {t('security.phone.change')}
+        </button>
+      </Row>
+      {phoneOpen && (
+        <PhoneChangeDialog
+          onClose={() => setPhoneOpen(false)}
+          onDone={() => {
+            setPhoneOpen(false);
+            void api.get<MeView>('/me').then(setMe);
+          }}
+        />
+      )}
       <Row label={t('auth.cabinet.residency')}>
         {me.isResident ? t('auth.cabinet.resident') : t('auth.cabinet.nonResident')}
       </Row>

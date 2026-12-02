@@ -72,6 +72,8 @@ export function DemoPanel({
       await onLoggedIn();
     } catch (e) {
       setErr(errText(e));
+      // The site shows a full «access restricted» screen for a ban: get out of its way.
+      if (kind === 'web' && (e as { code?: string }).code === 'ACCOUNT_BANNED') setOpen(false);
     }
   }
 

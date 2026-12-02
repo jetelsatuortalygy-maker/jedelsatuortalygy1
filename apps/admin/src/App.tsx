@@ -22,6 +22,11 @@ import { MonitorPage } from './pages/auction/MonitorPage';
 import { AuctionBidsPage } from './pages/auction/AuctionBidsPage';
 import { DealsBoardPage } from './pages/deals/DealsBoardPage';
 import { DealCardPage } from './pages/deals/DealCardPage';
+import { PayoutsPage } from './pages/security/PayoutsPage';
+import { ApprovalsPage } from './pages/security/ApprovalsPage';
+import { DisputeCardPage, DisputesPage } from './pages/security/DisputesPage';
+import { SanctionsPage } from './pages/security/SanctionsPage';
+import { AuditPage } from './pages/security/AuditPage';
 import { MENU } from './menu';
 
 const READY: Record<string, JSX.Element> = {
@@ -39,6 +44,11 @@ const READY: Record<string, JSX.Element> = {
   finance: <FinancePage />,
   monitor: <MonitorPage />,
   deals: <DealsBoardPage />,
+  payouts: <PayoutsPage />,
+  approvals: <ApprovalsPage />,
+  disputes: <DisputesPage />,
+  sanctions: <SanctionsPage />,
+  audit: <AuditPage />,
 };
 
 export function App() {
@@ -57,6 +67,7 @@ export function App() {
         <Route path="lots/:id" element={<LotReviewPage />} />
         <Route path="auctions/:id" element={<AuctionBidsPage />} />
         <Route path="deals/:id" element={<DealCardPage />} />
+        <Route path="disputes/:id" element={<DisputeCardPage />} />
         {MENU.filter((m) => m.path !== '/').map((m) => (
           <Route
             key={m.key}

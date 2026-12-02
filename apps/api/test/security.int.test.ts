@@ -485,6 +485,8 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     ctx.clock.advance(61_000);
     const refused = await agentFor(ctx).post('/api/v1/auth/code', { identifier: B1[0] }).expect(403);
     expect(refused.body).toMatchObject({ code: 'ACCOUNT_BANNED', details: { reason: 'Сговор на торгах', subjectType: 'IIN', until } });
+    // The demo one-click sign-in is no back door either.
+    expect((await agentFor(ctx).post('/api/v1/demo/login', { userId: ids.buyer1 }).expect(403)).body).toMatchObject({ code: 'ACCOUNT_BANNED', details: { reason: 'Сговор на торгах' } });
 
     // The registry for the admins: who, why, until when — without the full ИИН.
     const reg = (await a2.get('/api/v1/admin/sanctions').expect(200)).body;
