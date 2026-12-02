@@ -26,3 +26,12 @@ Render генерирует сам (`generateValue`).
 - Сервер засыпает после 15 минут без запросов; первое открытие после сна — около минуты. Перед показом откройте сайт.
 - Пока сервер спит, таймеры торгов и сроки сделок стоят; после пробуждения воркер их догоняет.
 - Бесплатная база Render удаляется через 30 дней: создайте новую в Blueprint, данные демо засеются заново.
+
+## Текущий стенд (02.12.2026)
+
+- Сайт: https://jso-demo-site.vercel.app, админка: https://jso-demo-admin.vercel.app, API: https://jso-demo-api.onrender.com
+- Vercel: команда JSO (Hobby), проекты `jso-demo-site` и `jso-demo-admin`, подключены к репозиторию через приложение Vercel
+  в GitHub. Пока PR не влит, ветка продакшена в обоих проектах — `claude/project-thread-vaoj8j`; после слияния
+  вернуть `main` (Settings → Environments → Production → Branch Tracking).
+- Render: Blueprint `jso-demo` создан по публичной ссылке на репозиторий, поэтому сам не пересобирается при пуше:
+  новый код — кнопка Manual Deploy в сервисе `jso-demo-api`.
