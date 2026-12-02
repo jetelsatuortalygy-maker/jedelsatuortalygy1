@@ -11,6 +11,7 @@ import { DEMO_TOTP_SECRET } from './demo-accounts';
 import { seedDemoWallet } from './demo-wallet';
 import { seedDemoDeal } from './demo-deal';
 import { S3Storage } from '../providers/storage/storage.s3';
+import { DatabaseStorage } from '../providers/storage/storage.database';
 
 const mimeOf = (key: string): string =>
   key.endsWith('.pdf') ? 'application/pdf' : key.endsWith('.webp') ? 'image/webp' : key.endsWith('.png') ? 'image/png' : 'image/jpeg';
@@ -33,9 +34,12 @@ export async function seedAll(prisma: PrismaClient): Promise<Record<string, stri
         })
       : null;
   // Demo photos and documents go to the same storage the API reads (local folder in development, MinIO on a server).
+  const db = env.STORAGE_PROVIDER === 'database' ? new DatabaseStorage(prisma, env.SESSION_SECRET) : null;
   const store: StoreFn = s3
     ? (key, body, visibility) => s3.put(key, body, mimeOf(key), visibility)
-    : async (key, body, visibility) => {
+    : db
+      ? (key, body, visibility) => db.put(key, body, mimeOf(key), visibility)
+      : async (key, body, visibility) => {
         const p = resolve(baseDir, visibility.toLowerCase(), key);
         await mkdir(dirname(p), { recursive: true });
         await writeFile(p, body);

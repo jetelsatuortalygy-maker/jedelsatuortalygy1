@@ -42,4 +42,19 @@ describe('env', () => {
     });
     expect(env.APP_MODE).toBe('production');
   });
+
+  it('database file storage is for demo stands only', () => {
+    expect(loadEnv({ ...base, STORAGE_PROVIDER: 'database' }).STORAGE_PROVIDER).toBe('database');
+    expect(() =>
+      loadEnv({
+        ...base,
+        APP_MODE: 'production',
+        IDENTITY_PROVIDER: 'smartbridge',
+        EDS_PROVIDER: 'ncalayer',
+        SMS_PROVIDER: 'mobizon',
+        PAYMENT_PROVIDER: 'freedompay',
+        STORAGE_PROVIDER: 'database',
+      }),
+    ).toThrow(/demo stands only/);
+  });
 });
