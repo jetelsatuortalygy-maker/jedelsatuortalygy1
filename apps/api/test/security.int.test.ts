@@ -316,6 +316,32 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     await reconciled();
   });
 
+  it('a broken reconciliation stops money leaving: no new requests and no second approval until the books balance again', async () => {
+    const { seller } = await completedDeal();
+    await addRequisites(seller, SELLER[1]);
+    ctx.clock.advance(24 * HOUR + 60_000);
+    const s = await login(SELLER);
+    const a1 = await admin1();
+    const a2 = await admin2();
+    const id = (await requestPayout(s, SELLER[1], NET - 50_000)).body.id as string;
+    const ap = await a1.post(`/api/v1/admin/payouts/${id}/approve`, { reason: 'к выплате' }, key()).expect(200);
+
+    // The bank reports a payment the ledger does not know about = the books do not balance.
+    const part = await ctx.prisma.participation.findFirstOrThrow();
+    const ghost = await ctx.prisma.payment.create({
+      data: { userId: part.userId, participationId: part.id, provider: 'simulator', amountTiyn: 100n, paidTiyn: 100n, status: 'PAID' },
+    });
+    expect((await a2.post(`/api/v1/admin/approvals/${ap.body.approvalId}/decide`, { approve: true }, key()).expect(503)).body.code).toBe('PAYOUTS_PAUSED');
+    expect((await ctx.prisma.payout.findUniqueOrThrow({ where: { id } })).status).toBe('AWAITING_APPROVAL');
+    const c = await code(s, '/api/v1/me/payouts/code', SELLER[1], { amountTiyn: '50000' });
+    expect((await s.post('/api/v1/me/payouts', { amountTiyn: '50000', code: c }, key()).expect(503)).body.code).toBe('PAYOUTS_PAUSED');
+
+    // Fixed → the same approval goes through.
+    await ctx.prisma.payment.delete({ where: { id: ghost.id } });
+    await a2.post(`/api/v1/admin/approvals/${ap.body.approvalId}/decide`, { approve: true }, key()).expect(200);
+    expect((await ctx.prisma.payout.findUniqueOrThrow({ where: { id } })).status).toMatch(/APPROVED|SENT/);
+  });
+
   it('phone change: code to the old number, code to the new one, 24 hours without withdrawals, SMS to the old number; the old number no longer signs in', async () => {
     const b = await login(B1);
     const NEW = '+77011112233';

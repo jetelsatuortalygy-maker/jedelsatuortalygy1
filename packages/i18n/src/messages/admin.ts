@@ -24,6 +24,20 @@ export const admin = {
       en: 'The second factor is mandatory (Google Authenticator etc.).',
       zh: '必须使用第二验证因素（如Google Authenticator）。',
     },
+    enrollTitle: {
+      ru: 'Первый вход: подключите приложение-аутентификатор',
+      kk: 'Алғашқы кіру: аутентификатор қосымшасын қосыңыз',
+      en: 'First sign-in: set up your authenticator app',
+      zh: '首次登录：请设置身份验证器应用',
+    },
+    enrollHint: {
+      ru: 'В Google Authenticator (или похожем приложении) добавьте аккаунт по ключу ниже или откройте ссылку на телефоне. Потом введите 6 цифр из приложения. Ключ показывается только до первого входа.',
+      kk: 'Google Authenticator (немесе ұқсас қосымша) ішінде төмендегі кілт арқылы аккаунт қосыңыз немесе сілтемені телефонда ашыңыз. Содан кейін қосымшадағы 6 цифрды енгізіңіз. Кілт тек алғашқы кіруге дейін көрсетіледі.',
+      en: 'In Google Authenticator (or a similar app) add an account with the key below, or open the link on your phone. Then enter the 6 digits from the app. The key is shown only until the first sign-in.',
+      zh: '在Google Authenticator（或类似应用）中用下方密钥添加账户，或在手机上打开链接。然后输入应用中的6位数字。密钥仅在首次登录前显示。',
+    },
+    enrollKey: { ru: 'Ключ', kk: 'Кілт', en: 'Key', zh: '密钥' },
+    enrollLink: { ru: 'Открыть в приложении', kk: 'Қосымшада ашу', en: 'Open in the app', zh: '在应用中打开' },
     logout: { ru: 'Выйти', kk: 'Шығу', en: 'Sign out', zh: '退出' },
   },
   common: {

@@ -1,4 +1,4 @@
-import { Counter, Histogram, Registry, collectDefaultMetrics } from 'prom-client';
+import { Counter, Gauge, Histogram, Registry, collectDefaultMetrics } from 'prom-client';
 
 export const metricsRegistry = new Registry();
 collectDefaultMetrics({ register: metricsRegistry });
@@ -29,4 +29,61 @@ export const Metrics = {
     labelNames: ['result'] as const,
     registers: [metricsRegistry],
   }),
+};
+
+/** Operational state read from the database and Redis at scrape time (docs/ops/monitoring.md). */
+export interface OpsSnapshot {
+  outboxPending: number;
+  outboxDead: number;
+  outboxOldestPendingSeconds: number;
+  /** 1 = last reconciliation balanced, 0 = mismatch, -1 = never ran. */
+  ledgerReconciliationOk: number;
+  ledgerReconciliationAgeSeconds: number;
+  /** Seconds since the background worker last reported; -1 = never. */
+  workerHeartbeatAgeSeconds: number;
+}
+
+let opsSource: (() => Promise<OpsSnapshot>) | null = null;
+let cached: { at: number; value: Promise<OpsSnapshot> } | null = null;
+
+/** The API process plugs its database reader in here; gauges stay empty until it does. */
+export function setOpsSource(source: (() => Promise<OpsSnapshot>) | null): void {
+  opsSource = source;
+  cached = null;
+}
+
+/** One read per scrape: every gauge below shares a snapshot that lives 5 seconds. */
+function snapshot(): Promise<OpsSnapshot> | null {
+  if (!opsSource) return null;
+  const now = Date.now();
+  if (!cached || now - cached.at > 5_000) cached = { at: now, value: opsSource() };
+  return cached.value;
+}
+
+function opsGauge(name: string, help: string, pick: (s: OpsSnapshot) => number): Gauge {
+  return new Gauge({
+    name,
+    help,
+    registers: [metricsRegistry],
+    async collect() {
+      const s = snapshot();
+      if (!s) return;
+      try {
+        this.set(pick(await s));
+      } catch {
+        // A failed read must not break the whole /metrics page; the missing value fires «absent» alerts.
+        this.reset();
+      }
+    },
+  });
+}
+
+export const OpsMetrics = {
+  outboxPending: opsGauge('jso_outbox_pending', 'Outbox events waiting for delivery', (s) => s.outboxPending),
+  outboxDead: opsGauge('jso_outbox_dead', 'Outbox events that failed every attempt (dead letters)', (s) => s.outboxDead),
+  outboxOldest: opsGauge('jso_outbox_oldest_pending_seconds', 'Age of the oldest due outbox event', (s) => s.outboxOldestPendingSeconds),
+  ledgerOk: opsGauge('jso_ledger_reconciliation_ok', 'Last daily ledger reconciliation: 1 ok, 0 mismatch, -1 never', (s) => s.ledgerReconciliationOk),
+  ledgerAge: opsGauge('jso_ledger_reconciliation_age_seconds', 'Seconds since the last daily ledger reconciliation', (s) => s.ledgerReconciliationAgeSeconds),
+  workerAge: opsGauge('jso_worker_heartbeat_age_seconds', 'Seconds since the background worker last reported', (s) => s.workerHeartbeatAgeSeconds),
+  appInfo: new Gauge({ name: 'jso_app_info', help: 'Application version and mode', labelNames: ['version', 'mode'] as const, registers: [metricsRegistry] }),
 };

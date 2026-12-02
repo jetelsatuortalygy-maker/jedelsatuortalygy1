@@ -2,7 +2,7 @@ import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
@@ -39,14 +39,18 @@ export async function createApp(opts: { withRedisAdapter?: boolean } = {}): Prom
     app.useWebSocketAdapter(adapter);
   }
 
-  const doc = SwaggerModule.createDocument(
+  SwaggerModule.setup('api/docs', app, buildOpenApi(app), { jsonDocumentUrl: 'api/docs-json' });
+  return app;
+}
+
+/** The OpenAPI document served on /api/docs and exported to docs/openapi.json (`pnpm --filter api openapi`). */
+export function buildOpenApi(app: INestApplication): OpenAPIObject {
+  return SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
       .setTitle('Жедел Сату Орталығы API')
       .setDescription('MVP API. Errors: `{ code, details? }`; clients translate `code`. Money: integers (tiyn / tenge).')
-      .setVersion(env.APP_VERSION)
+      .setVersion(app.get<Env>(ENV).APP_VERSION)
       .build(),
   );
-  SwaggerModule.setup('api/docs', app, doc, { jsonDocumentUrl: 'api/docs-json' });
-  return app;
 }

@@ -10,6 +10,10 @@ import { seedDemoLots, type StoreFn } from './demo-lots';
 import { DEMO_TOTP_SECRET } from './demo-accounts';
 import { seedDemoWallet } from './demo-wallet';
 import { seedDemoDeal } from './demo-deal';
+import { S3Storage } from '../providers/storage/storage.s3';
+
+const mimeOf = (key: string): string =>
+  key.endsWith('.pdf') ? 'application/pdf' : key.endsWith('.webp') ? 'image/webp' : key.endsWith('.png') ? 'image/png' : 'image/jpeg';
 
 /** Full demo seed. Each part is idempotent. */
 export async function seedAll(prisma: PrismaClient): Promise<Record<string, string>> {
@@ -17,15 +21,26 @@ export async function seedAll(prisma: PrismaClient): Promise<Record<string, stri
   const crypto = new CryptoService(env);
   await seedFoundation(prisma);
   const baseDir = resolve(process.cwd(), env.STORAGE_LOCAL_DIR);
-  const store: StoreFn | undefined =
-    env.STORAGE_PROVIDER === 'local'
-      ? async (key, body, visibility) => {
-          const p = resolve(baseDir, visibility.toLowerCase(), key);
-          await mkdir(dirname(p), { recursive: true });
-          await writeFile(p, body);
-        }
-      : undefined;
-  const ids = await seedDemoUsers(prisma, crypto, { storePdf: store ? (key, body) => store(key, body, 'PRIVATE') : undefined });
+  const s3 =
+    env.STORAGE_PROVIDER === 's3'
+      ? new S3Storage({
+          endpoint: env.S3_ENDPOINT,
+          region: env.S3_REGION,
+          accessKey: env.S3_ACCESS_KEY,
+          secretKey: env.S3_SECRET_KEY,
+          bucketPublic: env.S3_BUCKET_PUBLIC,
+          bucketPrivate: env.S3_BUCKET_PRIVATE,
+        })
+      : null;
+  // Demo photos and documents go to the same storage the API reads (local folder in development, MinIO on a server).
+  const store: StoreFn = s3
+    ? (key, body, visibility) => s3.put(key, body, mimeOf(key), visibility)
+    : async (key, body, visibility) => {
+        const p = resolve(baseDir, visibility.toLowerCase(), key);
+        await mkdir(dirname(p), { recursive: true });
+        await writeFile(p, body);
+      };
+  const ids = await seedDemoUsers(prisma, crypto, { storePdf: (key, body) => store(key, body, 'PRIVATE') });
   await seedDemoLots(prisma, ids, store);
   await seedDemoWallet(prisma, ids, store);
   await seedDemoDeal(prisma, ids, crypto, store);

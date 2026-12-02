@@ -59,6 +59,7 @@ export function UserCardPage() {
   const reason = useReasonDialog();
   const meta = useMeta(api);
   const [dialog, setDialog] = useState<'ban' | 'adjust' | null>(null);
+  const [banOrg, setBanOrg] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const u = q.data;
   if (!u) return null;
@@ -102,6 +103,17 @@ export function UserCardPage() {
           onClose={() => setDialog(null)}
           onDone={() => {
             setDialog(null);
+            setNote(t('security.admin.sanctions.banDone'));
+            void q.refetch();
+          }}
+        />
+      )}
+      {banOrg && (
+        <BanDialog
+          target={{ subjectType: 'BIN', orgId: banOrg }}
+          onClose={() => setBanOrg(null)}
+          onDone={() => {
+            setBanOrg(null);
             setNote(t('security.admin.sanctions.banDone'));
             void q.refetch();
           }}
@@ -175,7 +187,12 @@ export function UserCardPage() {
                   <span>
                     {o.name} · {t(`auth.status.role.${o.role}`)}
                   </span>
-                  <Badge>{t(`auth.status.member.${o.status}`)}</Badge>
+                  <span className="flex items-center gap-2">
+                    <Badge>{t(`auth.status.member.${o.status}`)}</Badge>
+                    <button type="button" className="text-xs text-red-700 underline" onClick={() => setBanOrg(o.orgId)} data-testid="org-ban">
+                      {t('security.admin.sanctions.banCompany')}
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>

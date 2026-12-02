@@ -320,6 +320,29 @@ describe('stage 5: auction', () => {
     ]);
   });
 
+  it('after a restore from backup an overdue running auction is paused, not finished; the admin resumes it with a new 50 seconds', async () => {
+    const a0 = await start();
+    await bid(b1, a0.version, START).expect(201);
+    // The database came back from a backup 10 minutes after the deadline: the ordinary pause leaves it to finish…
+    ctx.clock.advance(10 * 60_000);
+    const adm = await admin();
+    expect((await adm.post('/api/v1/admin/auctions/pause', { reason: 'Сбой', auctionIds: [auctionId] }, key()).expect(409)).body.code).toBe('AUCTION_NOT_RUNNING');
+    // …the recovery pause (run before the worker starts) stops it anyway.
+    expect(await engine().pauseForRecovery('Восстановление базы из резервной копии: проверка ставок')).toEqual([auctionId]);
+    expect(await engine().pauseForRecovery('повтор')).toEqual([]);
+    expect(await engine().tick()).toBe(0);
+    expect(await auction()).toMatchObject({ status: 'PAUSED', pausedFrom: 'ACTIVE', bidsCount: 1 });
+    expect(await ctx.prisma.deal.count({ where: { auctionId } })).toBe(0);
+    const audit = await ctx.prisma.auditEvent.findFirstOrThrow({ where: { targetId: auctionId, action: 'AUCTION_PAUSED' } });
+    expect(audit).toMatchObject({ actorUserId: null, reason: 'Восстановление базы из резервной копии: проверка ставок', dataJson: expect.objectContaining({ recovery: true, bidsCount: 1 }) });
+
+    const t = ctx.clock.now().getTime();
+    await adm.post('/api/v1/admin/auctions/resume', { reason: 'Ставки сверены с аудитом', auctionIds: [auctionId] }, key()).expect(200);
+    const a = await auction();
+    expect(a).toMatchObject({ status: 'ACTIVE', currentPriceTenge: BigInt(START) });
+    expect(a.endsAt!.getTime() - t).toBeGreaterThanOrEqual(50_000);
+  });
+
   it('a pause while waiting for the first bid gives the lost time back', async () => {
     const a0 = await start();
     const adm = await admin();

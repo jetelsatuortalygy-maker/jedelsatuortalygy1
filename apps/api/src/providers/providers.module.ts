@@ -50,6 +50,7 @@ import { FreedomPayProvider } from './payments/payment.freedompay';
         env.STORAGE_PROVIDER === 's3'
           ? new S3Storage({
               endpoint: env.S3_ENDPOINT,
+              publicEndpoint: env.S3_PUBLIC_ENDPOINT,
               region: env.S3_REGION,
               accessKey: env.S3_ACCESS_KEY,
               secretKey: env.S3_SECRET_KEY,

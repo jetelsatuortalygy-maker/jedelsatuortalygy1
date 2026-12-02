@@ -279,6 +279,8 @@ export class PayoutsService implements OnModuleInit {
     this.move(p, 'APPROVED');
     // The owner may have been banned or frozen while the request was waiting.
     await this.assertOwnerClean(db, p.userId);
+    // While the books do not balance no money leaves the platform: the second approval waits too (docs/06 §1).
+    if (!(await this.ledger.reconcile()).ok) throw new DomainError('PAYOUTS_PAUSED', 503);
     await db.payout.update({ where: { id: p.id }, data: { status: 'APPROVED', approvalId: approval.id, decidedAt: this.clock.now() } });
     await this.outbox.enqueue(db, { type: 'payout.execute', payload: { payoutId: p.id }, dedupeKey: `payout.execute:${p.id}` });
     await this.audit.record(db, {

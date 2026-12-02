@@ -454,6 +454,7 @@ export const security = {
       system: { ru: 'Система', kk: 'Жүйе', en: 'System', zh: '系统' },
       banIp: { ru: 'Забанить IP-адрес', kk: 'IP-мекенжайды бандау', en: 'Ban an IP address', zh: '封禁 IP 地址' },
       banUser: { ru: 'Забанить', kk: 'Бандау', en: 'Ban', zh: '封禁' },
+      banCompany: { ru: 'Забанить компанию', kk: 'Компанияны бандау', en: 'Ban the company', zh: '封禁公司' },
       banTitle: {
         IIN: { ru: 'Бан пользователя', kk: 'Пайдаланушыны бандау', en: 'Ban a user', zh: '封禁用户' },
         BIN: { ru: 'Бан компании', kk: 'Компанияны бандау', en: 'Ban a company', zh: '封禁公司' },
