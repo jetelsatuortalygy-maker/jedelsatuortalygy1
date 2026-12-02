@@ -201,3 +201,10 @@ export async function finishedAuction(browser: Browser, seller: Page, title: str
 export async function dealStatus(page: Page, status: string) {
   await expect(page.getByTestId('deal-status')).toHaveAttribute('data-status', status, { timeout: 20_000 });
 }
+
+/** Language segments (ҚАЗ · РУС · ENG · 中文). On a phone they live in the header menu, which is opened first. */
+export async function switchLang(page: Page, lang: 'kk' | 'ru' | 'en' | 'zh-Hans') {
+  const visible = page.getByTestId('lang-switcher').filter({ visible: true });
+  if ((await visible.count()) === 0) await page.getByTestId('site-menu').click();
+  await visible.first().getByTestId(`lang-${lang}`).click();
+}

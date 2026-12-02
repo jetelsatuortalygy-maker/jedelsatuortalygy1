@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, ApiError, Badge, Button, Card, Modal, Money, PageTitle, Spinner, cx, currentLang, newIdempotencyKey, useAuctionLive, useErrorText, useMsLeft, type AuctionSnapshot, type MySnapshot } from '@jso/ui';
+import { Alert, ApiError, Badge, Button, Icon, Modal, Money, PageTitle, Spinner, cx, currentLang, newIdempotencyKey, useAuctionLive, useErrorText, useMsLeft, type AuctionSnapshot, type MySnapshot } from '@jso/ui';
 import { formatAlmaty, formatTenge } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard } from '../../lib/types';
@@ -50,9 +50,10 @@ export function AuctionPage() {
   if (lot.isLoading || (auctionId && live.loading)) return <Spinner className="mx-auto mt-10 h-8 w-8" />;
   if (!lot.data || !auctionId || !s) return <NotFoundPage />;
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <Link to={`/lots/${s.lotId}`} className="text-sm text-brand-700">
-        ← {t('auction.page.backToLot')}
+    <div className="mx-auto max-w-[1120px] space-y-5">
+      <Link to={`/lots/${s.lotId}`} className="inline-flex items-center gap-1.5 text-sm font-medium text-seal hover:underline">
+        <Icon name="arrowLeft" size={16} />
+        {t('auction.page.backToLot')}
       </Link>
       <PageTitle actions={<AuctionBadge auction={{ ...lot.data.auction!, status: s.status }} />}>{s.lotTitle}</PageTitle>
       {!live.connected && (
@@ -60,11 +61,11 @@ export function AuctionPage() {
           <span data-testid="reconnecting">{t('auction.page.reconnecting')}</span>
         </Alert>
       )}
-      <div className="grid gap-4 lg:grid-cols-5 [&>*]:min-w-0">
-        <div className="space-y-4 lg:col-span-3">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] [&>*]:min-w-0">
+        <div className="space-y-4">
           <Board s={s} skewMs={live.skewMs} apply={live.apply} />
         </div>
-        <div className="space-y-4 lg:col-span-2">
+        <div className="space-y-4">
           <History s={s} items={live.history} canSee={live.canSeeHistory} />
         </div>
       </div>
@@ -143,142 +144,158 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
   const canBid = live && admitted && !me?.isLeader && msLeft > 0;
   const price = s.currentPriceTenge ?? s.startPriceTenge;
 
+  const ratio = s.status === 'ACTIVE' ? Math.max(0, Math.min(1, msLeft / (s.timerSeconds * 1000))) : 1;
+  const timerLabel = t(s.status === 'ACTIVE' ? 'auction.page.timeLeft' : s.status === 'WAIT_FIRST_BID' ? 'auction.page.firstBidLeft' : 'auction.page.startsIn');
+  const timerText = s.status === 'ACTIVE' ? String(secondsLeft) : clock(msLeft);
   return (
     <>
-      <Card className={cx(hot && 'ring-2 ring-red-400')}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <div className="text-sm text-slate-500">{t(s.status === 'FINISHED' ? 'auction.page.finalPrice' : s.currentPriceTenge === null ? 'auction.page.startPrice' : 'auction.page.currentPrice')}</div>
-            <div className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl" data-testid="auction-price">
+      <section
+        className={cx(
+          'overflow-hidden rounded-2xl border bg-white',
+          hot ? 'border-bad outline outline-1 outline-bad' : s.status === 'PAUSED' ? 'border-warn-line' : 'border-line',
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5 md:p-7">
+          <div className="min-w-0">
+            <div className="text-sm font-medium text-ink-2">{t(s.status === 'FINISHED' ? 'auction.page.finalPrice' : s.currentPriceTenge === null ? 'auction.page.startPrice' : 'auction.page.currentPrice')}</div>
+            <div className="mt-1 text-[40px] font-semibold leading-[48px] tracking-[-0.02em] text-ink md:text-[64px] md:leading-[68px]" data-testid="auction-price">
               <Money tenge={price} />
             </div>
-            <div className="mt-1 text-sm text-slate-500" data-testid="auction-bids-count">
+            <div className="tnum mt-1 text-sm text-ink-3" data-testid="auction-bids-count">
               {t('auction.page.bidsCount', { n: s.bidsCount })}
             </div>
           </div>
           {target && s.status !== 'PAUSED' && (
-            <div className="text-right">
-              <div className="text-sm text-slate-500">{t(s.status === 'ACTIVE' ? 'auction.page.timeLeft' : s.status === 'WAIT_FIRST_BID' ? 'auction.page.firstBidLeft' : 'auction.page.startsIn')}</div>
-              <div className={cx('font-mono text-4xl font-bold tabular-nums sm:text-5xl', hot ? 'animate-pulse text-red-600' : 'text-slate-900')} data-testid="auction-timer" data-seconds={secondsLeft}>
-                {s.status === 'ACTIVE' ? secondsLeft : clock(msLeft)}
-                {s.status === 'ACTIVE' && <span className="ml-1 text-xl font-medium text-slate-400">{t('auction.page.seconds')}</span>}
+            <div className="flex w-full items-center gap-4 md:w-auto md:flex-col md:items-end md:gap-1.5" role="timer">
+              <div className="hidden md:block">
+                <TimerRing ratio={ratio} hot={hot} text={timerText} unit={s.status === 'ACTIVE' ? t('auction.page.seconds') : undefined} testSeconds={secondsLeft} />
               </div>
-              {s.status === 'ACTIVE' && (
-                <div className="mt-1 h-1.5 w-40 overflow-hidden rounded bg-slate-100 sm:w-48">
-                  <div className={cx('h-full', hot ? 'bg-red-500' : 'bg-brand-500')} style={{ width: `${Math.min(100, (msLeft / (s.timerSeconds * 1000)) * 100)}%` }} />
+              <div className="flex w-full flex-col gap-1.5 md:hidden">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm text-ink-2">{timerLabel}</span>
+                  <span className={cx('tnum text-[28px] font-semibold leading-9', hot ? 'text-bad' : 'text-ink')}>
+                    {timerText}
+                    {s.status === 'ACTIVE' && <span className="ml-1 text-base font-medium text-ink-3">{t('auction.page.seconds')}</span>}
+                  </span>
                 </div>
-              )}
+                {s.status === 'ACTIVE' && (
+                  <div className="h-2 overflow-hidden rounded-full bg-well">
+                    <div className={cx('h-full rounded-full transition-[width] duration-pop ease-linear', hot ? 'bg-bad' : 'bg-seal')} style={{ width: `${ratio * 100}%` }} />
+                  </div>
+                )}
+              </div>
+              <div className="hidden text-sm text-ink-2 md:block">{timerLabel}</div>
             </div>
           )}
         </div>
         {hot && (
-          <p className="mt-2 text-sm font-semibold text-red-600" data-testid="last-seconds">
+          <p className="flex items-center gap-2 bg-bad-bg px-5 py-2.5 text-sm font-semibold text-bad md:px-7" data-testid="last-seconds">
+            <Icon name="triangle" />
             {t('auction.page.lastSeconds')}
           </p>
         )}
 
-        {s.status === 'ACTIVE' && s.role !== 'GUEST' && (
-          <div className="mt-4" data-testid="leader-state">
-            {me?.isLeader ? (
-              <Badge tone="green" className="px-3 py-1 text-sm">
-                <span data-testid="you-lead">{t('auction.page.youLead')}</span>
-              </Badge>
-            ) : admitted ? (
-              <Badge tone="red" className="px-3 py-1 text-sm">
-                <span data-testid="outbid">{t('auction.page.outbid')}</span>
-              </Badge>
-            ) : null}
-            <span className="ml-2 text-sm text-slate-600" data-testid="leader-name">
-              {t('auction.page.leader', { name: name(t, s.leaderNo) })}
-            </span>
-          </div>
-        )}
+        <div className="space-y-4 px-5 pb-5 md:px-7 md:pb-7">
+          {s.status === 'ACTIVE' && s.role !== 'GUEST' && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2" data-testid="leader-state">
+              {me?.isLeader ? (
+                <Badge tone="green" icon="trophy">
+                  <span data-testid="you-lead">{t('auction.page.youLead')}</span>
+                </Badge>
+              ) : admitted ? (
+                <Badge tone="red">
+                  <span data-testid="outbid">{t('auction.page.outbid')}</span>
+                </Badge>
+              ) : null}
+              <span className="text-sm text-ink-2" data-testid="leader-name">
+                {t('auction.page.leader', { name: name(t, s.leaderNo) })}
+              </span>
+            </div>
+          )}
 
-        {s.status === 'SCHEDULED' && <p className="mt-4 text-sm text-slate-600">{t('auction.page.notStarted')}</p>}
-        {s.status === 'WAIT_FIRST_BID' && <p className="mt-4 text-sm text-slate-600">{t('auction.page.waitingFirst')}</p>}
-        {s.status === 'PAUSED' && (
-          <div className="mt-4">
+          {s.status === 'SCHEDULED' && <p className="text-[15px] text-ink-2">{t('auction.page.notStarted')}</p>}
+          {s.status === 'WAIT_FIRST_BID' && <p className="text-[15px] text-ink-2">{t('auction.page.waitingFirst')}</p>}
+          {s.status === 'PAUSED' && (
             <Alert tone="yellow" title={t('auction.page.paused')}>
               <span data-testid="paused">{s.pausedReason ? t('auction.page.pausedReason', { reason: s.pausedReason }) : ''}</span>
               <div className="mt-1">{t('auction.page.pausedHint')}</div>
             </Alert>
-          </div>
-        )}
-        {s.status === 'FINISHED' && (
-          <div className="mt-4" data-testid="auction-result">
-            <Alert tone={me?.isWinner ? 'green' : 'gray'} title={t('auction.page.finished')}>
-              {me?.isWinner ? t('auction.page.youWon') : me?.status === 'HELD_RUNNER_UP' ? t('auction.page.youRunnerUp') : me?.status === 'REFUNDED' ? t('auction.page.youLost') : ''}
-              {s.hasProtocol && s.role !== 'GUEST' && (
-                <div className="mt-2">
-                  <Link to={`/lots/${s.lotId}/protocol`} className="font-medium underline" data-testid="protocol-link">
-                    {t('auction.page.protocol')}
-                  </Link>
+          )}
+          {s.status === 'FINISHED' && (
+            <div data-testid="auction-result">
+              <Alert tone={me?.isWinner ? 'green' : 'gray'} title={t('auction.page.finished')}>
+                {me?.isWinner ? t('auction.page.youWon') : me?.status === 'HELD_RUNNER_UP' ? t('auction.page.youRunnerUp') : me?.status === 'REFUNDED' ? t('auction.page.youLost') : ''}
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                  {s.hasProtocol && s.role !== 'GUEST' && (
+                    <Link to={`/lots/${s.lotId}/protocol`} className="font-medium text-seal underline" data-testid="protocol-link">
+                      {t('auction.page.protocol')}
+                    </Link>
+                  )}
+                  {(me?.isWinner || s.role === 'SELLER') && (
+                    <Link to="/cabinet/deals" className="font-medium text-seal underline" data-testid="deals-link">
+                      {t('common.nav.deals')}
+                    </Link>
+                  )}
                 </div>
-              )}
-              {(me?.isWinner || s.role === 'SELLER') && (
-                <div className="mt-2">
-                  <Link to="/cabinet/deals" className="font-medium underline" data-testid="deals-link">
-                    {t('common.nav.deals')}
-                  </Link>
-                </div>
-              )}
-            </Alert>
-          </div>
-        )}
-        {s.status === 'UNSOLD' && (
-          <div className="mt-4" data-testid="auction-result">
-            <Alert tone="gray">{t('auction.page.unsold')}</Alert>
-          </div>
-        )}
-        {s.status === 'WITHDRAWN' && (
-          <div className="mt-4" data-testid="auction-result">
-            <Alert tone="red">{t('auction.page.withdrawn')}</Alert>
-          </div>
-        )}
-
-        {live && (
-          <div className="mt-5 border-t border-slate-100 pt-4">
-            <div className="text-sm text-slate-500">{t('auction.page.nextBid')}</div>
-            <div className="text-2xl font-semibold" data-testid="next-amount">
-              <Money tenge={s.nextAmountTenge} />
+              </Alert>
             </div>
-            {stale && (
-              <div className="mt-3">
+          )}
+          {s.status === 'UNSOLD' && (
+            <div data-testid="auction-result">
+              <Alert tone="gray">{t('auction.page.unsold')}</Alert>
+            </div>
+          )}
+          {s.status === 'WITHDRAWN' && (
+            <div data-testid="auction-result">
+              <Alert tone="red">{t('auction.page.withdrawn')}</Alert>
+            </div>
+          )}
+
+          {live && (
+            <div className="space-y-3 pt-1">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 py-2.5 shadow-[inset_0_1px_0_#121A2B,inset_0_-1px_0_rgba(18,26,43,.07)]">
+                <span className="text-sm text-ink-2">{t('auction.page.nextBid')}</span>
+                <span className="text-xl font-semibold" data-testid="next-amount">
+                  <Money tenge={s.nextAmountTenge} />
+                </span>
+              </div>
+              {stale && (
                 <Alert tone="yellow" title={t('auction.page.staleTitle')}>
                   <span data-testid="stale-notice">{t('auction.page.staleText', { price: formatTenge(BigInt(price)), next: formatTenge(BigInt(s.nextAmountTenge)) })}</span>
                 </Alert>
-              </div>
-            )}
-            {err && !pending && (
-              <div className="mt-3">
+              )}
+              {err && !pending && (
                 <Alert tone="red">
                   <span data-testid="bid-error">{err}</span>
                 </Alert>
-              </div>
-            )}
-            {admitted ? (
-              <Button className="mt-3 w-full py-3 text-base sm:w-auto" disabled={!canBid} onClick={open} data-testid="bid-button">
-                {t(s.bidsCount === 0 ? 'auction.page.firstBidButton' : 'auction.page.bidButton', { amount: formatTenge(BigInt(s.nextAmountTenge)) })}
-              </Button>
-            ) : (
-              <p className="mt-3 text-sm text-slate-600" data-testid="cannot-bid">
-                {t(s.role === 'SELLER' ? 'auction.page.sellerView' : me ? 'auction.page.notAdmitted' : 'auction.page.guestHint')}
-              </p>
-            )}
-          </div>
-        )}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              )}
+              {admitted ? (
+                <>
+                  <Button size="lg" className="w-full md:min-h-16 md:text-lg" disabled={!canBid} onClick={open} data-testid="bid-button">
+                    {t(s.bidsCount === 0 ? 'auction.page.firstBidButton' : 'auction.page.bidButton', { amount: formatTenge(BigInt(s.nextAmountTenge)) })}
+                  </Button>
+                  {me?.isLeader && <p className="text-center text-[13px] text-ink-3">{t('auction.page.youLead')}</p>}
+                </>
+              ) : (
+                <p className="rounded-xl bg-paper px-4 py-3 text-sm text-ink-2" data-testid="cannot-bid">
+                  {t(s.role === 'SELLER' ? 'auction.page.sellerView' : me ? 'auction.page.notAdmitted' : 'auction.page.guestHint')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-paper px-5 py-3 text-[13px] leading-[18px] text-ink-3 shadow-[inset_0_1px_0_rgba(18,26,43,.07)] md:px-7">
           <span>
-            {me?.pseudonymNo ? t('auction.page.yourName', { name: name(t, me.pseudonymNo) }) : ''}
+            {me?.pseudonymNo ? <b className="font-semibold text-ink-2">{t('auction.page.yourName', { name: name(t, me.pseudonymNo) })}</b> : ''}
             {me?.pseudonymNo ? ' · ' : ''}
             {t('auction.page.rules', { step: 3, timer: s.timerSeconds })}
+            {s.status === 'SCHEDULED' && ` · ${formatAlmaty(s.startsAt)} ${t('ds.almaty')}`}
           </span>
-          <button type="button" className="underline" onClick={() => setSound((v) => !v)} data-testid="sound-toggle">
+          <button type="button" className="min-h-8 font-medium text-seal hover:underline" onClick={() => setSound((v) => !v)} data-testid="sound-toggle">
             {t(sound ? 'auction.page.soundOn' : 'auction.page.soundOff')}
           </button>
         </div>
-        {s.status === 'SCHEDULED' && <p className="mt-1 text-xs text-slate-400">{formatAlmaty(s.startsAt)}</p>}
-      </Card>
+      </section>
 
       <Modal open={!!pending} title={t('auction.page.confirmTitle')} onClose={() => !busy && setPending(null)}>
         {pending && (
@@ -306,8 +323,8 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
 function History({ s, items, canSee }: { s: MySnapshot; items: Array<{ seq: number; amountTenge: number; pseudonymNo: number; acceptedAt: string }>; canSee: boolean }) {
   const { t } = useTranslation();
   return (
-    <Card>
-      <h2 className="mb-2 font-semibold">{t('auction.page.history')}</h2>
+    <section className="rounded-2xl bg-white p-5 shadow-line md:p-6">
+      <h2 className="mb-3 text-h4 text-ink">{t('auction.page.history')}</h2>
       {!canSee ? (
         <p className="text-sm text-slate-500" data-testid="history-hidden">
           {t('auction.page.historyGuest')}
@@ -315,9 +332,9 @@ function History({ s, items, canSee }: { s: MySnapshot; items: Array<{ seq: numb
       ) : items.length === 0 ? (
         <p className="text-sm text-slate-500">{t('auction.page.noBids')}</p>
       ) : (
-        <ul className="divide-y divide-slate-100" data-testid="history">
+        <ul className="divide-y divide-[rgba(18,26,43,.07)] shadow-[inset_0_1px_0_#121A2B]" data-testid="history">
           {items.map((b) => (
-            <li key={b.seq} className="flex items-center justify-between gap-2 py-2 text-sm" data-testid="history-row">
+            <li key={b.seq} className="flex items-center justify-between gap-2 py-2.5 text-sm" data-testid="history-row">
               <span className="min-w-0">
                 <span className="font-medium">{name(t, b.pseudonymNo)}</span>
                 {s.me?.pseudonymNo === b.pseudonymNo && <span className="ml-1 text-xs text-brand-700">({t('auction.page.you')})</span>}
@@ -328,6 +345,36 @@ function History({ s, items, canSee }: { s: MySnapshot; items: Array<{ seq: numb
           ))}
         </ul>
       )}
-    </Card>
+    </section>
+  );
+}
+
+/** Timer ring 144 (r=44 on a 112 grid, stroke 8): seal until 11 s, danger from 10 s, no pulsing. */
+function TimerRing({ ratio, hot, text, unit, testSeconds }: { ratio: number; hot: boolean; text: string; unit?: string; testSeconds: number }) {
+  const c = 2 * Math.PI * 44;
+  return (
+    <div className="relative h-36 w-36">
+      <svg viewBox="0 0 112 112" className="h-36 w-36 -rotate-90" aria-hidden>
+        <circle cx="56" cy="56" r="44" fill="none" stroke="#EEF1F4" strokeWidth="8" />
+        <circle
+          cx="56"
+          cy="56"
+          r="44"
+          fill="none"
+          stroke={hot ? '#A8321F' : '#1E4A9C'}
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c * (1 - ratio)}
+          className="transition-[stroke-dashoffset] duration-pop ease-linear"
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className={cx('tnum font-semibold leading-none', unit ? 'text-[40px]' : 'text-[22px]', hot ? 'text-bad' : 'text-ink')} data-testid="auction-timer" data-seconds={testSeconds}>
+          {text}
+        </span>
+        {unit && <span className="mt-1 text-xs font-medium text-ink-3">{unit}</span>}
+      </div>
+    </div>
   );
 }

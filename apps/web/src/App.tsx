@@ -6,6 +6,7 @@ import { NotFoundPage } from './pages/NotFoundPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { CabinetPage } from './pages/cabinet/CabinetPage';
+import { CabinetFrame } from './pages/cabinet/CabinetFrame';
 import { RequireAuth } from './lib/auth';
 import { LotPage } from './pages/lots/LotPage';
 import { SellerLotsPage } from './pages/seller/SellerLotsPage';
@@ -27,14 +28,6 @@ export function App() {
         <Route path="rules/:type" element={<LegalDocPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
-        <Route
-          path="cabinet"
-          element={
-            <RequireAuth>
-              <CabinetPage />
-            </RequireAuth>
-          }
-        />
         <Route path="lots/:id" element={<LotPage />} />
         <Route path="lots/:id/auction" element={<AuctionPage />} />
         <Route
@@ -45,17 +38,6 @@ export function App() {
             </RequireAuth>
           }
         />
-        {(['cabinet/lots', 'cabinet/lots/new', 'cabinet/lots/:id'] as const).map((p) => (
-          <Route
-            key={p}
-            path={p}
-            element={
-              <RequireAuth>
-                {p === 'cabinet/lots' ? <SellerLotsPage /> : <SellerLotEditPage key={p} />}
-              </RequireAuth>
-            }
-          />
-        ))}
         <Route
           path="lots/:id/participate"
           element={
@@ -64,38 +46,17 @@ export function App() {
             </RequireAuth>
           }
         />
-        <Route
-          path="cabinet/wallet"
-          element={
-            <RequireAuth>
-              <WalletPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="cabinet/participations"
-          element={
-            <RequireAuth>
-              <ParticipationsPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="cabinet/deals"
-          element={
-            <RequireAuth>
-              <DealsPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="cabinet/deals/:id"
-          element={
-            <RequireAuth>
-              <DealPage />
-            </RequireAuth>
-          }
-        />
+        <Route path="cabinet" element={<CabinetFrame />}>
+          <Route index element={<CabinetPage />} />
+          <Route path="lots" element={<SellerLotsPage />} />
+          {(['lots/new', 'lots/:id'] as const).map((p) => (
+            <Route key={p} path={p} element={<SellerLotEditPage key={p} />} />
+          ))}
+          <Route path="wallet" element={<WalletPage />} />
+          <Route path="participations" element={<ParticipationsPage />} />
+          <Route path="deals" element={<DealsPage />} />
+          <Route path="deals/:id" element={<DealPage />} />
+        </Route>
         <Route path="demo/pay/:id" element={<DemoPayPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
