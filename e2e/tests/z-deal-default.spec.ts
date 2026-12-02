@@ -43,10 +43,10 @@ test.describe('stage 6: defaults and bans', () => {
     await expect(admin.getByTestId('approval-approve')).toHaveCount(0);
     const dealUrl = admin.url();
     const dealId = dealUrl.split('/').pop()!;
-    const own = await admin.request.get(`http://localhost:3100/api/v1/admin/deals/${dealId}`);
+    const own = await admin.request.get(`${ADMIN}/api/v1/admin/deals/${dealId}`);
     const approvalId = ((await own.json()) as { approvals: Array<{ id: string }> }).approvals[0]!.id;
     const csrf = (await admin.context().cookies()).find((c) => c.name === 'jso_admin_csrf')?.value ?? '';
-    const same = await admin.request.post(`http://localhost:3100/api/v1/admin/approvals/${approvalId}/decide`, {
+    const same = await admin.request.post(`${ADMIN}/api/v1/admin/approvals/${approvalId}/decide`, {
       data: { approve: true },
       headers: { 'x-csrf-token': csrf, 'idempotency-key': `e2e-same-${Date.now()}` },
     });

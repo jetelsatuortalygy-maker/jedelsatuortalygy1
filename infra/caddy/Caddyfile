@@ -1,0 +1,69 @@
+# HTTPS front (docs/ops/deploy.md). Certificates: Let's Encrypt for real domains, or Caddy's own CA when
+# CADDY_LOCAL_CERTS=local_certs (test stand without public DNS).
+{
+	email {$ACME_EMAIL}
+	{$CADDY_LOCAL_CERTS}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+}
+
+# API, live updates and the health check go to every API replica. The cookie keeps one browser on one replica
+# (Socket.IO long-polling fallback); replicas share state through PostgreSQL and Redis.
+(api) {
+	@api path /api/* /socket.io/* /health
+	handle @api {
+		reverse_proxy {
+			dynamic a api 3000 {
+				refresh 5s
+			}
+			lb_policy cookie jso_lb
+			lb_try_duration 5s
+			health_uri /health
+			health_interval 10s
+		}
+	}
+}
+
+# Built single-page app: hashed assets are cached for a year, index.html is always revalidated.
+(spa) {
+	handle {
+		root * {args[0]}
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@html not path /assets/*
+		header @html Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$WEB_DOMAIN} {
+	import security_headers
+	encode zstd gzip
+	import api
+	import spa /srv/web
+	log
+}
+
+{$ADMIN_DOMAIN} {
+	import security_headers
+	header X-Frame-Options DENY
+	encode zstd gzip
+	import api
+	import spa /srv/admin
+	log
+}
+
+# Photos and documents: presigned links straight to the file storage. The Host header is kept, so the signature holds.
+{$FILES_DOMAIN} {
+	import security_headers
+	reverse_proxy s3:8333
+}

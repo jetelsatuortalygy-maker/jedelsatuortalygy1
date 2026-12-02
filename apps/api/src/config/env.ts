@@ -54,6 +54,8 @@ export const envSchema = z
     // Storage
     STORAGE_LOCAL_DIR: z.string().default('./var/storage'),
     S3_ENDPOINT: z.string().optional(),
+    /** Address browsers use for presigned links (e.g. https://files.example.kz); empty = S3_ENDPOINT. */
+    S3_PUBLIC_ENDPOINT: z.string().optional(),
     S3_REGION: z.string().default('kz-ala-1'),
     S3_ACCESS_KEY: z.string().optional(),
     S3_SECRET_KEY: z.string().optional(),

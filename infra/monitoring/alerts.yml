@@ -1,0 +1,117 @@
+# Alerts (docs/ops/monitoring.md explains each one and what to do). Text is in Russian: it goes to the operator.
+groups:
+  - name: availability
+    rules:
+      - alert: SiteDown
+        expr: probe_success{job="uptime"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: 'Сайт недоступен: {{ $labels.instance }}', description: 'Проверка снаружи не проходит 2 минуты.' }
+      - alert: ApiReplicaDown
+        expr: up{job="api"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations: { summary: 'Копия API не отвечает: {{ $labels.instance }}' }
+      - alert: ApiNoReplicas
+        expr: absent(up{job="api"} == 1)
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: 'Ни одна копия API не работает' }
+      - alert: CertificateExpiresSoon
+        expr: probe_ssl_earliest_cert_expiry{job="uptime"} - time() < 14 * 86400
+        for: 1h
+        labels: { severity: warning }
+        annotations: { summary: 'Сертификат HTTPS истекает меньше чем через 14 дней: {{ $labels.instance }}' }
+
+  - name: application
+    rules:
+      - alert: ApiErrors
+        expr: sum(rate(jso_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(jso_http_requests_total[5m])), 0.001) > 0.02
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: 'Больше 2% ответов API с ошибкой сервера (5xx)', description: 'Смотрите логи: docker compose logs api --since 15m' }
+      - alert: ApiSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(jso_http_request_duration_seconds_bucket{route!="unmatched"}[5m]))) > 1
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: '95% запросов API дольше 1 секунды' }
+      - alert: WorkerDown
+        expr: max(jso_worker_heartbeat_age_seconds) > 120 or max(jso_worker_heartbeat_age_seconds) < 0
+        for: 1m
+        labels: { severity: critical }
+        annotations: { summary: 'Фоновый обработчик не работает', description: 'Таймеры торгов, сроки сделок, SMS и возвраты стоят. docker compose ps worker' }
+      - alert: OutboxBacklog
+        expr: max(jso_outbox_oldest_pending_seconds) > 300
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: 'Очередь событий не разбирается больше 5 минут', description: 'SMS, уведомления, возвраты и выплаты задерживаются.' }
+      - alert: OutboxDeadLetters
+        expr: max(jso_outbox_dead) > 0
+        labels: { severity: warning }
+        annotations: { summary: 'Есть события, которые не удалось доставить ({{ $value }})', description: 'Проверьте таблицу outbox_events со статусом DEAD и причину в last_error.' }
+      - alert: LedgerReconciliationFailed
+        expr: max(jso_ledger_reconciliation_ok) == 0
+        labels: { severity: critical }
+        annotations: { summary: 'Ежедневная сверка денег не сошлась', description: 'Новые заявки на вывод остановлены. Порядок: docs/ops/operator-money.md.' }
+      - alert: LedgerReconciliationMissing
+        expr: max(jso_ledger_reconciliation_age_seconds) > 26 * 3600
+        for: 1h
+        labels: { severity: warning }
+        annotations: { summary: 'Сверка денег не запускалась больше суток' }
+      # A fresh installation has no reconciliation until the first night (after 03:00 Almaty): wait a full day.
+      - alert: LedgerReconciliationNeverRan
+        expr: max(jso_ledger_reconciliation_age_seconds) < 0
+        for: 26h
+        labels: { severity: warning }
+        annotations: { summary: 'Сверка денег ни разу не запускалась' }
+
+  - name: server
+    rules:
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"} < 0.15
+        for: 10m
+        labels: { severity: critical }
+        annotations: { summary: 'Мало места на диске {{ $labels.mountpoint }} (меньше 15%)' }
+      - alert: ClockNotSynchronised
+        expr: node_timex_sync_status == 0
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: 'Часы сервера не синхронизированы (NTP)', description: 'Таймер торгов 50 секунд и сроки сделок зависят от точного времени. timedatectl status' }
+      - alert: ClockOffset
+        expr: abs(node_timex_offset_seconds) > 0.5
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: 'Часы сервера расходятся с эталоном на {{ $value }} с' }
+      - alert: MemoryLow
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 10m
+        labels: { severity: warning }
+        annotations: { summary: 'Свободной памяти меньше 10%' }
+
+  - name: backups
+    rules:
+      - alert: BackupBaseMissing
+        expr: time() - jso_backup_last_success_timestamp_seconds{kind="base"} > 26 * 3600 or absent(jso_backup_last_success_timestamp_seconds{kind="base"})
+        for: 30m
+        labels: { severity: critical }
+        annotations: { summary: 'Ежедневная копия базы не сделана больше суток', description: 'docker compose logs backup' }
+      - alert: WalArchiveStale
+        expr: time() - jso_backup_last_success_timestamp_seconds{kind="wal_archive"} > 600
+        for: 5m
+        labels: { severity: critical }
+        annotations: { summary: 'Журнал изменений базы не архивируется 10 минут', description: 'Восстановление на момент сбоя невозможно, пока это не исправлено.' }
+      - alert: OffsiteCopyStale
+        expr: time() - jso_backup_last_success_timestamp_seconds{kind="offsite"} > 900 or absent(jso_backup_last_success_timestamp_seconds{kind="offsite"})
+        for: 15m
+        labels: { severity: critical }
+        annotations: { summary: 'Копии не уходят на второй сервер больше 15 минут', description: 'При потере сервера потеряется больше 5 минут данных. Проверьте OFFSITE_S3_* в infra/.env.' }
+      - alert: FilesCopyStale
+        expr: time() - jso_backup_last_success_timestamp_seconds{kind="files"} > 2 * 3600
+        for: 15m
+        labels: { severity: warning }
+        annotations: { summary: 'Копия файлов (фото, документы) не обновлялась 2 часа' }
+      - alert: RestoreDrillStale
+        expr: time() - jso_backup_last_success_timestamp_seconds{kind="restore_drill"} > 8 * 86400 or absent(jso_backup_last_success_timestamp_seconds{kind="restore_drill"})
+        for: 6h
+        labels: { severity: warning }
+        annotations: { summary: 'Еженедельная проверка восстановления не проходила больше 8 дней', description: 'Отчёт: /backups/drill/last-report.txt в контейнере backup.' }

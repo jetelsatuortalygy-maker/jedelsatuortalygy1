@@ -16,7 +16,8 @@
     "db:migrate:dev": "dotenv -e ../../.env -- prisma migrate dev",
     "db:seed": "dotenv -e ../../.env -- tsx prisma/seed.ts",
     "db:reset": "dotenv -e ../../.env -- prisma migrate reset --force --skip-seed && dotenv -e ../../.env -- tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "openapi": "dotenv -e ../../.env -- node dist/cli/openapi.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "3.1183.0",

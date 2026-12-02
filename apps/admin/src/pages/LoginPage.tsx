@@ -30,6 +30,7 @@ export function LoginPage() {
   const [code, setCode] = useState('');
   const [totp, setTotp] = useState('');
   const [mfaToken, setMfaToken] = useState('');
+  const [enrollment, setEnrollment] = useState<{ secret: string; otpauthUrl: string } | null>(null);
   const [sentTo, setSentTo] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -50,8 +51,9 @@ export function LoginPage() {
         setSentTo(r.maskedPhone);
         setStep('code');
       } else if (step === 'code') {
-        const r = await api.post<{ mfaToken: string }>('/admin/auth/verify', { iin, code });
+        const r = await api.post<{ mfaToken: string; enrollment: { secret: string; otpauthUrl: string } | null }>('/admin/auth/verify', { iin, code });
         setMfaToken(r.mfaToken);
+        setEnrollment(r.enrollment);
         setStep('totp');
       } else {
         await api.post('/admin/auth/mfa', { mfaToken, totp });
@@ -93,6 +95,20 @@ export function LoginPage() {
               <Field label={t('auth.login.code')} hint={t('auth.login.codeSent', { phone: sentTo })}>
                 <CodeInput value={code} onValue={setCode} autoFocus data-testid="admin-code" />
               </Field>
+            )}
+            {step === 'totp' && enrollment && (
+              <Alert tone="blue" title={t('admin.login.enrollTitle')}>
+                <p>{t('admin.login.enrollHint')}</p>
+                <p className="mt-2">
+                  {t('admin.login.enrollKey')}:{' '}
+                  <span className="select-all break-all font-mono font-semibold" data-testid="totp-secret">
+                    {enrollment.secret.replace(/(.{4})/g, '$1 ').trim()}
+                  </span>
+                </p>
+                <a className="mt-1 inline-block underline" href={enrollment.otpauthUrl}>
+                  {t('admin.login.enrollLink')}
+                </a>
+              </Alert>
             )}
             {step === 'totp' && (
               <Field label={t('admin.login.totp')} hint={t('admin.login.totpHint')}>

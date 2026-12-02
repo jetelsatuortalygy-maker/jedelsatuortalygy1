@@ -428,6 +428,37 @@ export class AuctionEngine {
     return paused;
   }
 
+  /**
+   * After the database was restored from a backup (docs/ops/backup-restore.md) the newest bids may be missing and the
+   * timers of running auctions have expired while the site was down. Finishing them would hand the lot to whoever led
+   * in the backup. So before the worker starts, every running auction is paused — including overdue ones, which the
+   * ordinary pause leaves to finish — and an administrator resumes each one after checking the bids (D10, AT19).
+   */
+  async pauseForRecovery(reason: string): Promise<string[]> {
+    const paused: string[] = [];
+    for (const id of await this.liveIds(['WAIT_FIRST_BID', 'ACTIVE'])) {
+      const ok = await this.tx.run(async (db) => {
+        const a = await this.lock(db, id);
+        const st = a.status as AuctionStatus;
+        if (st !== 'WAIT_FIRST_BID' && st !== 'ACTIVE') return false;
+        auctionMachine.assertTransition(st, 'PAUSED');
+        const now = this.clock.now();
+        const updated = await db.auction.update({ where: { id }, data: { status: 'PAUSED', pausedFrom: st, pausedAt: now, pausedReason: reason, version: { increment: 1 } } });
+        await this.audit.record(db, {
+          action: 'AUCTION_PAUSED',
+          targetType: 'auction',
+          targetId: id,
+          reason,
+          data: { from: st, recovery: true, priceTenge: a.currentPriceTenge?.toString() ?? null, endsAt: a.endsAt?.toISOString() ?? null, bidsCount: a.bidsCount },
+        });
+        await this.emit(db, 'AUCTION_PAUSED', updated);
+        return true;
+      });
+      if (ok) paused.push(id);
+    }
+    return paused;
+  }
+
   /** Resume: the price is the last accepted bid, a running auction gets a new full timer (AT19). */
   async resume(adminId: string, reason: string, ids: string[] | undefined, ip: string | null): Promise<string[]> {
     const resumed: string[] = [];
