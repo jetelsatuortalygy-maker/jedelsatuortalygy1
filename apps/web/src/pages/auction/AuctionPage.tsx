@@ -151,9 +151,8 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
     <>
       <section
         className={cx(
-          'overflow-hidden rounded-2xl bg-white shadow-line',
-          hot && 'shadow-[inset_0_0_0_2px_#A8321F]',
-          s.status === 'PAUSED' && 'shadow-[inset_0_0_0_1px_#E9C77A]',
+          'overflow-hidden rounded-2xl border bg-white',
+          hot ? 'border-bad outline outline-1 outline-bad' : s.status === 'PAUSED' ? 'border-warn-line' : 'border-line',
         )}
       >
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 p-5 md:p-7">

@@ -1,5 +1,6 @@
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, NavLink, Outlet } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Icon, Money, cx, currentLang, type IconName } from '@jso/ui';
 import { api } from '../../lib/api';
@@ -31,6 +32,14 @@ function initials(name: string) {
 function Frame() {
   const { t, i18n } = useTranslation();
   const me = useMe().data;
+  const loc = useLocation();
+  const navRef = useRef<HTMLElement>(null);
+  // Phone tab strip: keep the current section in view.
+  useEffect(() => {
+    const el = navRef.current;
+    const cur = el?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (el && cur && el.scrollWidth > el.clientWidth) el.scrollLeft = cur.offsetLeft - 16;
+  }, [loc.pathname]);
   const w = useQuery({
     queryKey: ['wallet', i18n.language],
     queryFn: () => api.get<WalletView>(`/me/wallet?lang=${currentLang()}`),
@@ -60,7 +69,7 @@ function Frame() {
             </span>
           </div>
         )}
-        <nav aria-label={t('common.nav.cabinet')} className="overflow-x-auto xl:overflow-visible" data-testid="cabinet-nav">
+        <nav ref={navRef} aria-label={t('common.nav.cabinet')} className="relative overflow-x-auto xl:overflow-visible" data-testid="cabinet-nav">
           <ul className="flex w-max gap-1 px-2 xl:w-auto xl:flex-col xl:gap-0.5 xl:px-0">
             {items.map((i) => (
               <li key={i.id}>
