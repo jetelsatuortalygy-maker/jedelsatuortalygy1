@@ -105,7 +105,8 @@ export class AuctionQuery {
       where: {
         OR: [
           { status: { in: [...AUCTION_LIVE] } },
-          { status: 'SCHEDULED', startsAt: { lte: new Date(now + 24 * 3600_000) }, lot: { status: 'PUBLISHED' } },
+          // 48 h: an auction set for «tomorrow afternoon» must be on the monitor already in the morning of the day before.
+          { status: 'SCHEDULED', startsAt: { lte: new Date(now + 48 * 3600_000) }, lot: { status: 'PUBLISHED' } },
           { status: { in: ['FINISHED', 'UNSOLD'] }, finishedAt: { gte: new Date(now - 3600_000) } },
         ],
       },
