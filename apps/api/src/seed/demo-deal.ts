@@ -1,7 +1,11 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { DEFAULT_PRICING, completionPostings, dealFee, deposit, depositInPostings, depositToSellerPostings, settleFee, startPrice } from '@jso/shared';
+import { DEFAULT_PRICING, completionPostings, dealFee, deposit, depositInPostings, depositToSellerPostings, maskRequisite, settleFee, startPrice } from '@jso/shared';
 import { postEntry } from '../modules/ledger/ledger.core';
+import type { CryptoService } from '../common/crypto/crypto.service';
 import { DEMO_CADASTRAL, seedLotPhotos, type StoreFn } from './demo-lots';
+
+/** Fictional account with a valid IBAN checksum. */
+const DEMO_IBAN = 'KZ86125KZT5004100100';
 
 const TEXT = {
   ru: ['1-комнатная квартира на Левом берегу', 'Квартира 41 м² на 9 этаже. Продана на торгах: пример завершённой сделки.'],
@@ -14,7 +18,7 @@ const TEXT = {
  * A finished sale to look at (docs/05): one bid at the start price, the seller agreed, the notary step, both
  * confirmations and the final check. The money went through the same ledger entries as a real deal.
  */
-export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, string>, store?: StoreFn): Promise<void> {
+export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, string>, crypto: CryptoService, store?: StoreFn): Promise<void> {
   const sellerId = ids.sellerOrg;
   const buyerId = ids.foreigner;
   const adminId = ids.admin1;
@@ -163,6 +167,19 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         event('DEAL_COMPLETION_CONFIRMED', buyerId, at(2, 30)),
         event('DEAL_COMPLETED', adminId, doneAt),
       ],
+    });
+    // The seller's payout requisites are older than the 24-hour cooldown, so «Вывести деньги» works at once.
+    const seller = await db.user.findUniqueOrThrow({ where: { id: sellerId }, include: { person: { select: { fullName: true } } } });
+    await db.payoutRequisite.create({
+      data: {
+        userId: sellerId,
+        type: 'IBAN',
+        masked: maskRequisite('IBAN', DEMO_IBAN),
+        valueEnc: crypto.encrypt(DEMO_IBAN),
+        holderName: seller.person?.fullName ?? '',
+        verifiedAt: at(10),
+        createdAt: at(10),
+      },
     });
     return lot.id;
   });

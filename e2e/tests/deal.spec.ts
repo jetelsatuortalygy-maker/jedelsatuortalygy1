@@ -53,6 +53,25 @@ test.describe('stage 6: deal', () => {
     await expect(page.getByTestId('wallet-holds').locator('li', { hasText: title })).toContainText('Оформление у нотариуса');
     await page.goBack();
 
+    // Stage 7: the buyer opens a dispute; the admin answers both sides and resolves it, the deal goes on.
+    await winner.getByTestId('dispute-open').click(T);
+    await winner.getByTestId('dispute-new-text').fill('Продавец не выходит на связь, прошу помочь назначить встречу.');
+    await winner.getByTestId('dispute-new-send').click();
+    await expect(winner.getByTestId('dispute')).toHaveAttribute('data-status', 'OPEN', T);
+    await expect(page.getByTestId('dispute')).toHaveAttribute('data-status', 'OPEN', T); // the seller sees it too
+    await admin.goto(`${ADMIN}/disputes`);
+    await admin.getByTestId('dispute-row').filter({ hasText: title }).getByTestId('dispute-open').click();
+    await admin.getByTestId('dispute-reply-text').fill('Связались с продавцом, встреча будет назначена сегодня.');
+    await admin.getByTestId('dispute-reply-send').click();
+    await expect(admin.getByTestId('dispute-message')).toHaveCount(2, T);
+    await expect(winner.getByTestId('dispute-message')).toHaveCount(2, T);
+    await admin.getByTestId('dispute-resolve').click();
+    await admin.getByTestId('reason-input').fill('Стороны договорились, сделка продолжается.');
+    await admin.getByTestId('reason-confirm').click();
+    await expect(admin.getByTestId('dispute-status')).toHaveAttribute('data-status', 'RESOLVED', T);
+    await expect(winner.getByTestId('dispute-resolution')).toContainText('Стороны договорились', T);
+    await admin.getByTestId('dispute-deal').click();
+
     // Admin appoints the notary meeting, then marks the contract as signed.
     await dealStatus(admin, 'NOTARY_PENDING');
     const when = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 11) + '10:00';

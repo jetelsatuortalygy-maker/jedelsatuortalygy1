@@ -63,7 +63,7 @@ export class LedgerService {
 
   /**
    * Daily reconciliation (docs/03, docs/06 §1): cached balances against postings, every entry balanced,
-   * and the provider money by the ledger against payments minus refunds.
+   * and the provider money by the ledger against payments minus refunds and payouts.
    */
   async reconcile(db: Db = this.prisma): Promise<Reconciliation> {
     const total = await db.posting.aggregate({ _sum: { amountTiyn: true } });
@@ -81,7 +81,8 @@ export class LedgerService {
     const refunded = refunds.reduce((s, r) => s + (r._sum.amountTiyn ?? 0n), 0n);
     const inFlight = refunds.filter((r) => r.status !== 'SUCCEEDED').reduce((s, r) => s + (r._sum.amountTiyn ?? 0n), 0n);
     const clearingLedger = -(clearing?.balanceTiyn ?? 0n);
-    const clearingExpected = (paid._sum.paidTiyn ?? 0n) - refunded;
+    const paidOut = await db.payout.aggregate({ where: { status: 'SENT' }, _sum: { amountTiyn: true } });
+    const clearingExpected = (paid._sum.paidTiyn ?? 0n) - refunded - (paidOut._sum.amountTiyn ?? 0n);
     const totalTiyn = total._sum.amountTiyn ?? 0n;
     const unbalancedEntries = Number(unbalanced[0]?.n ?? 0n);
     return {

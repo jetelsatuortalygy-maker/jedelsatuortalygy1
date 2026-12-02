@@ -89,6 +89,15 @@ export class NotificationService implements OnModuleInit {
     return n;
   }
 
+  /** Plain SMS to a number that is not (or no longer) the user's primary phone, e.g. the old number after a change. */
+  async sendSmsToPhone(db: Db, req: { phone: string; textKey: string; vars?: Record<string, string | number>; lang: Lang; dedupeKey: string }): Promise<void> {
+    await this.outbox.enqueue(db, {
+      type: 'sms.send',
+      payload: { phoneEnc: Buffer.from(this.crypto.encrypt(req.phone)).toString('base64'), textKey: req.textKey, vars: req.vars ?? {}, lang: req.lang, dedupeKey: req.dedupeKey } satisfies SmsPayload,
+      dedupeKey: req.dedupeKey,
+    });
+  }
+
   /** SMS with a one-time code (encrypted in the outbox, decrypted only by the sender). */
   async sendOtpSms(db: Db, req: { phone: string; code: string; textKey: string; vars?: Record<string, string | number>; lang: Lang; dedupeKey: string }): Promise<void> {
     await this.outbox.enqueue(db, {

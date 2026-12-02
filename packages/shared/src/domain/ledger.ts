@@ -14,6 +14,8 @@ export const ENTRY_TYPES = [
   'DEPOSIT_TO_SELLER',
   'FEE_CHARGE',
   'PENALTY_SPLIT',
+  'PAYOUT_HOLD',
+  'PAYOUT_RELEASE',
   'PAYOUT',
   'ADJUSTMENT',
 ] as const;

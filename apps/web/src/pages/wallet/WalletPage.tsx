@@ -6,6 +6,7 @@ import { Badge, Button, Card, Money, PageTitle, Table, Td, cx, currentLang, form
 import { api } from '../../lib/api';
 import type { MyParticipation, WalletEntries, WalletView } from '../../lib/types';
 import { CabinetNav } from '../cabinet/CabinetPage';
+import { PayoutSection, payoutTone } from './PayoutSection';
 
 export const partTone = (s: string) =>
   (({ PENDING_PAYMENT: 'yellow', ADMITTED: 'green', REJECTED: 'red', REFUNDED: 'gray', HELD_RUNNER_UP: 'blue', APPLIED_TO_DEAL: 'purple', FORFEITED: 'red' }) as const)[
@@ -44,6 +45,7 @@ export function WalletPage() {
           <div className="text-xs text-slate-500">{t('wallet.page.frozenHint')}</div>
         </Card>
       </div>
+      <PayoutSection availableTiyn={w.data?.availableTiyn ?? 0} />
       <Card>
         <h2 className="mb-2 font-semibold">{t('wallet.page.holds')}</h2>
         {w.data?.holds.length === 0 && <p className="text-sm text-slate-500">{t('wallet.page.noHolds')}</p>}
@@ -51,7 +53,7 @@ export function WalletPage() {
           {(w.data?.holds ?? []).map((x) => (
             <li key={x.holdRef} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
-                <div className="text-slate-500">{t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : 'wallet.page.holdParticipation')}</div>
+                <div className="text-slate-500">{t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : x.kind === 'PAYOUT' ? 'security.payout.holdLabel' : 'wallet.page.holdParticipation')}</div>
                 {x.lotId ? (
                   <Link to={`/lots/${x.lotId}`} className="font-medium text-brand-700">
                     {x.lotTitle}
@@ -61,7 +63,14 @@ export function WalletPage() {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {x.status && (x.kind === 'DEAL' ? <Badge tone="blue">{t(`deal.status.${x.status}`)}</Badge> : <Badge tone={partTone(x.status)}>{t(`wallet.participationStatus.${x.status}`)}</Badge>)}
+                {x.status &&
+                  (x.kind === 'DEAL' ? (
+                    <Badge tone="blue">{t(`deal.status.${x.status}`)}</Badge>
+                  ) : x.kind === 'PAYOUT' ? (
+                    <Badge tone={payoutTone(x.status)}>{t(`security.payoutStatus.${x.status}`)}</Badge>
+                  ) : (
+                    <Badge tone={partTone(x.status)}>{t(`wallet.participationStatus.${x.status}`)}</Badge>
+                  ))}
                 <Money tiyn={x.amountTiyn} className="font-semibold" />
               </div>
             </li>

@@ -17,7 +17,7 @@ export class WalletService {
 
   /** What a hold or an entry belongs to: a participation (the buyer's deposit) or a deal (the deposit on the seller's side). */
   private async partsInfo(ids: string[], lang: string) {
-    type Info = { lotId: string; lotTitle: string; status: string; pseudonym: string | null; kind: 'PARTICIPATION' | 'DEAL' };
+    type Info = { lotId: string; lotTitle: string; status: string; pseudonym: string | null; kind: 'PARTICIPATION' | 'DEAL' | 'PAYOUT' };
     const out = new Map<string, Info>();
     if (ids.length === 0) return out;
     const rows = await this.prisma.participation.findMany({
@@ -34,6 +34,11 @@ export class WalletService {
       for (const d of deals) {
         out.set(d.id, { lotId: d.lotId, lotTitle: titleOf(lots.find((l) => l.id === d.lotId)?.translations ?? [], lang), status: d.status, pseudonym: null, kind: 'DEAL' });
       }
+    }
+    const left = ids.filter((id) => !out.has(id));
+    if (left.length) {
+      const payouts = await this.prisma.payout.findMany({ where: { id: { in: left } }, select: { id: true, status: true } });
+      for (const p of payouts) out.set(p.id, { lotId: '', lotTitle: '', status: p.status, pseudonym: null, kind: 'PAYOUT' });
     }
     return out;
   }

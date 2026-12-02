@@ -13,6 +13,7 @@ import { SessionService } from '../../common/auth/session.service';
 import { Client } from '../../common/http/client';
 import type { ClientInfo } from '../auth/auth.service';
 import { MeService } from '../me/me.service';
+import { SanctionsService } from '../sanctions/sanctions.service';
 import { DEMO_ACCOUNTS } from '../../seed/demo-accounts';
 
 /** Demo panel: SMS inbox and one-click sign-in for seed accounts. Disabled outside APP_MODE=demo. */
@@ -27,6 +28,7 @@ export class DemoController {
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
     private readonly me: MeService,
+    private readonly sanctions: SanctionsService,
   ) {}
 
   private assertDemo(): void {
@@ -62,7 +64,13 @@ export class DemoController {
     const { userId, admin } = z.object({ userId: z.string().uuid(), admin: z.boolean().default(false) }).parse(body);
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || !user.demoAccount) throw new DomainError('NOT_FOUND', 404);
-    if (user.status === 'BANNED') throw new DomainError('ACCOUNT_BANNED', 403, { reason: 'Демо: отказ от сделки (тестовая запись)' });
+    // The shortcut skips the SMS code, never the sanctions: a banned person gets the same refusal as on a normal sign-in.
+    const person = await this.prisma.personProfile.findUnique({ where: { userId }, select: { iinHash: true, certSubjectHash: true } });
+    await this.sanctions.assertNotBanned([
+      { type: 'IIN', hash: person?.iinHash },
+      { type: 'EDS', hash: person?.certSubjectHash },
+    ]);
+    if (user.status === 'BANNED') throw new DomainError('ACCOUNT_BANNED', 403, { reason: 'BANNED' });
     if (admin && !user.roles.some((r) => r === 'ADMIN' || r === 'OWNER')) throw new DomainError('NOT_ADMIN', 403);
     const kind = admin ? 'ADMIN' : 'USER';
     const s = await this.tx.run(async (db) => {

@@ -1,11 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Response } from 'express';
-import { isValidBin, isValidIin, type Lang } from '@jso/shared';
+import { isValidBin, isValidIin, payoutBlockUntil, type Lang } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { CryptoService, maskIin, maskPhone } from '../../common/crypto/crypto.service';
 import { AuditService } from '../../common/audit/audit.service';
 import { ClockService } from '../../common/clock/clock.service';
+import { SettingsService } from '../../common/settings/settings.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { SessionService } from '../../common/auth/session.service';
 import { RateLimitService } from '../../common/redis/rate-limit.service';
@@ -46,6 +47,7 @@ export class AuthService {
     private readonly crypto: CryptoService,
     private readonly audit: AuditService,
     private readonly clock: ClockService,
+    private readonly settings: SettingsService,
     private readonly sessions: SessionService,
     private readonly rate: RateLimitService,
     private readonly redis: RedisService,
@@ -261,6 +263,12 @@ export class AuthService {
             dedupeKey: `new-device:${fpHash}`,
             sms: true,
           });
+          // A sign-in from an unknown device closes withdrawals for a while (docs/06 §3); 0 hours switches it off.
+          const hours = (await this.settings.get('security', db)).newDeviceWithdrawCooldownHours;
+          if (hours > 0) {
+            const now = this.clock.now();
+            await db.user.update({ where: { id: userId }, data: { payoutBlockedUntil: payoutBlockUntil(user.payoutBlockedUntil, now, hours), payoutBlockedReason: 'NEW_DEVICE' } });
+          }
         }
       }
       await this.audit.record(db, { actorUserId: userId, actingSubject, action, targetType: 'user', targetId: userId, ip: client.ip });

@@ -35,7 +35,12 @@ export class ConfirmationService {
   }
 
   /** Sends the code to the user's own phone. */
-  async request(userId: string, action: ConfirmAction, objectId: string): Promise<{ resendAfterSec: number; ttlSec: number }> {
+  async request(
+    userId: string,
+    action: ConfirmAction,
+    objectId: string,
+    sms: { textKey?: string; vars?: Record<string, string | number> } = {},
+  ): Promise<{ resendAfterSec: number; ttlSec: number }> {
     const { user, phone } = await this.phoneOf(userId);
     return this.tx.run(async (db) => {
       const r = await this.otp.issue(db, {
@@ -44,6 +49,8 @@ export class ConfirmationService {
         purpose: 'CONFIRM_ACTION',
         lang: user.lang as Lang,
         actionRef: this.ref(action, objectId),
+        textKey: sms.textKey,
+        vars: sms.vars,
       });
       await db.confirmation.create({
         data: { userId, action, actionRef: objectId, expiresAt: new Date(this.clock.now().getTime() + r.ttlSec * 1000) },

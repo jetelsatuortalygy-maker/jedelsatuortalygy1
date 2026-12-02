@@ -9,17 +9,20 @@ import { lots } from './lots';
 import { wallet } from './wallet';
 import { auction } from './auction';
 import { deal } from './deal';
+import { security } from './security-ui';
+import { securityErrors, securityNotifications, securitySms } from './security';
 
 export const messages = {
   common,
-  errors,
+  errors: { ...errors, ...securityErrors },
   admin,
   web,
-  notifications,
-  sms,
+  notifications: { ...notifications, ...securityNotifications },
+  sms: { ...sms, ...securitySms },
   auth,
   lots,
   wallet,
   auction,
   deal,
+  security,
 } satisfies MessageTree;

@@ -858,6 +858,12 @@ export const deal = {
       zh: '拍品页面',
     },
     task: {
+      DISPUTE: {
+        ru: 'Открыт спор — нужно рассмотреть',
+        kk: 'Дау ашылды — қарау керек',
+        en: 'A dispute is open — it needs a review',
+        zh: '已发起争议——需要处理',
+      },
       SELLER_SILENT: {
         ru: 'Продавец молчит: свяжитесь с ним',
         kk: 'Сатушы үнсіз: онымен байланысыңыз',

@@ -28,7 +28,7 @@ export async function seedAll(prisma: PrismaClient): Promise<Record<string, stri
   const ids = await seedDemoUsers(prisma, crypto, { storePdf: store ? (key, body) => store(key, body, 'PRIVATE') : undefined });
   await seedDemoLots(prisma, ids, store);
   await seedDemoWallet(prisma, ids, store);
-  await seedDemoDeal(prisma, ids, store);
+  await seedDemoDeal(prisma, ids, crypto, store);
   if (env.NODE_ENV !== 'test') {
     console.warn(`Demo admins: TOTP secret ${DEMO_TOTP_SECRET} (or code 000000 in demo mode). SMS code for demo accounts: 000000.`);
   }

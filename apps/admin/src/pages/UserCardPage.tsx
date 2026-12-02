@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Badge, Button, Card, PageTitle, Table, Td, formatDateTime } from '@jso/ui';
+import { Alert, Badge, Button, Card, PageTitle, Table, Td, formatDateTime, useMeta } from '@jso/ui';
 import { api } from '../lib/api';
 import { useReasonDialog } from '../lib/useReason';
 import { statusTone } from './UsersPage';
+import { BanDialog, RelationsCard } from './security/SanctionsPage';
+import { AdjustmentDialog } from './security/MoneyDialogs';
 
 interface UserCard {
   id: string;
@@ -55,6 +57,9 @@ export function UserCardPage() {
   });
   const [revealed, setRevealed] = useState<{ iin: string | null; phone: string | null } | null>(null);
   const reason = useReasonDialog();
+  const meta = useMeta(api);
+  const [dialog, setDialog] = useState<'ban' | 'adjust' | null>(null);
+  const [note, setNote] = useState<string | null>(null);
   const u = q.data;
   if (!u) return null;
   return (
@@ -68,6 +73,50 @@ export function UserCardPage() {
       >
         {u.fullName}
       </PageTitle>
+      <div className="flex flex-wrap gap-2" data-testid="user-actions">
+        <Button size="sm" variant="danger" onClick={() => setDialog('ban')} data-testid="user-ban">
+          {t('security.admin.sanctions.banUser')}
+        </Button>
+        <Button size="sm" variant="secondary" onClick={() => setDialog('adjust')} data-testid="user-adjust">
+          {t('security.admin.money.adjustOpen')}
+        </Button>
+        {meta.data?.mode === 'demo' && (
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="lift-cooldown"
+            onClick={() => void api.post(`/admin/users/${u.id}/demo/lift-payout-cooldown`).then(() => setNote(t('security.admin.money.cooldownLifted')))}
+          >
+            {t('security.admin.money.liftCooldown')}
+          </Button>
+        )}
+      </div>
+      {note && (
+        <div data-testid="user-note">
+          <Alert tone="green">{note}</Alert>
+        </div>
+      )}
+      {dialog === 'ban' && (
+        <BanDialog
+          target={{ subjectType: 'IIN', userId: u.id }}
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            setNote(t('security.admin.sanctions.banDone'));
+            void q.refetch();
+          }}
+        />
+      )}
+      {dialog === 'adjust' && (
+        <AdjustmentDialog
+          userId={u.id}
+          onClose={() => setDialog(null)}
+          onDone={() => {
+            setDialog(null);
+            setNote(t('security.admin.money.requestSent'));
+          }}
+        />
+      )}
       {u.status !== 'ACTIVE' && (
         <Alert tone={u.status === 'BANNED' ? 'red' : 'yellow'} title={t(`auth.status.user.${u.status}`)}>
           {u.frozenReason}
@@ -141,6 +190,7 @@ export function UserCardPage() {
           </ul>
         </Card>
       </div>
+      <RelationsCard kind="users" id={u.id} />
       <h2 className="font-semibold">{t('admin.users.verifications')}</h2>
       <Table
         head={[

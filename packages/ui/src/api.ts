@@ -30,7 +30,7 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-export function createApi(opts: { base?: string; csrfCookie: string }) {
+export function createApi(opts: { base?: string; csrfCookie: string; onError?: (e: ApiError) => void }) {
   const base = opts.base ?? '/api/v1';
   async function request<T>(path: string, o: RequestOptions = {}): Promise<T> {
     const method = o.method ?? (o.body !== undefined ? 'POST' : 'GET');
@@ -58,11 +58,13 @@ export function createApi(opts: { base?: string; csrfCookie: string }) {
     const data = text ? (JSON.parse(text) as unknown) : undefined;
     if (!res.ok) {
       const body = (data ?? {}) as { code?: string; details?: Record<string, unknown> };
-      throw new ApiError(
+      const err = new ApiError(
         res.status,
         body.code ?? (res.status >= 500 ? 'INTERNAL' : 'VALIDATION_FAILED'),
         body.details,
       );
+      opts.onError?.(err);
+      throw err;
     }
     return data as T;
   }
