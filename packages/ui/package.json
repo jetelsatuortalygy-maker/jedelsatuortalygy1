@@ -9,6 +9,8 @@
     "lint": "eslint src"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-mono": "5.2.7",
+    "@fontsource/ibm-plex-sans": "5.2.8",
     "@jso/i18n": "workspace:*",
     "@jso/shared": "workspace:*",
     "socket.io-client": "4.8.4"

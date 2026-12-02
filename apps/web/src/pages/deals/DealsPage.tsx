@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, Money, PageTitle, currentLang, newIdempotencyKey, useErrorText } from '@jso/ui';
 import { api } from '../../lib/api';
 import type { BackupOfferView, DealStatus, MyDeals } from '../../lib/types';
-import { CabinetNav } from '../cabinet/CabinetPage';
 import { Countdown } from '../lots/parts';
 
 export const dealTone = (s: DealStatus) =>
@@ -100,7 +99,6 @@ export function DealsPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('deal.list.title')}</PageTitle>
-      <CabinetNav />
       {d && d.offers.length > 0 && (
         <div className="space-y-3">
           <h2 className="font-semibold">{t('deal.list.offersTitle')}</h2>

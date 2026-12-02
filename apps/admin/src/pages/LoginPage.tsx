@@ -10,12 +10,14 @@ import {
   DemoBanner,
   DemoPanel,
   Field,
+  Icon,
   Input,
   LanguageSwitcher,
   useErrorText,
   useMeta,
 } from '@jso/ui';
 import { api } from '../lib/api';
+import { Mark } from '../AdminLayout';
 
 export function LoginPage() {
   const { t, i18n } = useTranslation();
@@ -67,18 +69,27 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-100">
+    <div className="flex min-h-screen flex-col bg-paper">
       {meta.data?.mode === 'demo' && <DemoBanner text={t('common.demoBanner')} />}
-      <div className="flex justify-end p-3">
+      <header className="flex h-14 items-center justify-between gap-3 bg-white px-4 shadow-[inset_0_-1px_0_rgba(18,26,43,.12)] sm:px-6">
+        <span className="flex items-center gap-2.5">
+          <Mark />
+          <span className="text-[15px] font-semibold">{t('ds.admin.panel')}</span>
+        </span>
         <LanguageSwitcher
           value={i18n.language}
           onChange={(l) => void i18n.changeLanguage(l)}
           label={t('common.language')}
         />
-      </div>
-      <div className="mx-auto w-full max-w-sm flex-1 px-4 pt-8">
-        <h1 className="mb-4 text-center text-xl font-semibold">{t('admin.login.title')}</h1>
-        <Card>
+      </header>
+      <div className="mx-auto w-full max-w-[440px] flex-1 px-4 pb-16 pt-10 sm:pt-16">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-seal-tint text-seal">
+            <Icon name="shield" size={24} />
+          </span>
+          <h1 className="text-h2 text-ink">{t('admin.login.title')}</h1>
+        </div>
+        <Card className="sm:!p-7">
           <form onSubmit={(e) => void submit(e)} className="space-y-4">
             {step === 'iin' && (
               <Field label={t('admin.login.iin')}>

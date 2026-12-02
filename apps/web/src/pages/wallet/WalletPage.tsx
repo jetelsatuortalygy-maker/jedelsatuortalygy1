@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Money, PageTitle, Table, Td, cx, currentLang, formatDateTime } from '@jso/ui';
 import { api } from '../../lib/api';
 import type { MyParticipation, WalletEntries, WalletView } from '../../lib/types';
-import { CabinetNav } from '../cabinet/CabinetPage';
 import { PayoutSection, payoutTone } from './PayoutSection';
 
 export const partTone = (s: string) =>
@@ -28,7 +27,6 @@ export function WalletPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('wallet.page.title')}</PageTitle>
-      <CabinetNav />
       <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <div className="text-sm text-slate-500">{t('wallet.page.available')}</div>
@@ -136,7 +134,6 @@ export function ParticipationsPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('wallet.parts.title')}</PageTitle>
-      <CabinetNav />
       {q.data?.length === 0 && <Card>{t('wallet.parts.empty')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="my-participations">
         {(q.data ?? []).map((p) => (

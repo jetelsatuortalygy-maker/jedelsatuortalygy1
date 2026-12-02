@@ -1,5 +1,6 @@
 import type { MessageTree } from '../types';
 import { common } from './common';
+import { ds } from './design';
 import { errors } from './errors';
 import { admin } from './admin';
 import { web } from './web';
@@ -25,4 +26,5 @@ export const messages = {
   auction,
   deal,
   security,
+  ds,
 } satisfies MessageTree;

@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, CodeInput, Field, Modal, Money, PageTitle, Spinner, currentLang, formatDateTime, newIdempotencyKey, useErrorText } from '@jso/ui';
 import { api } from '../../lib/api';
 import type { DealView } from '../../lib/types';
-import { CabinetNav } from '../cabinet/CabinetPage';
 import { Countdown } from '../lots/parts';
 import { dealTone } from './DealsPage';
 import { DisputeCard } from './DisputeCard';
@@ -157,7 +156,6 @@ export function DealPage() {
       >
         {t('deal.page.title')}: {d.lotTitle}
       </PageTitle>
-      <CabinetNav />
       <div className="flex flex-wrap gap-4 text-sm">
         <Link to="/cabinet/deals" className="text-brand-700">
           ← {t('deal.page.back')}

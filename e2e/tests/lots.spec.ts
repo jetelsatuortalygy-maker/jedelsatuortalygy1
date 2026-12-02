@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { adminDemoLogin, adminPublish, createAndSubmit, siteLogin } from './helpers';
+import { adminDemoLogin, adminPublish, createAndSubmit, siteLogin, switchLang } from './helpers';
 
 test.describe('stage 3: flats, moderation, catalog', () => {
   test('«Готово»: seller lists a flat → admin publishes at 30 000 000 → catalog shows 15 900 000 with a countdown; users are notified', async ({
@@ -26,7 +26,7 @@ test.describe('stage 3: flats, moderation, catalog', () => {
     await expect(page.getByTestId('countdown')).toBeVisible();
     await expect(page.getByText('ул. Сатпаева 30')).toHaveCount(0); // full address stays private
 
-    await page.getByTestId('lang-switcher').selectOption('en');
+    await switchLang(page, 'en');
     await expect(page.getByText('Start price', { exact: true }).first()).toBeVisible();
 
     const buyer = await browser.newContext({ locale: 'ru-RU' });
