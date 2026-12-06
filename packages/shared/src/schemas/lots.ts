@@ -1,50 +1,68 @@
 import { z } from 'zod';
 import { LANGS } from '../meta';
-import { LOT_PUBLIC_FIELDS } from '../domain/lot';
+import {
+  ASSET_CATEGORIES,
+  ASSET_RULES,
+  CATALOG_FILTER_PARAMS,
+  MAX_BASE_TENGE,
+  assetAttrsSchema,
+  type AssetCategory,
+} from '../domain/assets';
 
 const tenge = z.coerce
   .bigint({ message: 'INVALID_PRICE' })
-  .refine((v) => v >= 1_000_000n && v <= 100_000_000_000n, { message: 'INVALID_PRICE' });
+  .refine((v) => v >= 1_000_000n && v <= MAX_BASE_TENGE, { message: 'INVALID_PRICE' });
 
-/** Cadastral number: digits separated by colons (e.g. 20:316:012:345:67), normalized without spaces. */
-export const cadastralSchema = z
-  .string()
-  .trim()
-  .transform((v) => v.replace(/\s+/g, ''))
-  .refine((v) => /^\d{2}:\d{3}:\d{3}:\d{1,4}(:\d{1,4})?$/.test(v), { message: 'INVALID_CADASTRAL' });
-
-export const lotCardSchema = z.object({
-  cadastralNumber: cadastralSchema,
+/** Fields of a lot card (docs/08 §1.2): common place fields + category attributes in `attrs`. */
+const lotCardFields = {
+  category: z.enum(ASSET_CATEGORIES),
   city: z.string().trim().min(2).max(80),
-  addressFull: z.string().trim().min(5).max(300),
-  addressPublic: z.string().trim().min(2).max(200),
-  areaM2: z
-    .string()
-    .trim()
-    .regex(/^\d{1,5}([.,]\d{1,2})?$/, 'INVALID_AREA')
-    .transform((v) => v.replace(',', '.'))
-    .refine((v) => Number(v) > 0, { message: 'INVALID_AREA' }),
-  rooms: z.coerce.number().int().min(1).max(50),
-  floor: z.coerce.number().int().min(-5).max(200),
-  floorsTotal: z.coerce.number().int().min(1).max(200),
-  proposedBaseTenge: tenge,
+  addressPublic: z.string().trim().max(200).optional(),
+  addressFull: z.string().trim().max(300).optional(),
+  attrs: z.record(z.string(), z.unknown()),
+  proposedBaseTenge: z.coerce.bigint({ message: 'INVALID_PRICE' }),
   selfAdvertising: z.boolean().default(false),
   sourceLang: z.enum(LANGS).default('ru'),
   title: z.string().trim().min(5).max(200),
   description: z.string().trim().min(20).max(10_000),
-});
-export const createLotSchema = lotCardSchema.refine((v) => v.floor <= v.floorsTotal, {
-  message: 'INVALID_FLOOR',
-  path: ['floor'],
-});
-export const updateLotSchema = lotCardSchema
-  .partial()
-  .refine((v) => v.floor === undefined || v.floorsTotal === undefined || v.floor <= v.floorsTotal, {
-    message: 'INVALID_FLOOR',
-    path: ['floor'],
-  });
+};
 
-export const attachFileSchema = z.object({ fileId: z.string().uuid() });
+/**
+ * Creation (and the full card the server re-checks on every edit): `attrs` by the category's schema, addresses and
+ * the minimum base price by `ASSET_RULES`. Issues carry codes as messages and paths like `attrs.vin`.
+ */
+export const createLotSchema = z.object(lotCardFields).transform((v, ctx) => {
+  const rules = ASSET_RULES[v.category as AssetCategory];
+  const issue = (path: Array<string | number>, message: string) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path, message });
+  const attrs = assetAttrsSchema(v.category).safeParse(v.attrs);
+  if (!attrs.success) for (const i of attrs.error.issues) issue(['attrs', ...i.path], i.message);
+  const addressFull = v.addressFull ?? '';
+  const addressPublic = v.addressPublic ?? '';
+  if (rules.addressFullRequired && addressFull.length < 5) issue(['addressFull'], 'ADDRESS_REQUIRED');
+  if (rules.addressPublicRequired && addressPublic.length < 2) issue(['addressPublic'], 'ADDRESS_REQUIRED');
+  if (v.proposedBaseTenge < rules.minBaseTenge || v.proposedBaseTenge > MAX_BASE_TENGE)
+    issue(['proposedBaseTenge'], 'INVALID_PRICE');
+  if (!attrs.success) return z.NEVER;
+  return { ...v, addressFull, addressPublic, attrs: attrs.data };
+});
+export type CreateLotInput = z.output<typeof createLotSchema>;
+
+/**
+ * Edit of a draft: the same fields, each optional. `attrs` are merged into the current ones (null or '' removes an
+ * optional value); the server re-checks the whole card with `createLotSchema`. The category cannot change.
+ */
+export const updateLotSchema = z.object(lotCardFields).partial();
+export type UpdateLotInput = z.output<typeof updateLotSchema>;
+
+/** A file for a lot: photos have no type; private documents need one of `ASSET_DOCS[category]`. */
+export const attachFileSchema = z.object({
+  fileId: z.string().uuid(),
+  docType: z
+    .string()
+    .regex(/^[a-z_]{2,40}$/)
+    .optional(),
+});
 export const reasonSchema = z.object({ reason: z.string().trim().min(3).max(1000) });
 
 export const translationsSchema = z.object(
@@ -65,19 +83,43 @@ export const publishLotSchema = z
     selfAdvertising: z.boolean(),
     startsAt: z.coerce.date(),
     firstBidDeadlineAt: z.coerce.date(),
-    visibleFields: z.array(z.enum(LOT_PUBLIC_FIELDS)).min(1),
+    /** Checked against `publicFieldKeys(category)` on the server. */
+    visibleFields: z.array(z.string().max(40)).min(1).max(40),
   })
   .refine((v) => v.firstBidDeadlineAt > v.startsAt, {
     message: 'INVALID_SCHEDULE',
     path: ['firstBidDeadlineAt'],
   });
 
-export const catalogQuerySchema = z.object({
-  city: z.string().trim().max(80).optional(),
-  rooms: z.coerce.number().int().min(1).max(50).optional(),
-  priceMin: z.coerce.bigint().optional(),
-  priceMax: z.coerce.bigint().optional(),
-  status: z.enum(['SCHEDULED', 'RUNNING', 'FINISHED', 'ALL']).default('ALL'),
-  lang: z.enum(LANGS).default('ru'),
-  page: z.coerce.number().int().min(1).default(1),
+/** Moderation checklist item: id + text in four languages (`platform_settings.moderation.checklists`). */
+export const checklistItemSchema = z.object({
+  id: z.string().regex(/^[a-z0-9_]{2,40}$/),
+  ru: z.string().trim().min(2).max(300),
+  kk: z.string().trim().min(2).max(300),
+  en: z.string().trim().min(2).max(300),
+  zh: z.string().trim().min(1).max(300),
 });
+export const checklistSchema = z
+  .array(checklistItemSchema)
+  .min(1)
+  .max(30)
+  .refine((items) => new Set(items.map((i) => i.id)).size === items.length, { message: 'DUPLICATE_ID' });
+export type ChecklistItem = z.infer<typeof checklistItemSchema>;
+
+const filterParams = Object.fromEntries(
+  CATALOG_FILTER_PARAMS.map((p) => [p, z.string().trim().max(80).optional()]),
+) as Record<string, z.ZodOptional<z.ZodString>>;
+
+/** Catalog query. Attribute filters (`rooms`, `make`, `yearFrom`, …) apply only with the matching `category`. */
+export const catalogQuerySchema = z
+  .object({
+    category: z.enum(ASSET_CATEGORIES).optional(),
+    city: z.string().trim().max(80).optional(),
+    priceMin: z.coerce.bigint().optional(),
+    priceMax: z.coerce.bigint().optional(),
+    status: z.enum(['SCHEDULED', 'RUNNING', 'FINISHED', 'ALL']).default('ALL'),
+    lang: z.enum(LANGS).default('ru'),
+    page: z.coerce.number().int().min(1).default(1),
+  })
+  .extend(filterParams);
+export type CatalogQuery = z.output<typeof catalogQuerySchema>;
