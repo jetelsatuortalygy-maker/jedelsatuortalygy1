@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { ASSET_CATEGORIES, ASSET_FIELDS, publicFieldKeys, requiredDocTypes, type AssetCategory } from '@jso/shared';
 import { adminLogin, agentFor, drain, flushRedis, loginAs, payListingFee, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
+import { assetChecklistDefaults } from '@jso/i18n';
 import { renderProtocolPdf } from '../src/modules/auctions/protocol.pdf';
 import { CryptoService } from '../src/common/crypto/crypto.service';
 import { seedDemoDeal } from '../src/seed/demo-deal';
@@ -133,7 +134,7 @@ describe('stage 9: asset categories end to end', () => {
       .expect(200);
   }
 
-  it('a lot of every category goes draft → moderation → catalog; private fields never reach the public API (AT29)', async () => {
+  it('AT28: a lot of every category goes draft → its documents → its own checklist → publication → the catalog tab of its kind; private fields never reach the public API (AT29)', async () => {
     const s = await seller();
     const adm = await admin();
     const ids: Partial<Record<AssetCategory, string>> = {};
@@ -146,8 +147,29 @@ describe('stage 9: asset categories end to end', () => {
         expect(view.attrs[f.key], `${c}.${f.key}`).toBeDefined();
       expect(view.publicFields).toEqual(publicFieldKeys(c));
       expect(view.missingDocs).toEqual([]);
+      // the checklist is the one of this kind, and an unticked item still blocks the publication
+      expect(view.checklist.map((x: { id: string }) => x.id)).toEqual(assetChecklistDefaults(c).map((x) => x.id));
+      const [last, ...rest] = [...(view.checklist as Array<{ id: string }>)].reverse();
+      await adm.put(`/api/v1/admin/lots/${ids[c]}/checklist`, { items: Object.fromEntries(rest.map((x) => [x.id, true])) }).expect(200);
+      await adm.put(`/api/v1/admin/lots/${ids[c]}/translations`, TEXTS).expect(200);
+      const startsAt = new Date(ctx.clock.now().getTime() + 2 * 86_400_000);
+      await adm
+        .post(`/api/v1/admin/lots/${ids[c]}/publish`, {
+          approvedBaseTenge: '20000000',
+          visibleFields: view.publicFields,
+          startsAt: startsAt.toISOString(),
+          firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+        })
+        .expect(400)
+        .expect((r) => expect(r.body.code, `${c} without «${last!.id}»`).toBe('CHECKLIST_INCOMPLETE'));
       const pub = await publish(adm, ids[c]!);
       expect(pub.body.status).toBe('PUBLISHED');
+    }
+    // every lot is in the catalog tab of its kind, and the tab shows that kind only
+    for (const c of ASSET_CATEGORIES) {
+      const tab = (await agentFor(ctx).get(`/api/v1/lots?category=${c}`).expect(200)).body.items as Array<{ id: string; category: string }>;
+      expect(tab.map((x) => x.id), c).toContain(ids[c]);
+      expect(tab.every((x) => x.category === c), c).toBe(true);
     }
 
     const guest = agentFor(ctx);
@@ -183,7 +205,7 @@ describe('stage 9: asset categories end to end', () => {
     expect(h.addressPublic).toBeNull();
   });
 
-  it('submission names the missing required documents; photos are optional for intangible assets; foreign document types are refused', async () => {
+  it('AT29: submission names the missing required documents; photos are optional for intangible assets; foreign document types are refused', async () => {
     const s = await seller();
     const car = (await s.post('/api/v1/seller/lots', card('VEHICLE')).expect(201)).body.id as string;
     await s
