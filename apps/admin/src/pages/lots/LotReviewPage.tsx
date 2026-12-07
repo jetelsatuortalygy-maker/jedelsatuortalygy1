@@ -13,6 +13,7 @@ import {
   LANGS,
   almatyInputToDate,
   dateToAlmatyInput,
+  defaultSessionStart,
   deposit,
   formatAlmaty,
   formatTenge,
@@ -649,10 +650,8 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
   const errText = useErrorText();
   const defaults = lot.auctionDefaults;
   const stopBefore = (start: Date) => new Date(start.getTime() - defaults.admissionStopHours * 3_600_000);
-  const tomorrow = new Date(Date.now() + 86_400_000);
-  tomorrow.setUTCHours(10, 0, 0, 0); // 15:00 Almaty
-  // Late in the evening the stop of applications for tomorrow's session is already near or behind: offer the day after.
-  if (stopBefore(tomorrow).getTime() < Date.now() + 2 * 3_600_000) tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  // 15:00 Almaty of the next day, or later while the stop of applications would be less than two hours away.
+  const tomorrow = defaultSessionStart(new Date(), defaults.admissionStopHours);
   const [base, setBase] = useState(String(lot.proposedBaseTenge));
   const selfAdsEnabled = lot.pricing.selfAdsEnabled;
   const [selfAds, setSelfAds] = useState(selfAdsEnabled && lot.selfAdvertising);

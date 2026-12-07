@@ -1,8 +1,8 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Badge, Button, Money, PageTitle, Table, Td, cx, dutchNow, formatDateTime, newIdempotencyKey, useMeta, useMsLeft, useRooms, useTicker, type AuctionSnapshot } from '@jso/ui';
+import { Alert, Badge, Button, Money, PageTitle, cx, dutchNow, formatDateTime, newIdempotencyKey, useMeta, useMsLeft, useRooms, useTicker, type AuctionSnapshot } from '@jso/ui';
 import { api } from '../../lib/api';
 import { useReasonDialog } from '../../lib/useReason';
 
@@ -91,6 +91,22 @@ function PriceCell({ row, skewMs }: { row: MonitorRow; skewMs: number }) {
   );
 }
 
+/** A table cell from `md` up; on a phone one «label — value» line of the auction's card. */
+function Cell({ label, className, children }: { label?: string; className?: string; children?: ReactNode }) {
+  return (
+    <td
+      data-label={label}
+      className={cx(
+        'flex items-start justify-between gap-3 py-1 text-right text-ink md:table-cell md:h-11 md:px-2.5 md:py-2.5 md:text-left md:align-middle',
+        label && 'before:shrink-0 before:text-xs before:font-normal before:leading-6 before:text-ink-3 before:content-[attr(data-label)] md:before:content-none',
+        className,
+      )}
+    >
+      {children}
+    </td>
+  );
+}
+
 /** «Монитор торгов»: every live auction with its price, timer and audience; pause and resume with a reason. */
 export function MonitorPage() {
   const { t } = useTranslation();
@@ -132,6 +148,7 @@ export function MonitorPage() {
     if (path === 'close-book-now') setNote(t('dutch.admin.closeBookDone', { status: t(`lots.auctionStatus.${r.status}`) }));
     await qc.invalidateQueries({ queryKey: ['admin', 'monitor'] });
   };
+  const head = [t('auction.admin.colLot'), t('auction.admin.colStatus'), t('auction.admin.colPrice'), t('auction.admin.colTimer'), t('auction.admin.colBids'), t('auction.admin.colLeader'), t('dutch.admin.admitted'), t('auction.admin.colOnline'), ''];
   const anyLive = items.some((x) => LIVE.includes(x.status));
   const anyPaused = items.some((x) => x.status === 'PAUSED');
   return (
@@ -151,83 +168,97 @@ export function MonitorPage() {
         {t('auction.admin.monitorTitle')}
       </PageTitle>
       {note && <Alert tone="green">{note}</Alert>}
-      <Table
-        head={[t('auction.admin.colLot'), t('auction.admin.colStatus'), t('auction.admin.colPrice'), t('auction.admin.colTimer'), t('auction.admin.colBids'), t('auction.admin.colLeader'), t('dutch.admin.admitted'), t('auction.admin.colOnline'), '']}
-        empty={items.length === 0 ? <p className="p-3 text-sm text-slate-500">{t('auction.admin.empty')}</p> : undefined}
-      >
-        {items.map((a) => (
-          <tr key={a.auctionId} data-testid="monitor-row" data-status={a.status}>
-            <Td className="min-w-[16rem]">
-              <Link to={`/auctions/${a.auctionId}`} className="font-medium text-brand-700">
-                {a.lotTitle}
-              </Link>
-              <div className="text-xs text-slate-500">
-                {t('auction.admin.startsAt')}: {formatDateTime(a.startsAt)}
-                {(a.status === 'SCHEDULED' || a.status === 'DUTCH') && (
-                  <>
-                    {' · '}
-                    {t('dutch.admin.stop')}: {formatDateTime(a.admissionClosesAt)}
-                  </>
-                )}
-              </div>
-              {/* Demo buttons live under the lot: the actions column stays narrow, the table fits the screen. */}
-              {demo && PRE_SESSION.includes(a.status) && (
-                <div className="mt-2 flex flex-wrap gap-1.5 [&>*]:whitespace-nowrap">
-                  {canDemoBook(a) && (
-                    <Button size="sm" variant="secondary" data-testid="dutch-soon" onClick={() => void demoCall('dutch-soon', a)}>
-                      {t('dutch.admin.dutchSoon')}
-                    </Button>
+      {/* From `md` up a table; on a phone every auction is a card of «label — value» lines (nothing wider than the screen). */}
+      <div className="rounded-xl bg-white shadow-line md:overflow-x-auto">
+        <table className="block w-full text-sm md:table md:min-w-full">
+          <thead className="hidden bg-field md:table-header-group">
+            <tr className="shadow-[inset_0_-1px_0_rgba(18,26,43,.12)]">
+              {head.map((h, i) => (
+                <th key={i} className="px-2.5 py-2.5 text-left align-bottom text-xs font-semibold text-ink-3">
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="block divide-y divide-[rgba(18,26,43,.07)] md:table-row-group md:[&>tr:hover]:bg-row-hover">
+            {items.map((a) => (
+              <tr key={a.auctionId} className="block px-4 py-3 md:table-row md:p-0" data-testid="monitor-row" data-status={a.status}>
+                <td className="block pb-2 align-middle text-ink md:table-cell md:min-w-[16rem] md:px-2.5 md:py-2.5">
+                  <Link to={`/auctions/${a.auctionId}`} className="font-medium text-brand-700">
+                    {a.lotTitle}
+                  </Link>
+                  <div className="text-xs text-slate-500">
+                    {t('auction.admin.startsAt')}: {formatDateTime(a.startsAt)}
+                    {(a.status === 'SCHEDULED' || a.status === 'DUTCH') && (
+                      <>
+                        {' · '}
+                        {t('dutch.admin.stop')}: {formatDateTime(a.admissionClosesAt)}
+                      </>
+                    )}
+                  </div>
+                  {/* Demo buttons live under the lot: the actions column stays narrow, the table fits the screen. */}
+                  {demo && PRE_SESSION.includes(a.status) && (
+                    <div className="mt-2 flex flex-wrap gap-1.5 md:[&>*]:whitespace-nowrap">
+                      {canDemoBook(a) && (
+                        <Button size="sm" variant="secondary" data-testid="dutch-soon" onClick={() => void demoCall('dutch-soon', a)}>
+                          {t('dutch.admin.dutchSoon')}
+                        </Button>
+                      )}
+                      {canDemoBook(a) && (
+                        <Button size="sm" variant="secondary" data-testid="close-book-now" onClick={() => void demoCall('close-book-now', a)}>
+                          {t('dutch.admin.closeBookNow')}
+                        </Button>
+                      )}
+                      <Button size="sm" variant="secondary" data-testid="start-soon" onClick={() => void demoCall('start-soon', a)}>
+                        {t('auction.admin.startSoon')}
+                      </Button>
+                    </div>
                   )}
-                  {canDemoBook(a) && (
-                    <Button size="sm" variant="secondary" data-testid="close-book-now" onClick={() => void demoCall('close-book-now', a)}>
-                      {t('dutch.admin.closeBookNow')}
-                    </Button>
-                  )}
-                  <Button size="sm" variant="secondary" data-testid="start-soon" onClick={() => void demoCall('start-soon', a)}>
-                    {t('auction.admin.startSoon')}
-                  </Button>
-                </div>
-              )}
-            </Td>
-            <Td>
-              <Badge tone={tone[a.status]} className="whitespace-nowrap">
-                <span data-testid="monitor-status">{t(`lots.auctionStatus.${a.status}`)}</span>
-              </Badge>
-              {a.pausedReason && <div className="mt-1 text-xs text-slate-500">{a.pausedReason}</div>}
-            </Td>
-            <Td className="font-semibold">
-              <PriceCell row={a} skewMs={skew.current} />
-            </Td>
-            <Td>
-              <Timer row={a} skewMs={skew.current} />
-            </Td>
-            <Td>{a.bidsCount}</Td>
-            <Td>{a.leaderNo ? t('wallet.participate.pseudonym', { n: a.leaderNo }) : '—'}</Td>
-            <Td>
-              <span data-testid="monitor-quorum" className={cx('tabular-nums', a.admittedCount < a.quorumMin && a.status !== 'NO_QUORUM' && 'text-warn')}>
-                {a.admittedCount} / {a.quorumMin}
-              </span>
-            </Td>
-            <Td>
-              {a.online.viewers} / {a.online.bidders}
-            </Td>
-            <Td>
-              <div className="flex flex-wrap gap-2">
-                {LIVE.includes(a.status) && (
-                  <Button size="sm" variant="danger" onClick={() => act('pause', [a.auctionId])} data-testid="pause">
-                    {t('auction.admin.pause')}
-                  </Button>
-                )}
-                {a.status === 'PAUSED' && (
-                  <Button size="sm" onClick={() => act('resume', [a.auctionId])} data-testid="resume">
-                    {t('auction.admin.resume')}
-                  </Button>
-                )}
-              </div>
-            </Td>
-          </tr>
-        ))}
-      </Table>
+                </td>
+                <Cell label={head[1]}>
+                  <div>
+                    <Badge tone={tone[a.status]} className="whitespace-nowrap">
+                      <span data-testid="monitor-status">{t(`lots.auctionStatus.${a.status}`)}</span>
+                    </Badge>
+                    {a.pausedReason && <div className="mt-1 text-xs text-slate-500 md:max-w-[10rem]">{a.pausedReason}</div>}
+                  </div>
+                </Cell>
+                <Cell label={head[2]} className="font-semibold">
+                  <PriceCell row={a} skewMs={skew.current} />
+                </Cell>
+                <Cell label={head[3]}>
+                  <Timer row={a} skewMs={skew.current} />
+                </Cell>
+                <Cell label={head[4]}>{a.bidsCount}</Cell>
+                <Cell label={head[5]}>{a.leaderNo ? t('wallet.participate.pseudonym', { n: a.leaderNo }) : '—'}</Cell>
+                <Cell label={head[6]}>
+                  <span data-testid="monitor-quorum" className={cx('tabular-nums', a.admittedCount < a.quorumMin && a.status !== 'NO_QUORUM' && 'text-warn')}>
+                    {a.admittedCount} / {a.quorumMin}
+                  </span>
+                </Cell>
+                <Cell label={head[7]}>
+                  {a.online.viewers} / {a.online.bidders}
+                </Cell>
+                <Cell className={cx(!LIVE.includes(a.status) && a.status !== 'PAUSED' && 'max-md:hidden')}>
+                  <div className="flex flex-wrap gap-2 pt-1 md:pt-0">
+                    {LIVE.includes(a.status) && (
+                      <Button size="sm" variant="danger" onClick={() => act('pause', [a.auctionId])} data-testid="pause">
+                        {t('auction.admin.pause')}
+                      </Button>
+                    )}
+                    {a.status === 'PAUSED' && (
+                      <Button size="sm" onClick={() => act('resume', [a.auctionId])} data-testid="resume">
+                        {t('auction.admin.resume')}
+                      </Button>
+                    )}
+                  </div>
+                </Cell>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {items.length === 0 && <p className="p-3 text-sm text-slate-500">{t('auction.admin.empty')}</p>}
+      </div>
       {reason.dialog}
     </div>
   );

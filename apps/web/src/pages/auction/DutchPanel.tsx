@@ -42,15 +42,6 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
 
   const me = s.me;
   const admitted = me?.status === 'ADMITTED';
-  // On a phone the fix button is pinned to the bottom of the screen: floating things (the demo button) step above it.
-  const pinned = admitted && !!price && !!s.dutch;
-  useEffect(() => {
-    if (!pinned) return;
-    document.documentElement.style.setProperty('--jso-bottom-bar', '80px');
-    return () => {
-      document.documentElement.style.removeProperty('--jso-bottom-bar');
-    };
-  }, [pinned]);
   const admissionOpen = lotOpen && (s.status === 'SCHEDULED' || s.status === 'DUTCH') && now < Date.parse(s.admissionClosesAt);
   const days = t('lots.card.d');
 

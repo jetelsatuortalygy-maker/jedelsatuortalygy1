@@ -31,7 +31,7 @@ function labelFor(l: DemoAccountRow['label'], lang: string): string {
 }
 
 /**
- * Floating demo panel (APP_MODE=demo only): SMS inbox with codes and one-click sign-in for seed accounts.
+ * Demo panel (APP_MODE=demo only, inside `DemoBanner`): SMS inbox with codes and one-click sign-in for seed accounts.
  * `kind="admin"` shows only admin accounts and opens admin sessions.
  */
 export function DemoPanel({
@@ -78,10 +78,12 @@ export function DemoPanel({
     }
   }
 
+  // Rendered as the `action` of `DemoBanner`: on a phone the button sits in the yellow strip (nothing floats over
+  // forms and pinned buttons), the panel opens under it; from `md` up it floats in the bottom right corner.
   return (
-    <div className="fixed bottom-[calc(1rem+var(--jso-bottom-bar,0px))] right-4 z-40 flex flex-col items-end md:bottom-4" data-testid="demo-panel">
+    <div className="relative z-40 shrink-0 md:fixed md:bottom-4 md:right-4 md:flex md:flex-col md:items-end" data-testid="demo-panel">
       {open && (
-        <div className="mb-3 flex max-h-[70vh] w-[min(92vw,400px)] animate-jso-in flex-col overflow-hidden rounded-2xl bg-white shadow-float">
+        <div className="absolute right-0 top-full mt-2 flex max-h-[70vh] w-[min(92vw,400px)] animate-jso-in flex-col overflow-hidden rounded-2xl bg-white text-left shadow-float md:static md:mb-3 md:mt-0">
           <div className="flex items-center justify-between bg-demo px-4 py-2.5 shadow-[inset_0_-1px_0_#E5C54B]">
             <span className="flex items-center gap-2 text-sm font-semibold text-demo-ink">
               <Icon name="flask" />
@@ -166,7 +168,7 @@ export function DemoPanel({
         </div>
       )}
       <button
-        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-demo px-5 text-[15px] font-semibold text-demo-ink shadow-float ring-1 ring-inset ring-demo-line transition-transform duration-press ease-out hover:brightness-95 active:scale-[.97]"
+        className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-demo-ink ring-1 ring-inset ring-demo-line transition-transform duration-press ease-out hover:brightness-95 active:scale-[.97] md:min-h-12 md:gap-2 md:bg-demo md:px-5 md:text-[15px] md:shadow-float"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         data-testid="demo-toggle"

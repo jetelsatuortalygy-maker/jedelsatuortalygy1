@@ -125,7 +125,15 @@ export class LotsService {
    */
   private async findOrCreateAsset(db: Db, category: AssetCategory, registryKey: string) {
     const existing = await db.asset.findUnique({ where: { category_registryKey: { category, registryKey } } });
-    return existing ?? db.asset.create({ data: { category, registryKey } });
+    if (existing) return existing;
+    try {
+      return await db.asset.create({ data: { category, registryKey } });
+    } catch (e) {
+      // Two requests with the same key at once: the unique index lets one create the asset, the other gets the domain
+      // error of a duplicate asset instead of a 500 (its transaction is already aborted; a repeat finds the asset).
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new DomainError('ASSET_HAS_ACTIVE_LOT', 409);
+      throw e;
+    }
   }
 
   /** Registry key of the card: cadastral number, VIN, БИН… and, for shares, securities and debts, the seller. */

@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import {
+  ASSET_RULES,
   LANGS,
   SALE_BASIS_CHECKLIST,
   auctionMachine,
@@ -426,6 +427,9 @@ export class LotsAdminService implements OnModuleInit {
       const foreign = dto.visibleFields.filter((f) => !allowed.has(f));
       if (foreign.length)
         throw new DomainError('VALIDATION_FAILED', 400, { issues: [{ path: 'visibleFields', message: 'INVALID_VALUE' }], fields: foreign });
+      // The approved price keeps the kind's minimum, as the seller's proposal does (docs/08 §1.1: a car from 300 000 ₸).
+      if (dto.approvedBaseTenge < ASSET_RULES[category].minBaseTenge)
+        throw new DomainError('VALIDATION_FAILED', 400, { issues: [{ path: 'approvedBaseTenge', message: 'INVALID_PRICE' }] });
       if (!translationsComplete(lot.translations)) throw new DomainError('TRANSLATIONS_INCOMPLETE', 400);
       await this.guards.assertSellerNotBanned(lot, db);
       try {

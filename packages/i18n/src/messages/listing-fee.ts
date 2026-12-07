@@ -225,6 +225,8 @@ export const fee = {
       en: 'The seller asked to withdraw the lot',
       zh: '卖方已申请撤回拍品',
     },
+    /** The admin deal card: the part of the entry fee above the commission goes back to the seller (not «вам»). */
+    listingReturned: { ru: 'Остаток взноса — продавцу на баланс', kk: 'Жарна қалдығы — сатушының балансына', en: 'Rest of the entry fee — to the seller’s balance', zh: '剩余入场费退至卖方余额' },
     dealKept: {
       ru: 'Взнос {{amount}} удержан: {{buyer}} — победителю, {{platform}} — платформе.',
       kk: '{{amount}} жарна ұсталды: {{buyer}} — жеңімпазға, {{platform}} — платформаға.',

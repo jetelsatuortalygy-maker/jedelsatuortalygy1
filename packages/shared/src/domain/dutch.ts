@@ -149,3 +149,19 @@ export function publicationSchedule(input: ScheduleInput, now: Date, d: Schedule
   if (close - dutchStart < minDutchMs(d.dutchSteps)) return { ok: false, code: 'INVALID_SCHEDULE', field: 'dutch.startsAt' };
   return { ok: true, admissionClosesAt: new Date(close), dutchStartsAt: new Date(dutchStart), dutchSteps: d.dutchSteps };
 }
+
+/** The default stop of applications in the publication form stays at least this far ahead of «now». */
+export const DEFAULT_STOP_LEAD_MS = 2 * 3_600_000;
+
+/**
+ * Default session start of the publication form: 15:00 Almaty (10:00 UTC) on the UTC date of `now + 24 h`, moved a
+ * day further while the stop of applications (`admissionStopHours` before the session) would be
+ * less than two hours away. So the proposed schedule passes `publicationSchedule` at any time of day and with any
+ * stop the owner sets (0–168 h).
+ */
+export function defaultSessionStart(now: Date, admissionStopHours: number): Date {
+  const s = new Date(now.getTime() + 86_400_000);
+  s.setUTCHours(10, 0, 0, 0);
+  while (s.getTime() - admissionStopHours * 3_600_000 < now.getTime() + DEFAULT_STOP_LEAD_MS) s.setUTCDate(s.getUTCDate() + 1);
+  return s;
+}
