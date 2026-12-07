@@ -305,6 +305,46 @@ describe('stage 9: asset categories end to end', () => {
     expect(await ctx.prisma.auditEvent.count({ where: { action: 'LOT_SUBMIT_REFUSED_QUARANTINE', targetId: dupId } })).toBe(1);
   });
 
+  it('two parallel drafts with one new VIN: one creates the asset, the other gets ASSET_HAS_ACTIVE_LOT (409), never a 500', async () => {
+    const [s, d] = [await seller(), await director()];
+    const vin = 'JTNB11HK503055555';
+    // An outside transaction holds the key, so both requests read «no asset yet» and wait at the insert; it then rolls
+    // back and the two inserts meet on the unique index — the race is the same on every run.
+    let inserted!: () => void;
+    let release!: () => void;
+    const holding = new Promise<void>((r) => (inserted = r));
+    const held = new Promise<void>((r) => (release = r));
+    const gate = ctx.prisma
+      .$transaction(
+        async (tx) => {
+          await tx.asset.create({ data: { category: 'VEHICLE', registryKey: vin } });
+          inserted();
+          await held;
+          throw new Error('roll back the gate');
+        },
+        { timeout: 30_000 },
+      )
+      .catch(() => undefined);
+    await holding;
+    const replies = Promise.all([s, d].map((a) => a.post('/api/v1/seller/lots', withAttrs('VEHICLE', { vin })).then((r) => r)));
+    const waiting = async () =>
+      Number((await ctx.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n);
+    for (let i = 0; i < 200 && (await waiting()) < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(await waiting()).toBe(2);
+    release();
+    await gate;
+    const res = await replies;
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(res.find((r) => r.status === 409)!.body.code).toBe('ASSET_HAS_ACTIVE_LOT');
+    const assets = await ctx.prisma.asset.findMany({ where: { category: 'VEHICLE', registryKey: vin }, include: { lots: true } });
+    expect(assets).toHaveLength(1);
+    expect(assets[0]!.lots).toHaveLength(1);
+    // a repeat of the refused request finds the asset and makes its draft, as one after another would
+    const loser = res[0]!.status === 409 ? s : d;
+    await loser.post('/api/v1/seller/lots', withAttrs('VEHICLE', { vin })).expect(201);
+    expect(await ctx.prisma.lot.count({ where: { assetId: assets[0]!.id } })).toBe(2);
+  });
+
   /** Another seller's card on the same registry key: other place, other private values, other open values. */
   const RIVAL: Partial<Record<AssetCategory, Record<string, unknown>>> = {
     VEHICLE: {
