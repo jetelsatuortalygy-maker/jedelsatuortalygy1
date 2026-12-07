@@ -1,9 +1,11 @@
 import {
   ASSET_CATEGORIES,
+  DEFAULT_AUCTION_SETTINGS,
   DEFAULT_DEADLINES,
   DEFAULT_LISTING_FEE,
   DEFAULT_PRICING,
   type AssetCategory,
+  type AuctionSettings,
   type ChecklistItem,
   type DeadlineParams,
   type ListingFeeSettings,
@@ -26,6 +28,8 @@ export interface PlatformSettings {
   moderation: { slaHours: number; checklists: Record<AssetCategory, ChecklistItem[]> };
   /** The seller's entry fee (docs/08 §2). */
   listingFee: ListingFeeSettings;
+  /** The descent and the quorum (docs/08 §3); fixed in the auction row at publication. */
+  auction: AuctionSettings;
 }
 
 export const DEFAULT_SETTINGS: PlatformSettings = {
@@ -38,6 +42,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
     checklists: Object.fromEntries(ASSET_CATEGORIES.map((c) => [c, assetChecklistDefaults(c)])) as Record<AssetCategory, ChecklistItem[]>,
   },
   listingFee: DEFAULT_LISTING_FEE,
+  auction: DEFAULT_AUCTION_SETTINGS,
 };
 
 export type SettingsKey = keyof PlatformSettings;

@@ -488,7 +488,8 @@ model Auction {
   id                      String           @id @default(uuid(7)) @db.Uuid
   lotId                   String           @unique @map("lot_id") @db.Uuid
   lot                     Lot              @relation(fields: [lotId], references: [id])
-  status                  String           @default("SCHEDULED") // SCHEDULED | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | WITHDRAWN
+  status                  String           @default("SCHEDULED") // SCHEDULED | DUTCH | READY | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | NO_QUORUM | WITHDRAWN
+  /// Start of the live session (English Up).
   startsAt                DateTime         @map("starts_at") @db.Timestamptz(3)
   firstBidDeadlineAt      DateTime         @map("first_bid_deadline_at") @db.Timestamptz(3)
   endsAt                  DateTime?        @map("ends_at") @db.Timestamptz(3)
@@ -508,6 +509,20 @@ model Auction {
   startedAt               DateTime?        @map("started_at") @db.Timestamptz(3)
   runnerUpParticipationId String?          @map("runner_up_participation_id") @db.Uuid
   pausedFrom              String?          @map("paused_from") // status to return to on resume
+  /// Approved base price: the descent starts here (docs/08 §3.2).
+  basePriceTenge          BigInt           @map("base_price_tenge")
+  /// Rate of the start price (5300 = 53%): the descent ends exactly at the start price.
+  startPriceBp            Int              @map("start_price_bp")
+  /// Start of the descent; null — published without it.
+  dutchStartsAt           DateTime?        @map("dutch_starts_at") @db.Timestamptz(3)
+  dutchSteps              Int?             @map("dutch_steps")
+  /// Stop of applications: no admission after it; the quorum is counted at this moment.
+  admissionClosesAt       DateTime         @map("admission_closes_at") @db.Timestamptz(3)
+  quorumMin               Int              @default(1) @map("quorum_min")
+  /// When an admitted buyer fixed the price on the descent (bid №1, kind DUTCH).
+  dutchFixedAt            DateTime?        @map("dutch_fixed_at") @db.Timestamptz(3)
+  /// Admitted buyers at the stop of applications.
+  admittedAtClose         Int?             @map("admitted_at_close")
   participations          Participation[]
   bids                    Bid[]
   protocol                AuctionProtocol?
@@ -515,6 +530,8 @@ model Auction {
 
   @@index([status, startsAt])
   @@index([status, endsAt])
+  @@index([status, admissionClosesAt])
+  @@index([status, dutchStartsAt])
   @@map("auctions")
 }
 
@@ -531,6 +548,8 @@ model Bid {
   endsAt          DateTime      @map("ends_at") @db.Timestamptz(3)
   idempotencyKey  String        @map("idempotency_key")
   auctionVersion  Int           @map("auction_version")
+  /// DUTCH — the price fixed on the descent (bid №1); ENGLISH — a raise in the live session.
+  kind            String        @default("ENGLISH")
 
   @@unique([auctionId, seq])
   @@unique([auctionId, idempotencyKey])
