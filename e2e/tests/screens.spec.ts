@@ -35,6 +35,7 @@ test.describe('screens @screens', () => {
     await shot(page, `${p}05-demo-panel`);
     await page.getByTestId('demo-toggle').click();
     await page.goto('/cabinet/lots/new');
+    await page.getByTestId('pick-APARTMENT').click();
     await page.getByTestId('lot-proposedBaseTenge').fill('30000000');
     await shot(page, `${p}06-seller-lot-form`);
     await page.goto('/cabinet/lots');
@@ -67,7 +68,10 @@ test.describe('screens @screens', () => {
     await admin.goto(`${ADMIN}/moderation`);
     await admin.waitForLoadState('networkidle');
     await shot(admin, `${p}20-admin-moderation`);
-    const open = admin.getByTestId('moderation-open').first();
+    const open = admin
+      .getByTestId('moderation-row')
+      .filter({ hasText: 'ботанического сада' })
+      .getByTestId('moderation-open');
     if (await open.isVisible()) {
       await open.click();
       await admin.getByTestId('checklist').waitFor();

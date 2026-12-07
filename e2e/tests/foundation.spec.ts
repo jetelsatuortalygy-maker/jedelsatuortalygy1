@@ -5,11 +5,12 @@ test.describe('stage 1: foundation', () => {
   test('site opens with demo banner and switches between 4 languages @mobile', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('demo-banner')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Квартиры');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Прозрачные онлайн-торги');
+    await expect(page.getByTestId('home-kinds')).toContainText('Квартиры, коммерческая недвижимость, земля, авто');
     await switchLang(page, 'kk');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Ашық');
     await switchLang(page, 'en');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('transparent');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Transparent');
     await switchLang(page, 'zh-Hans');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('透明');
     const overflow = await page.evaluate(
