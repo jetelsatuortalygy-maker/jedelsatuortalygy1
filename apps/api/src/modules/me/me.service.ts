@@ -14,7 +14,19 @@ export interface MeView {
   frozenReason: string | null;
   actingSubject: string;
   demoAccount: boolean;
-  organizations: Array<{ id: string; name: string; maskedBin: string; role: string; status: string; validUntil: Date | null; decisionReason: string | null }>;
+  /** `kind` (stage 12): BANK once an administrator has accredited the organization as a bank. */
+  organizations: Array<{
+    id: string;
+    name: string;
+    maskedBin: string;
+    kind: 'COMPANY' | 'BANK';
+    /** Added as a bank and waiting for the accreditation («Ожидает аккредитации»). */
+    bankRequested: boolean;
+    role: string;
+    status: string;
+    validUntil: Date | null;
+    decisionReason: string | null;
+  }>;
 }
 
 @Injectable()
@@ -51,6 +63,8 @@ export class MeService {
         id: m.org.id,
         name: m.org.name,
         maskedBin: maskIin(this.crypto.decrypt(m.org.binEnc)),
+        kind: m.org.kind === 'BANK' ? 'BANK' : 'COMPANY',
+        bankRequested: m.org.kind !== 'BANK' && !!m.org.bankRequestedAt,
         role: m.role,
         status: m.status,
         validUntil: m.validUntil,

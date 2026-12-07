@@ -32,6 +32,9 @@ export function renderProtocolPdf(p: ProtocolJson, operatorName: string): Promis
     if (p.facts) row('Характеристики', p.facts);
     const place = [p.city, p.addressPublic].filter((x) => x && x.trim()).join(', ');
     if (place) row('Место (без точного адреса)', place);
+    // Stage 12 (docs/08 §4): the basis of the sale and the bank selling the lot; absent in older protocols.
+    if (p.saleBasis && p.saleBasis !== 'OWNER') row('Основание продажи', translate('ru', `bank.basis.${p.saleBasis}.title`));
+    if (p.sellerBank) row('Продавец — банк', p.sellerBank);
     row('Номер лота', p.lotId);
     row('Версия карточки / правил', `${p.cardVersion} / ${p.rulesVersion}`);
     row('Начало торгов', formatAlmaty(p.startedAt ?? p.startsAt, true));

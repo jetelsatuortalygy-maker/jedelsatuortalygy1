@@ -20,6 +20,7 @@ import {
   startDecision,
   BUSINESS_TZ,
   type AssetCategory,
+  type SaleBasis,
   type AuctionStatus,
   type BidRejection,
   type DueAction,
@@ -41,6 +42,7 @@ import { ParticipationService, titleOf } from '../wallet/participation.service';
 import { ListingFeeService } from '../wallet/listing-fee.service';
 import { admittedCountOf, bidKind, enqueueAuctionEvent, publicSnapshot, type BidView, type PublicSnapshot } from './auction.snapshot';
 import { publicCardOf } from '../lots/lot-views';
+import { bankNames } from '../organizations/bank';
 import { assetSummary } from '@jso/i18n';
 
 export const PROTOCOL_PDF_OUTBOX = 'auction.protocol.pdf';
@@ -101,6 +103,9 @@ export interface ProtocolJson {
   dutch?: { startsAt: string; closesAt: string; steps: number; fixedPriceTenge: number | null; fixedByNo: number | null; fixedAt: string | null } | null;
   quorumMin?: number;
   admittedAtClose?: number | null;
+  /** Stage 12 (docs/08 §4): the basis of the sale and the bank selling the lot (null for other sellers). */
+  saleBasis?: SaleBasis;
+  sellerBank?: string | null;
 }
 
 /**
@@ -579,6 +584,8 @@ export class AuctionEngine {
           : null,
         quorumMin: a.quorumMin,
         admittedAtClose: a.admittedAtClose,
+        saleBasis: card.saleBasis,
+        sellerBank: a.lot.sellerOrgId ? ((await bankNames(db, [a.lot.sellerOrgId])).get(a.lot.sellerOrgId) ?? null) : null,
       };
       await db.auctionProtocol.create({ data: { auctionId: a.id, number, json: protocol as unknown as Record<string, never> } });
 

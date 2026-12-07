@@ -19,9 +19,12 @@ export type BankAccreditInput = z.output<typeof bankAccreditSchema>;
 /** Admin takes the bank status off (refused while the bank has open lots on a bank basis). */
 export const bankRevokeSchema = z.object({ reason });
 
-/** Admin list of organizations: kind (the «Банки» tab), search by name or exact БИН, page. */
+/**
+ * Admin list of organizations: kind (the «Банки» tab: BANK — accredited, BANK_REQUESTED — companies that asked for
+ * the bank status and wait for it), search by name or exact БИН, page.
+ */
 export const adminOrganizationsQuerySchema = z.object({
-  kind: z.enum(ORGANIZATION_KINDS).optional(),
+  kind: z.enum([...ORGANIZATION_KINDS, 'BANK_REQUESTED']).optional(),
   search: z.string().trim().max(200).optional(),
   page: z.coerce.number().int().min(1).default(1),
 });

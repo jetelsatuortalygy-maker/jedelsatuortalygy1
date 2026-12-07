@@ -262,6 +262,8 @@ model Organization {
   bankAccreditedBy String?   @map("bank_accredited_by") @db.Uuid
   /// Reason written by the administrator at accreditation.
   bankNote         String?   @map("bank_note")
+  /// A member added it as a bank («это банк»): waiting for the accreditation (S148). Cleared by accreditation/revocation.
+  bankRequestedAt  DateTime? @map("bank_requested_at") @db.Timestamptz(3)
 
   members OrganizationMember[]
 

@@ -1,19 +1,24 @@
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import {
   LANGS,
+  SALE_BASIS_CHECKLIST,
   auctionMachine,
+  checklistComplete,
   deposit,
   effectiveSelfAdvertising,
   feeBp,
+  lotChecklist,
+  lotDocs,
   lotMachine,
   missingDocTypes,
   publicationSchedule,
   publicFieldKeys,
-  requiredDocTypes,
+  requiredDocTypesOf,
   startPrice,
   type AssetCategory,
   type AuctionStatus,
   type LotStatus,
+  type SaleBasis,
 } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
@@ -30,7 +35,8 @@ import { ParticipationService } from '../wallet/participation.service';
 import { ListingFeeService } from '../wallet/listing-fee.service';
 import { admittedCountOf, enqueueAuctionEvent, publicSnapshot } from '../auctions/auction.snapshot';
 import { LOT_INCLUDE, LotGuards, LotsService } from './lots.service';
-import { auctionOf, attrsOf, cardOf, categoryOf, fileRefs, pickTranslation, translationsComplete } from './lot-views';
+import { auctionOf, attrsOf, cardOf, categoryOf, fileRefs, pickTranslation, saleBasisOf, translationsComplete } from './lot-views';
+import { assertSaleBasisAllowed, bankIds, bankNames, orgKindOf } from '../organizations/bank';
 
 type Translations = Record<(typeof LANGS)[number], { title: string; description: string }>;
 
@@ -85,13 +91,18 @@ export class LotsAdminService implements OnModuleInit {
     return lot;
   }
 
-  async queue(q: { category?: AssetCategory } = {}) {
+  async queue(q: { category?: AssetCategory; bankOnly?: boolean } = {}) {
     const { value: mod } = await this.settings.getWithVersion('moderation');
     const lots = await this.prisma.lot.findMany({
-      where: { status: 'SUBMITTED', ...(q.category ? { category: q.category } : {}) },
+      where: {
+        status: 'SUBMITTED',
+        ...(q.category ? { category: q.category } : {}),
+        ...(q.bankOnly ? { sellerOrgId: { in: await bankIds(this.prisma) } } : {}),
+      },
       include: LOT_INCLUDE,
       orderBy: { submittedAt: 'asc' },
     });
+    const banks = await bankNames(this.prisma, lots.map((l) => l.sellerOrgId));
     const now = this.clock.now().getTime();
     return lots.map((l) => {
       const ageHours = l.submittedAt ? (now - l.submittedAt.getTime()) / 3_600_000 : 0;
@@ -99,6 +110,9 @@ export class LotsAdminService implements OnModuleInit {
         id: l.id,
         title: pickTranslation(l.translations, 'ru').title,
         category: categoryOf(l),
+        saleBasis: saleBasisOf(l),
+        /** The bank selling the lot (stage 12); null for other sellers. */
+        bank: l.sellerOrgId ? (banks.get(l.sellerOrgId) ?? null) : null,
         city: l.city,
         attrs: attrsOf(l),
         proposedBaseTenge: l.proposedBaseTenge,
@@ -109,22 +123,26 @@ export class LotsAdminService implements OnModuleInit {
     });
   }
 
-  async list(q: { status?: string; city?: string; category?: AssetCategory }) {
+  async list(q: { status?: string; city?: string; category?: AssetCategory; bankOnly?: boolean }) {
     const lots = await this.prisma.lot.findMany({
       where: {
         ...(q.status ? { status: q.status } : {}),
         ...(q.city ? { city: { contains: q.city, mode: 'insensitive' } } : {}),
         ...(q.category ? { category: q.category } : {}),
+        ...(q.bankOnly ? { sellerOrgId: { in: await bankIds(this.prisma) } } : {}),
       },
       include: { ...LOT_INCLUDE, seller: { include: { person: true } } },
       orderBy: { updatedAt: 'desc' },
       take: 200,
     });
+    const banks = await bankNames(this.prisma, lots.map((l) => l.sellerOrgId));
     return lots.map((l) => ({
       id: l.id,
       status: l.status,
       title: pickTranslation(l.translations, 'ru').title,
       category: categoryOf(l),
+      saleBasis: saleBasisOf(l),
+      bank: l.sellerOrgId ? (banks.get(l.sellerOrgId) ?? null) : null,
       city: l.city,
       attrs: attrsOf(l),
       sellerName: l.seller.person?.fullName ?? '—',
@@ -160,6 +178,8 @@ export class LotsAdminService implements OnModuleInit {
       where: { assetId: lot.assetId, id: { not: lot.id } },
     });
     const category = categoryOf(lot);
+    const saleBasis = saleBasisOf(lot);
+    const checked = lot.moderationChecklistJson as Record<string, boolean>;
     return {
       id: lot.id,
       status: lot.status,
@@ -178,8 +198,10 @@ export class LotsAdminService implements OnModuleInit {
       visibleFields: lot.visibleFields,
       /** What the moderator may show in the catalog: place + the category's non-private fields. */
       publicFields: publicFieldKeys(category),
-      /** Required document types without a file: shown with a red mark. */
-      missingDocs: missingDocTypes(requiredDocTypes(category), files.map((f) => f.docType)),
+      /** Required document types without a file: shown with a red mark (the category's and the sale basis's). */
+      missingDocs: missingDocTypes(requiredDocTypesOf(category, saleBasis), files.map((f) => f.docType)),
+      /** Every document type of the lot (stage 12: the basis adds the pledge agreement, the balance certificate…). */
+      docTypes: lotDocs(category, saleBasis),
       rejectionReason: lot.rejectionReason,
       submittedAt: lot.submittedAt,
       publishedAt: lot.publishedAt,
@@ -190,7 +212,7 @@ export class LotsAdminService implements OnModuleInit {
         fullName: seller.person?.fullName ?? '—',
         maskedIin: seller.person?.iinEnc ? maskIin(this.crypto.decrypt(seller.person.iinEnc)) : null,
         status: seller.status,
-        org: org ? { id: org.id, name: org.name, maskedBin: maskIin(this.crypto.decrypt(org.binEnc)) } : null,
+        org: org ? { id: org.id, name: org.name, maskedBin: maskIin(this.crypto.decrypt(org.binEnc)), kind: orgKindOf(org.kind), bankLicenseNo: org.bankLicenseNo } : null,
       },
       quarantine: quarantine ? { endsAt: quarantine.endsAt, reason: quarantine.reason } : null,
       translations: lot.translations.map((t) => ({
@@ -199,10 +221,9 @@ export class LotsAdminService implements OnModuleInit {
         description: t.description,
         source: t.source,
       })),
-      checklist: mod.checklists[category].map((c) => ({
-        ...c,
-        checked: !!(lot.moderationChecklistJson as Record<string, boolean>)[c.id],
-      })),
+      checklist: mod.checklists[category].map((c) => ({ ...c, checked: !!checked[c.id] })),
+      /** Extra items of the sale basis (docs/08 §4): publication needs them ticked too. */
+      saleBasisChecklist: SALE_BASIS_CHECKLIST[saleBasis].map((c) => ({ ...c, checked: !!checked[c.id] })),
       pricing: {
         startPriceBp: pricing.startPriceBp,
         depositBp: pricing.depositBp,
@@ -230,7 +251,7 @@ export class LotsAdminService implements OnModuleInit {
       if (!['SUBMITTED', 'APPROVED'].includes(lot.status))
         throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
       const mod = await this.settings.get('moderation', db);
-      const known = new Set(mod.checklists[categoryOf(lot)].map((c) => c.id));
+      const known = new Set(lotChecklist(mod.checklists[categoryOf(lot)], saleBasisOf(lot)).map((c) => c.id));
       const clean = Object.fromEntries(Object.entries(items).filter(([k]) => known.has(k)));
       await db.lot.update({ where: { id }, data: { moderationChecklistJson: clean } });
       await this.audit.record(db, {
@@ -275,6 +296,39 @@ export class LotsAdminService implements OnModuleInit {
         targetId: id,
         ip,
         data: { published: lot.status === 'PUBLISHED' },
+      });
+    });
+    return this.view(adminId, id);
+  }
+
+  /**
+   * Admin sets the basis of the sale of a lot in moderation or published (guide stage 12 §8: after publication only an
+   * admin changes it, like other card fields). A bank basis needs a bank seller; the checklist items of the old basis
+   * are cleared; a published card gets a new version.
+   */
+  async setSaleBasis(adminId: string, id: string, saleBasis: SaleBasis, reason: string, ip: string) {
+    await this.tx.run(async (db) => {
+      const rows = await db.$queryRaw<Array<{ id: string }>>`SELECT id FROM lots WHERE id = ${id}::uuid FOR UPDATE`;
+      if (rows.length === 0) throw new DomainError('NOT_FOUND', 404);
+      const lot = await db.lot.findUniqueOrThrow({ where: { id } });
+      if (!['SUBMITTED', 'APPROVED', 'PUBLISHED'].includes(lot.status)) throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
+      const from = saleBasisOf(lot);
+      if (from === saleBasis) return;
+      await assertSaleBasisAllowed(db, saleBasis, lot.sellerOrgId);
+      const old = new Set(SALE_BASIS_CHECKLIST[from].map((c) => c.id));
+      const checked = Object.fromEntries(Object.entries(lot.moderationChecklistJson as Record<string, boolean>).filter(([k]) => !old.has(k)));
+      await db.lot.update({
+        where: { id },
+        data: { saleBasis, moderationChecklistJson: checked, ...(lot.status === 'PUBLISHED' ? { cardVersion: { increment: 1 } } : {}) },
+      });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: 'LOT_SALE_BASIS_CHANGED',
+        targetType: 'lot',
+        targetId: id,
+        reason,
+        ip,
+        data: { from, to: saleBasis, published: lot.status === 'PUBLISHED' },
       });
     });
     return this.view(adminId, id);
@@ -362,7 +416,12 @@ export class LotsAdminService implements OnModuleInit {
       const { value: mod } = await this.settings.getWithVersion('moderation', db);
       const category = categoryOf(lot);
       const checked = lot.moderationChecklistJson as Record<string, boolean>;
-      if (!mod.checklists[category].every((c) => checked[c.id])) throw new DomainError('CHECKLIST_INCOMPLETE', 400);
+      // The category's checklist plus the items of the sale basis (pledged property: the bank's right, the pledgor notified).
+      const items = lotChecklist(mod.checklists[category], saleBasisOf(lot));
+      if (!checklistComplete(items, checked))
+        throw new DomainError('CHECKLIST_INCOMPLETE', 400, { missing: items.filter((c) => !checked[c.id]).map((c) => c.id) });
+      // A bank basis needs a bank seller at publication too.
+      await assertSaleBasisAllowed(db, saleBasisOf(lot), lot.sellerOrgId);
       const allowed = new Set(publicFieldKeys(category));
       const foreign = dto.visibleFields.filter((f) => !allowed.has(f));
       if (foreign.length)

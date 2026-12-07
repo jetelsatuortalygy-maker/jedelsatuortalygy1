@@ -5,6 +5,7 @@ import { PrismaService } from '../../common/db/prisma.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { FilesService } from '../files/files.service';
 import { LOT_INCLUDE } from './lots.service';
+import { bankIds, bankNames, publicSeller } from '../organizations/bank';
 import { auctionOf, pickTranslation, publicCardOf } from './lot-views';
 
 /** Statuses the catalog filter means (docs/guides/stage-11 §6): «Скоро» covers the descent and the quorum wait. */
@@ -57,8 +58,8 @@ export class CatalogService {
     );
   }
 
-  /** Filters shared by the list and the tab counters: public lots, auction status, start price, city. */
-  private baseWhere(q: CatalogQuery): Prisma.LotWhereInput {
+  /** Filters shared by the list and the tab counters: public lots, auction status, start price, city, «только от банков». */
+  private async baseWhere(q: CatalogQuery): Promise<Prisma.LotWhereInput> {
     const auction: Prisma.AuctionWhereInput = {
       status: { in: [...STATUS_FILTER[q.status]] },
       ...(q.priceMin !== undefined || q.priceMax !== undefined
@@ -74,11 +75,12 @@ export class CatalogService {
       status: { in: PUBLIC_STATUSES },
       auction,
       ...(q.city ? { city: { equals: q.city, mode: 'insensitive' } } : {}),
+      ...(q.bankOnly ? { sellerOrgId: { in: await bankIds(this.prisma) } } : {}),
     };
   }
 
   async list(q: CatalogQuery) {
-    const base = this.baseWhere(q);
+    const base = await this.baseWhere(q);
     let filters: AttrFilter[] = [];
     if (q.category) {
       const r = attrFilters(q.category, q.filters);
@@ -102,11 +104,14 @@ export class CatalogService {
       }),
     ]);
     const admitted = await this.admittedCounts(lots.map((l) => l.auction).filter((a): a is NonNullable<typeof a> => !!a));
+    const banks = await bankNames(this.prisma, lots.map((l) => l.sellerOrgId));
     const items = await Promise.all(
       lots.map(async (l) => ({
         id: l.id,
         title: pickTranslation(l.translations, q.lang).title,
         ...publicCardOf(l),
+        /** «Продаёт банк» + the bank's name; null for every other seller (their names are never public). */
+        seller: publicSeller(banks, l.sellerOrgId),
         startPriceTenge: l.startPriceTenge,
         depositTiyn: l.depositTiyn,
         auction: auctionOf(l.auction, l.auction ? admitted.get(l.auction.id) : undefined),
@@ -128,7 +133,7 @@ export class CatalogService {
 
   /** Counters for the category tabs: every category, zeros included, in the fixed order of `ASSET_CATEGORIES`. */
   async categories(q: CatalogQuery): Promise<Array<{ category: AssetCategory; count: number }>> {
-    const base = this.baseWhere(q);
+    const base = await this.baseWhere(q);
     const counts = await Promise.all(
       ASSET_CATEGORIES.map((category) => this.prisma.lot.count({ where: { ...base, category } })),
     );
@@ -147,6 +152,7 @@ export class CatalogService {
       description: t.description,
       lang: t.lang,
       ...publicCardOf(lot),
+      seller: publicSeller(await bankNames(this.prisma, [lot.sellerOrgId]), lot.sellerOrgId),
       approvedBaseTenge: lot.approvedBaseTenge,
       startPriceTenge: lot.startPriceTenge,
       depositTiyn: lot.depositTiyn,
