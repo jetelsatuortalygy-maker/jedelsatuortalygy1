@@ -22,7 +22,8 @@ test.describe('stage 10: seller entry fee', () => {
     test.setTimeout(240_000);
     const p = info.project.name === 'mobile' ? 'mobile' : 'desktop';
     const title = `Квартира со взносом ${Date.now()}`;
-    await siteDemoLogin(page, 'seller');
+    // On the phone run the individual seller is already banned by z-deal-default (the desktop run ends with it).
+    await siteDemoLogin(page, p === 'mobile' ? 'sellerOrg' : 'seller');
     await page.goto('/cabinet/lots/new');
     await page.getByTestId('pick-APARTMENT').click();
     // One rate for everybody: the «рекламирую сам» 2% choice is switched off (docs/08 §2.4).
