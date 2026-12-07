@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import sharp from 'sharp';
 import { publicFieldKeys, type AssetCategory } from '@jso/shared';
+import { seedPaidListingFee } from './demo-fees';
 
 export type StoreFn = (key: string, body: Buffer, visibility: 'PUBLIC' | 'PRIVATE') => Promise<void>;
 
@@ -208,6 +209,7 @@ export async function seedDemoLots(prisma: PrismaClient, ids: Record<string, str
       },
     },
   });
+  await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: ids.seller, category: 'APARTMENT', tag: 'moderation', paidAt: new Date(now - 3 * 3_600_000) });
   if (!store) return;
   await seedLotPhotos(prisma, lot.id, ids.seller, store);
   await seedLotDocs(prisma, lot.id, ids.seller, store, ['title_doc', 'encumbrance_cert']);
