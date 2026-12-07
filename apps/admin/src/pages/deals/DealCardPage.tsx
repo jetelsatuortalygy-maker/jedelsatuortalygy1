@@ -333,7 +333,7 @@ export function DealCardPage() {
                 </Row>
               )}
               {(m.listingReturnedTiyn ?? 0) > 0 && (
-                <Row label={t('fee.deal.listingReturned')}>
+                <Row label={t('fee.admin.listingReturned')}>
                   <Money tiyn={m.listingReturnedTiyn ?? 0} />
                 </Row>
               )}
