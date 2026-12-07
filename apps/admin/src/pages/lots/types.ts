@@ -1,3 +1,5 @@
+import type { AssetCategory } from '@jso/shared';
+
 export interface AdminAuction {
   id: string;
   status: string;
@@ -11,14 +13,12 @@ export interface AdminAuction {
 export interface AdminLot {
   id: string;
   status: string;
-  cadastralNumber: string;
+  category: AssetCategory;
   city: string;
   addressFull: string;
   addressPublic: string;
-  areaM2: string;
-  rooms: number;
-  floor: number;
-  floorsTotal: number;
+  /** All attributes, private ones included. */
+  attrs: Record<string, unknown>;
   assetId: string;
   previousLots: number;
   proposedBaseTenge: number;
@@ -31,6 +31,10 @@ export interface AdminLot {
   rulesVersion: number;
   sourceLang: string;
   visibleFields: string[];
+  /** What may be shown in the catalog for this kind: place + non-private fields. */
+  publicFields: string[];
+  /** Required document types without a file. */
+  missingDocs: string[];
   rejectionReason: string | null;
   submittedAt: string | null;
   publishedAt: string | null;
@@ -42,15 +46,16 @@ export interface AdminLot {
   checklist: Array<{ id: string; ru: string; kk: string; en: string; zh: string; checked: boolean }>;
   pricing: { startPriceBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number };
   auction: AdminAuction | null;
-  files: Array<{ id: string; kind: string; name: string; mime: string; url: string; previewUrl: string | null }>;
+  files: Array<{ id: string; kind: string; docType: string | null; name: string; mime: string; url: string; previewUrl: string | null }>;
 }
 
 export interface AdminLotRow {
   id: string;
   status: string;
   title: string;
+  category: AssetCategory;
   city: string;
-  rooms: number;
+  attrs: Record<string, unknown>;
   sellerName: string;
   proposedBaseTenge: number;
   startPriceTenge: number | null;

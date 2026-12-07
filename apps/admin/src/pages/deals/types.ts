@@ -1,3 +1,5 @@
+import { formalizationKind, type AssetCategory } from '@jso/shared';
+
 export type DealStatus =
   | 'AWAITING_SELLER'
   | 'SELLER_SILENT'
@@ -10,6 +12,10 @@ export type DealStatus =
   | 'BUYER_DEFAULTED';
 
 export const DEAL_OPEN: DealStatus[] = ['AWAITING_SELLER', 'SELLER_SILENT', 'NOTARY_PENDING', 'BUYER_DEFAULT_REVIEW', 'COMPLETION_PENDING'];
+
+/** Status text; NOTARY_PENDING is named after the kind of asset (docs/08 §1.5). */
+export const dealStatusKey = (status: DealStatus, category: AssetCategory = 'APARTMENT') =>
+  status === 'NOTARY_PENDING' ? `deal.step.formalization.${formalizationKind(category)}` : `deal.status.${status}`;
 
 export const dealTone = {
   AWAITING_SELLER: 'yellow',
@@ -28,6 +34,8 @@ export interface AdminDealBase {
   lotId: string;
   auctionId: string;
   lotTitle: string;
+  /** Kind of asset: the formalization step is «у нотариуса» only for real estate. */
+  category: AssetCategory;
   city: string;
   priceTenge: number;
   attemptNo: number;

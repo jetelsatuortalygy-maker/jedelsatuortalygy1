@@ -7,7 +7,8 @@ import { almatyInputToDate, dateToAlmatyInput } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useAdminMe } from '../../lib/auth';
 import { useReasonDialog } from '../../lib/useReason';
-import { dealTone, type AdminDeal } from './types';
+import { formalizationKind } from '@jso/shared';
+import { dealStatusKey, dealTone, type AdminDeal } from './types';
 
 function Row({ label, children, testid }: { label: string; children: React.ReactNode; testid?: string }) {
   return (
@@ -37,7 +38,7 @@ function MeetingForm({ deal, onSaved }: { deal: AdminDeal; onSaved: () => Promis
         <Field label={t('deal.page.meetingAt')}>
           <Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} data-testid="meeting-at" />
         </Field>
-        <Field label={t('deal.page.meetingNotary')}>
+        <Field label={t(`deal.step.place.${formalizationKind(deal.category)}`)}>
           <Input value={notary} onChange={(e) => setNotary(e.target.value)} data-testid="meeting-notary" />
         </Field>
         <Field label={t('deal.page.meetingAddress')}>
@@ -236,7 +237,7 @@ export function DealCardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={dealTone[d.status]}>
               <span data-testid="deal-status" data-status={d.status}>
-                {t(`deal.status.${d.status}`)}
+                {t(dealStatusKey(d.status, d.category))}
               </span>
             </Badge>
             {demo && skippable && (

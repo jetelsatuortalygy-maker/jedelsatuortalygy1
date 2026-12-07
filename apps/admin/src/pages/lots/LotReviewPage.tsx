@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Badge, Button, Card, Field, Input, PageTitle, Textarea, useErrorText } from '@jso/ui';
+import { ASSET_ICON, Alert, AssetFacts, Badge, Button, Card, Field, Icon, Input, PageTitle, Textarea, useErrorText } from '@jso/ui';
 import {
+  ASSET_DOCS,
   LANGS,
-  LOT_PUBLIC_FIELDS,
   almatyInputToDate,
   dateToAlmatyInput,
   deposit,
@@ -20,14 +20,9 @@ import { lotTone, type AdminLot } from './types';
 import { Admissions } from '../money/Admissions';
 import { RelationsCard } from '../security/SanctionsPage';
 
-const FIELD_LABEL: Record<string, string> = {
-  city: 'lots.seller.city',
-  addressPublic: 'lots.seller.addressPublic',
-  areaM2: 'lots.seller.area',
-  rooms: 'lots.seller.rooms',
-  floor: 'lots.seller.floor',
-  floorsTotal: 'lots.seller.floorsTotal',
-};
+/** Label of a field the moderator may show in the catalog: the place or an attribute of the kind. */
+const visibleLabelKey = (f: string) =>
+  f === 'city' ? 'lots.seller.city' : f === 'addressPublic' ? 'lots.seller.addressPublic' : `assets.field.${f}`;
 
 export function LotReviewPage() {
   const { id } = useParams();
@@ -93,23 +88,33 @@ export function LotReviewPage() {
                 </div>
               )}
             </dd>
-            <dt className="text-slate-500">{t('lots.seller.cadastral')}</dt>
-            <dd className="font-mono">{l.cadastralNumber}</dd>
-            <dt className="text-slate-500">{t('lots.seller.addressFull')}</dt>
-            <dd>{l.addressFull}</dd>
-            <dt className="text-slate-500">{t('lots.seller.addressPublic')}</dt>
-            <dd>
-              {l.city}, {l.addressPublic}
+            <dt className="text-slate-500">{t('assets.ui.kind')}</dt>
+            <dd className="inline-flex items-center gap-1.5 font-medium" data-testid="review-kind">
+              <Icon name={ASSET_ICON[l.category]} size={16} className="text-seal" />
+              {t(`assets.category.${l.category}.one`)}
             </dd>
-            <dt className="text-slate-500">{t('lots.seller.area')}</dt>
-            <dd>{l.areaM2}</dd>
-            <dt className="text-slate-500">{t('lots.seller.rooms')}</dt>
-            <dd>{l.rooms}</dd>
-            <dt className="text-slate-500">{t('lots.seller.floor')}</dt>
-            <dd>
-              {l.floor} / {l.floorsTotal}
-            </dd>
+            <dt className="text-slate-500">{t('lots.seller.city')}</dt>
+            <dd>{l.city}</dd>
+            {l.addressPublic && (
+              <>
+                <dt className="text-slate-500">{t('lots.seller.addressPublic')}</dt>
+                <dd>{l.addressPublic}</dd>
+              </>
+            )}
+            {l.addressFull && (
+              <>
+                <dt className="inline-flex items-center gap-1 text-slate-500">
+                  {t('lots.seller.addressFull')}
+                  <Icon name="lock" size={12} className="text-warn" />
+                </dt>
+                <dd>{l.addressFull}</dd>
+              </>
+            )}
           </dl>
+          <h3 className="mb-1 mt-4 text-sm font-semibold">{t('assets.ui.details')}</h3>
+          <div data-testid="review-attrs">
+            <AssetFacts category={l.category} attrs={l.attrs} markPrivate />
+          </div>
           <h3 className="mb-1 mt-4 text-sm font-semibold">{t('lots.admin.photos')}</h3>
           <div className="grid grid-cols-4 gap-2">
             {l.files
@@ -125,17 +130,30 @@ export function LotReviewPage() {
               ))}
           </div>
           <h3 className="mb-1 mt-4 text-sm font-semibold">{t('lots.admin.documents')}</h3>
-          <ul className="space-y-1 text-sm" data-testid="review-docs">
-            {l.files
-              .filter((f) => f.kind !== 'PHOTO')
-              .map((f) => (
-                <li key={f.id}>
-                  <a className="text-brand-700 underline" href={f.url} target="_blank" rel="noreferrer">
-                    {f.kind === 'OWNERSHIP_DOC' ? t('lots.seller.addOwnership') : t('lots.seller.addOther')}:{' '}
-                    {f.name}
-                  </a>
+          <ul className="space-y-2 text-sm" data-testid="review-docs">
+            {ASSET_DOCS[l.category].map((d) => {
+              const files = l.files.filter((f) => f.kind !== 'PHOTO' && (f.docType === d.type || (d.type === 'other' && !f.docType)));
+              const missing = l.missingDocs.includes(d.type);
+              if (!files.length && !d.required) return null;
+              return (
+                <li key={d.type} data-testid={`review-doc-${d.type}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{t(`assets.doc.${d.type}`)}</span>
+                    {d.required && <span className="text-xs text-slate-500">· {t('assets.ui.docRequired')}</span>}
+                    {missing && (
+                      <Badge tone="red" icon="triangle">
+                        {t('assets.ui.docMissing')}
+                      </Badge>
+                    )}
+                  </div>
+                  {files.map((f) => (
+                    <a key={f.id} className="block truncate text-brand-700 underline" href={f.url} target="_blank" rel="noreferrer">
+                      {f.name}
+                    </a>
+                  ))}
                 </li>
-              ))}
+              );
+            })}
           </ul>
         </Card>
         <Checklist lot={l} onSaved={set} />
@@ -212,6 +230,7 @@ function Checklist({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => 
   return (
     <Card>
       <h2 className="mb-2 font-semibold">{t('lots.admin.checklist')}</h2>
+      <p className="mb-2 text-xs text-slate-500">{t(`assets.category.${lot.category}.one`)}</p>
       <ul className="space-y-2" data-testid="checklist">
         {lot.checklist.map((c) => (
           <li key={c.id}>
@@ -438,14 +457,14 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
       <fieldset className="mt-3">
         <legend className="mb-1 text-sm font-medium">{t('lots.admin.visibleFields')}</legend>
         <div className="flex flex-wrap gap-3">
-          {LOT_PUBLIC_FIELDS.map((f) => (
+          {lot.publicFields.map((f) => (
             <label key={f} className="flex items-center gap-1 text-sm">
               <input
                 type="checkbox"
                 checked={fields.includes(f)}
                 onChange={(e) => setFields(e.target.checked ? [...fields, f] : fields.filter((x) => x !== f))}
               />
-              {t(FIELD_LABEL[f])}
+              {t(visibleLabelKey(f))}
             </label>
           ))}
         </div>

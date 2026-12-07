@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Badge, Card, Money, PageTitle, Table, Td, currentLang, formatDateTime } from '@jso/ui';
 import { api } from '../../lib/api';
-import { DEAL_OPEN, dealTone, nextDeadline, type Board, type BoardDeal } from './types';
+import { DEAL_OPEN, dealStatusKey, dealTone, nextDeadline, type Board, type BoardDeal } from './types';
 
 function DealTile({ d }: { d: BoardDeal }) {
   const { t } = useTranslation();
@@ -102,7 +102,7 @@ export function DealsBoardPage() {
                 <Td>{d.seller}</Td>
                 <Td>{d.buyer}</Td>
                 <Td>
-                  <Badge tone={dealTone[d.status]}>{t(`deal.status.${d.status}`)}</Badge>
+                  <Badge tone={dealTone[d.status]}>{t(dealStatusKey(d.status, d.category))}</Badge>
                   {d.offerExpiresAt && (
                     <div className="mt-1 text-xs text-slate-500">
                       {t('deal.admin.offer')}: {formatDateTime(d.offerExpiresAt)}

@@ -16,6 +16,7 @@ import { ModerationPage } from './pages/lots/ModerationPage';
 import { LotsPage } from './pages/lots/LotsPage';
 import { CalendarPage } from './pages/lots/CalendarPage';
 import { LotReviewPage } from './pages/lots/LotReviewPage';
+import { ChecklistsPage } from './pages/lots/ChecklistsPage';
 import { PaymentsPage } from './pages/money/PaymentsPage';
 import { FinancePage } from './pages/money/FinancePage';
 import { MonitorPage } from './pages/auction/MonitorPage';
@@ -49,6 +50,7 @@ const READY: Record<string, JSX.Element> = {
   disputes: <DisputesPage />,
   sanctions: <SanctionsPage />,
   audit: <AuditPage />,
+  settings: <ChecklistsPage />,
 };
 
 export function App() {
