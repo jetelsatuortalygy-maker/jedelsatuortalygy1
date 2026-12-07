@@ -6,6 +6,7 @@ import { LoginPage } from './pages/LoginPage';
 import { UsersPage } from './pages/UsersPage';
 import { UserCardPage } from './pages/UserCardPage';
 import { OrganizationsPage } from './pages/OrganizationsPage';
+import { OrganizationCardPage } from './pages/OrganizationCardPage';
 import { VerificationsPage } from './pages/VerificationsPage';
 import { LegalPage } from './pages/LegalPage';
 import { OperatorPage } from './pages/OperatorPage';
@@ -66,6 +67,7 @@ export function App() {
       >
         <Route index element={<DashboardPage />} />
         <Route path="users/:id" element={<UserCardPage />} />
+        <Route path="organizations/:id" element={<OrganizationCardPage />} />
         <Route path="lots/:id" element={<LotReviewPage />} />
         <Route path="auctions/:id" element={<AuctionBidsPage />} />
         <Route path="deals/:id" element={<DealCardPage />} />

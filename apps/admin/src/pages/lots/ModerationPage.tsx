@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { AssetKind, Badge, CategorySelect, Money, PageTitle, Table, Td, formatDateTime, useAssetSummary } from '@jso/ui';
-import type { AssetCategory } from '@jso/shared';
+import type { AssetCategory, SaleBasis } from '@jso/shared';
 import { api } from '../../lib/api';
 
 interface QueueRow {
@@ -16,22 +16,31 @@ interface QueueRow {
   submittedAt: string;
   ageHours: number;
   overdue: boolean;
+  /** Stage 12: the basis of sale and the bank that sells (null — not a bank). */
+  saleBasis?: SaleBasis;
+  bank?: string | null;
 }
 
 export function ModerationPage() {
   const { t } = useTranslation();
   const summary = useAssetSummary();
   const [category, setCategory] = useState<AssetCategory | ''>('');
+  const [bankOnly, setBankOnly] = useState(false);
+  const qs = new URLSearchParams({ ...(category ? { category } : {}), ...(bankOnly ? { bankOnly: 'true' } : {}) });
   const q = useQuery({
-    queryKey: ['admin', 'moderation', category],
-    queryFn: () => api.get<QueueRow[]>(`/admin/moderation${category ? `?category=${category}` : ''}`),
+    queryKey: ['admin', 'moderation', category, bankOnly],
+    queryFn: () => api.get<QueueRow[]>(`/admin/moderation${qs.size ? `?${qs}` : ''}`),
     refetchInterval: 30_000,
   });
   return (
     <div>
       <PageTitle>{t('lots.admin.queue')}</PageTitle>
-      <div className="mb-3">
+      <div className="mb-3 flex flex-wrap items-center gap-3">
         <CategorySelect className="max-w-xs" value={category} onChange={setCategory} />
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={bankOnly} onChange={(e) => setBankOnly(e.target.checked)} data-testid="moderation-bank-only" />
+          {t('bank.admin.fromBanks')}
+        </label>
       </div>
       <Table
         head={[
@@ -48,6 +57,14 @@ export function ModerationPage() {
             <Td>
               <div className="font-medium">{r.title}</div>
               <div className="text-xs text-slate-500">{summary(r.category, r.attrs)}</div>
+              {r.bank && (
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+                  <Badge tone="blue" icon="landmark">
+                    {r.bank}
+                  </Badge>
+                  {r.saleBasis && r.saleBasis !== 'OWNER' && <span className="text-slate-600">{t(`bank.basis.${r.saleBasis}.title`)}</span>}
+                </div>
+              )}
             </Td>
             <Td className="whitespace-nowrap">
               <AssetKind category={r.category} />

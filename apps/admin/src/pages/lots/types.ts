@@ -1,4 +1,4 @@
-import type { AssetCategory, AuctionSettings } from '@jso/shared';
+import type { AssetCategory, AuctionSettings, SaleBasis } from '@jso/shared';
 
 export interface AdminAuction {
   id: string;
@@ -49,7 +49,17 @@ export interface AdminLot {
   publishedAt: string | null;
   withdrawRequestedAt: string | null;
   withdrawRequestReason: string | null;
-  seller: { id: string; fullName: string; maskedIin: string | null; status: string; org: { id: string; name: string; maskedBin: string } | null };
+  seller: {
+    id: string;
+    fullName: string;
+    maskedIin: string | null;
+    status: string;
+    org: { id: string; name: string; maskedBin: string; kind?: 'COMPANY' | 'BANK'; bankLicenseNo?: string | null } | null;
+  };
+  /** Stage 12: the basis of sale, its checklist items (added to the category's), every document type of the lot. */
+  saleBasis: SaleBasis;
+  saleBasisChecklist: Array<{ id: string; ru: string; kk: string; en: string; zh: string; checked: boolean }>;
+  docTypes: Array<{ type: string; required: boolean }>;
   quarantine: { endsAt: string; reason: string } | null;
   translations: Array<{ lang: string; title: string; description: string; source: boolean }>;
   checklist: Array<{ id: string; ru: string; kk: string; en: string; zh: string; checked: boolean }>;
@@ -70,6 +80,8 @@ export interface AdminListingFee {
   status: 'NONE' | 'PENDING' | 'PAID' | 'WAIVED' | 'REFUNDED' | 'APPLIED' | 'FORFEITED' | 'TRANSFERRED';
   payable: boolean;
   refundable: boolean;
+  /** «Вернуть взнос продавца» by an administrator: PAID and no auction depends on it (S146). */
+  adminRefundable?: boolean;
   waiveReason: string | null;
   paidAt: string | null;
   settledAt: string | null;
@@ -94,6 +106,9 @@ export interface AdminLotRow {
   city: string;
   attrs: Record<string, unknown>;
   sellerName: string;
+  /** Stage 12: the basis of sale and the bank that sells (null — not a bank). */
+  saleBasis?: SaleBasis;
+  bank?: string | null;
   proposedBaseTenge: number;
   startPriceTenge: number | null;
   withdrawRequestedAt: string | null;

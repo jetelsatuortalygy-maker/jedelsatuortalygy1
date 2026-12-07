@@ -1,4 +1,4 @@
-import { formalizationKind, type AssetCategory } from '@jso/shared';
+import { formalizationKind, type AssetCategory, type SaleBasis } from '@jso/shared';
 
 export type DealStatus =
   | 'AWAITING_SELLER'
@@ -36,6 +36,9 @@ export interface AdminDealBase {
   lotTitle: string;
   /** Kind of asset: the formalization step is «у нотариуса» only for real estate. */
   category: AssetCategory;
+  /** Stage 12: the basis of sale and the selling bank (null — not a bank). */
+  saleBasis?: SaleBasis;
+  sellerBank?: string | null;
   city: string;
   priceTenge: number;
   attemptNo: number;

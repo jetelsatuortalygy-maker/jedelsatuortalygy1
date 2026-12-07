@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ASSET_ICON, Alert, AssetFacts, Badge, Button, Card, Field, Icon, Input, Modal, PageTitle, Textarea, formatDateTime, newIdempotencyKey, useErrorText } from '@jso/ui';
+import { ASSET_ICON, Alert, AssetFacts, Badge, Button, Card, Field, Icon, Input, Modal, PageTitle, Select, Textarea, formatDateTime, newIdempotencyKey, useErrorText } from '@jso/ui';
 import {
   ASSET_DOCS,
   AUCTION_ADMISSION_OPEN,
+  SALE_BASES,
+  SALE_BASIS_DOCS,
+  type SaleBasis,
   AUCTION_WITHDRAWABLE,
   LANGS,
   almatyInputToDate,
@@ -38,6 +41,7 @@ export function LotReviewPage() {
   });
   const reason = useReasonDialog();
   const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [basisOpen, setBasisOpen] = useState(false);
   const l = q.data;
   const set = (v: AdminLot) => {
     qc.setQueryData(['admin', 'lot', id], v);
@@ -89,8 +93,27 @@ export function LotReviewPage() {
               <span className="font-mono text-xs">{l.seller.maskedIin}</span>
               {l.seller.org && (
                 <div className="text-xs text-slate-500">
-                  {t('lots.admin.asCompany', { name: l.seller.org.name })}
+                  <Link className="text-brand-700" to={`/organizations/${l.seller.org.id}`}>
+                    {t('lots.admin.asCompany', { name: l.seller.org.name })}
+                  </Link>
+                  {l.seller.org.kind === 'BANK' && (
+                    <span className="ml-1 inline-flex">
+                      <Badge tone="blue" icon="landmark">
+                        <span data-testid="review-bank">{t('bank.term')}</span>
+                      </Badge>
+                    </span>
+                  )}
+                  {l.seller.org.bankLicenseNo && <div>{t('bank.admin.license', { no: l.seller.org.bankLicenseNo })}</div>}
                 </div>
+              )}
+            </dd>
+            <dt className="text-slate-500">{t('bank.admin.basisBlock')}</dt>
+            <dd data-testid="review-basis" data-basis={l.saleBasis}>
+              <span className={l.saleBasis !== 'OWNER' ? 'font-medium' : undefined}>{t(`bank.basis.${l.saleBasis ?? 'OWNER'}.title`)}</span>
+              {['SUBMITTED', 'APPROVED', 'PUBLISHED'].includes(l.status) && (l.seller.org?.kind === 'BANK' || l.saleBasis !== 'OWNER') && (
+                <button type="button" className="ml-2 text-xs text-brand-700 underline" onClick={() => setBasisOpen(true)} data-testid="change-basis">
+                  {t('bank.admin.changeBasis')}
+                </button>
               )}
             </dd>
             <dt className="text-slate-500">{t('assets.ui.kind')}</dt>
@@ -136,7 +159,7 @@ export function LotReviewPage() {
           </div>
           <h3 className="mb-1 mt-4 text-sm font-semibold">{t('lots.admin.documents')}</h3>
           <ul className="space-y-2 text-sm" data-testid="review-docs">
-            {ASSET_DOCS[l.category].map((d) => {
+            {(l.docTypes ?? ASSET_DOCS[l.category]).map((d) => {
               const files = l.files.filter((f) => f.kind !== 'PHOTO' && (f.docType === d.type || (d.type === 'other' && !f.docType)));
               const missing = l.missingDocs.includes(d.type);
               if (!files.length && !d.required) return null;
@@ -145,6 +168,11 @@ export function LotReviewPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{t(`assets.doc.${d.type}`)}</span>
                     {d.required && <span className="text-xs text-slate-500">· {t('assets.ui.docRequired')}</span>}
+                    {SALE_BASIS_DOCS[l.saleBasis ?? 'OWNER'].some((x) => x.type === d.type) && (
+                      <Badge tone="blue" icon={false}>
+                        {t('bank.admin.basisDocs')}
+                      </Badge>
+                    )}
                     {missing && (
                       <Badge tone="red" icon="triangle">
                         {t('assets.ui.docMissing')}
@@ -171,6 +199,14 @@ export function LotReviewPage() {
             set({ ...l, listingFee: fee });
           })
         }
+        onRefund={() => {
+          // One key per dialog: a repeated click returns the saved answer (S146).
+          const key = newIdempotencyKey();
+          reason.ask(t('fee.admin.refund'), async (r) => {
+            const fee = await api.post<AdminListingFee>(`/admin/lots/${l.id}/listing-fee/refund`, { reason: r }, key);
+            set({ ...l, listingFee: fee });
+          });
+        }}
       />
       <Translations lot={l} onSaved={set} />
       {inModeration && <Publish lot={l} onSaved={set} />}
@@ -230,12 +266,13 @@ export function LotReviewPage() {
       </Card>
       {reason.dialog}
       {withdrawOpen && <WithdrawDialog lot={l} onClose={() => setWithdrawOpen(false)} onDone={set} />}
+      {basisOpen && <SaleBasisDialog lot={l} onClose={() => setBasisOpen(false)} onDone={set} />}
     </div>
   );
 }
 
 /** «Взнос продавца»: state, amount, how it ended; «Освободить от взноса» while it is not paid (docs/08 §2). */
-function ListingFeePanel({ lot, onWaive }: { lot: AdminLot; onWaive: () => void }) {
+function ListingFeePanel({ lot, onWaive, onRefund }: { lot: AdminLot; onWaive: () => void; onRefund: () => void }) {
   const { t } = useTranslation();
   const f = lot.listingFee;
   const label = (f.status === 'NONE' || f.status === 'PENDING') && f.payment?.status === 'PENDING' ? 'PAYING' : f.status === 'NONE' && !f.required ? 'WAIVED' : f.status;
@@ -298,6 +335,14 @@ function ListingFeePanel({ lot, onWaive }: { lot: AdminLot; onWaive: () => void 
               {t('fee.admin.waive')}
             </Button>
             <p className="mt-1 text-xs text-slate-500">{t('fee.admin.waiveHint')}</p>
+          </div>
+        )}
+        {f.adminRefundable && (
+          <div className="mt-3">
+            <Button size="sm" variant="secondary" onClick={onRefund} data-testid="fee-admin-refund">
+              {t('fee.admin.refund')}
+            </Button>
+            <p className="mt-1 text-xs text-slate-500">{t('fee.admin.refundHint')}</p>
           </div>
         )}
       </div>
@@ -363,13 +408,67 @@ function WithdrawDialog({ lot, onClose, onDone }: { lot: AdminLot; onClose: () =
   );
 }
 
+/** «Изменить основание» (stage 12, guide §8): after the seller sent the lot only an administrator changes it. */
+function SaleBasisDialog({ lot, onClose, onDone }: { lot: AdminLot; onClose: () => void; onDone: (l: AdminLot) => void }) {
+  const { t } = useTranslation();
+  const errText = useErrorText();
+  const [basis, setBasis] = useState<SaleBasis>(lot.saleBasis ?? 'OWNER');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    setErr(null);
+    try {
+      onDone(await api.put<AdminLot>(`/admin/lots/${lot.id}/sale-basis`, { saleBasis: basis, reason: text.trim() }));
+      onClose();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open title={t('bank.admin.changeBasis')} onClose={() => !busy && onClose()}>
+      <div className="space-y-3">
+        <p className="text-sm text-slate-600">{t('bank.admin.changeBasisHint')}</p>
+        <Field label={t('bank.basis.label')}>
+          <Select value={basis} onChange={(e) => setBasis(e.target.value as SaleBasis)} data-testid="basis-select">
+            {SALE_BASES.map((b) => (
+              <option key={b} value={b}>
+                {t(`bank.basis.${b}.title`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('admin.common.reason')}>
+          <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} data-testid="reason-input" />
+        </Field>
+        {err && <Alert tone="red">{err}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button loading={busy} disabled={text.trim().length < 3 || basis === lot.saleBasis} onClick={() => void go()} data-testid="reason-confirm">
+            {t('common.confirm')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function Checklist({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => void }) {
   const { t, i18n } = useTranslation();
   const errText = useErrorText();
   const [items, setItems] = useState<Record<string, boolean>>({});
   const [err, setErr] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
-  useEffect(() => setItems(Object.fromEntries(lot.checklist.map((c) => [c.id, c.checked]))), [lot.checklist]);
+  const basisItems = lot.saleBasisChecklist ?? [];
+  useEffect(
+    () => setItems(Object.fromEntries([...lot.checklist, ...(lot.saleBasisChecklist ?? [])].map((c) => [c.id, c.checked]))),
+    [lot.checklist, lot.saleBasisChecklist],
+  );
   const label = (c: AdminLot['checklist'][number]) =>
     i18n.language === 'zh-Hans' ? c.zh : ((c as unknown as Record<string, string>)[i18n.language] ?? c.ru);
   const editable = ['SUBMITTED', 'APPROVED'].includes(lot.status);
@@ -379,6 +478,28 @@ function Checklist({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => 
       <p className="mb-2 text-xs text-slate-500">{t(`assets.category.${lot.category}.one`)}</p>
       <ul className="space-y-2" data-testid="checklist">
         {lot.checklist.map((c) => (
+          <li key={c.id}>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4"
+                disabled={!editable}
+                checked={!!items[c.id]}
+                onChange={(e) => {
+                  setSaved(false);
+                  setItems({ ...items, [c.id]: e.target.checked });
+                }}
+              />
+              {label(c)}
+            </label>
+          </li>
+        ))}
+        {basisItems.length > 0 && (
+          <li className="pt-2 text-xs font-semibold uppercase tracking-wide text-slate-500" data-testid="basis-checklist">
+            {t('bank.admin.basisChecklist')} · {t(`bank.basis.${lot.saleBasis}.title`)}
+          </li>
+        )}
+        {basisItems.map((c) => (
           <li key={c.id}>
             <label className="flex items-start gap-2 text-sm">
               <input

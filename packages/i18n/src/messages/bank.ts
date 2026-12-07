@@ -164,6 +164,7 @@ export const bank = {
     accredited: { ru: 'Организация отмечена как банк', kk: 'Ұйым банк ретінде белгіленді', en: 'The organization is marked as a bank', zh: '已将该机构标记为银行' },
     revoked: { ru: 'Статус банка снят', kk: 'Банк мәртебесі алынды', en: 'Bank status revoked', zh: '已取消银行身份' },
     history: { ru: 'История', kk: 'Тарих', en: 'History', zh: '历史记录' },
+    employees: { ru: 'Сотрудники', kk: 'Қызметкерлер', en: 'Employees', zh: '员工' },
     lots: { ru: 'Лоты организации', kk: 'Ұйымның лоттары', en: 'Organization lots', zh: '机构拍品' },
     noLots: { ru: 'Лотов нет', kk: 'Лоттар жоқ', en: 'No lots', zh: '暂无拍品' },
     card: { ru: 'Карточка организации', kk: 'Ұйым карточкасы', en: 'Organization card', zh: '机构详情' },
