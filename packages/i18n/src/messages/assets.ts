@@ -410,6 +410,22 @@ export const assets = {
     court_decision: { ru: 'Решение суда', kk: 'Сот шешімі', en: 'Court decision', zh: '法院判决' },
     debtor_notice: { ru: 'Уведомление должника', kk: 'Борышкерге хабарлама', en: 'Notice to the debtor', zh: '债务人通知书' },
     collateral_docs: { ru: 'Документы по залогу', kk: 'Кепіл бойынша құжаттар', en: 'Collateral documents', zh: '担保文件' },
+    // Stage 12: documents of the sale basis (docs/08 §4).
+    pledge_agreement: { ru: 'Договор залога', kk: 'Кепіл шарты', en: 'Pledge agreement', zh: '抵押合同' },
+    enforcement_basis: {
+      ru: 'Основание обращения взыскания (решение суда, исполнительная надпись или соглашение)',
+      kk: 'Өндіріп алу негізі (сот шешімі, атқарушылық жазба немесе келісім)',
+      en: 'Basis for enforcement (court decision, writ of execution or agreement)',
+      zh: '强制执行依据（法院判决、执行公证书或协议）',
+    },
+    default_notice: { ru: 'Уведомление залогодателя', kk: 'Кепіл берушіге хабарлама', en: 'Notice to the pledgor', zh: '出质人通知书' },
+    valuation_report: { ru: 'Отчёт об оценке', kk: 'Бағалау есебі', en: 'Valuation report', zh: '评估报告' },
+    balance_cert: {
+      ru: 'Справка о постановке на баланс банка',
+      kk: 'Банк балансына қою туралы анықтама',
+      en: 'Certificate that the property is on the bank’s balance sheet',
+      zh: '银行入账证明',
+    },
   },
 
   /** Default moderation checklists by category (docs/08 §1.4); stored in `platform_settings.moderation.checklists`. */

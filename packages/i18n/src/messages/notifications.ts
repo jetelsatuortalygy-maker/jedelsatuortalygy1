@@ -702,6 +702,34 @@ export const notifications = {
       zh: '“{{title}}”的卖方拒绝成交。已向您发放补偿 {{amount}}，可在钱包中提现。',
     },
   },
+  BANK_ACCREDITED: {
+    title: {
+      ru: 'Организация отмечена как банк',
+      kk: 'Ұйым банк ретінде белгіленді',
+      en: 'The organization is marked as a bank',
+      zh: '机构已被标记为银行',
+    },
+    body: {
+      ru: '«{{company}}» аккредитован как банк (лицензия № {{licenseNo}}). Лоты банка не платят взнос продавца, доступны основания «залоговое имущество» и «имущество на балансе банка».',
+      kk: '«{{company}}» банк ретінде аккредиттелді (лицензия № {{licenseNo}}). Банк лоттары сатушы жарнасын төлемейді, «кепіл мүлкі» және «банк балансындағы мүлік» негіздері қолжетімді.',
+      en: '“{{company}}” is accredited as a bank (licence No. {{licenseNo}}). The bank’s lots pay no seller entry fee; the “pledged property” and “bank-owned property” bases are available.',
+      zh: '“{{company}}”已认证为银行（许可证号 {{licenseNo}}）。银行拍品免卖方入场费，可使用“抵押财产”和“银行自有财产”依据。',
+    },
+  },
+  BANK_REVOKED: {
+    title: {
+      ru: 'Статус банка снят',
+      kk: 'Банк мәртебесі алынды',
+      en: 'Bank status revoked',
+      zh: '银行身份已取消',
+    },
+    body: {
+      ru: '«{{company}}» больше не отмечен как банк: {{reason}}. Новые лоты платят взнос продавца, основание «залог» недоступно.',
+      kk: '«{{company}}» енді банк ретінде белгіленбейді: {{reason}}. Жаңа лоттар сатушы жарнасын төлейді, «кепіл» негізі қолжетімсіз.',
+      en: '“{{company}}” is no longer marked as a bank: {{reason}}. New lots pay the seller entry fee; the “pledge” basis is not available.',
+      zh: '“{{company}}”已不再标记为银行：{{reason}}。新拍品需支付卖方入场费，无法使用“抵押”依据。',
+    },
+  },
 } satisfies MessageTree;
 
 /** SMS texts: `sms.<TYPE>`. Short; codes are never logged. */

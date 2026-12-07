@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSET_CATEGORIES, ASSET_DOCS, ASSET_FIELDS, ERROR_CODES, LANGS, assetField } from '@jso/shared';
+import { ASSET_CATEGORIES, ASSET_DOCS, ASSET_FIELDS, ERROR_CODES, LANGS, SALE_BASES, SALE_BASIS_DOCS, assetField } from '@jso/shared';
 import { assetChecklistDefaults, assetFieldLabel, assetSummary, assetValueText, flattenKeys, hasKey, resources, translate } from './index';
 
 describe('dictionaries', () => {
@@ -39,6 +39,14 @@ describe('asset categories (stage 9)', () => {
       for (const d of ASSET_DOCS[c]) expect(hasKey(`assets.doc.${d.type}`), d.type).toBe(true);
       expect(flattenKeys(resources.ru).some((k) => k.startsWith(`assets.checklist.${c}.`)), c).toBe(true);
     }
+  });
+
+  it('every sale basis and its documents have labels (stage 12)', () => {
+    for (const b of SALE_BASES) {
+      for (const k of ['title', 'hint']) expect(hasKey(`bank.basis.${b}.${k}`), `${b}.${k}`).toBe(true);
+      for (const d of SALE_BASIS_DOCS[b]) expect(hasKey(`assets.doc.${d.type}`), d.type).toBe(true);
+    }
+    for (const t of ['BANK_ACCREDITED', 'BANK_REVOKED']) for (const k of ['title', 'body']) expect(hasKey(`notifications.${t}.${k}`), t).toBe(true);
   });
 
   it('builds default checklists in four languages, APARTMENT keeps the MVP ids', () => {
