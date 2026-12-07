@@ -35,7 +35,8 @@ export class LegalController {
   /** Public rules page data: percentages and deadlines always come from platform_settings. */
   @Get('rules')
   async rules() {
-    const [pricing, deadlines] = await Promise.all([this.settings.get('pricing'), this.settings.get('deadlines')]);
-    return { pricing, deadlines, buyerFeeBp: 0 };
+    const [pricing, deadlines, fee] = await Promise.all([this.settings.get('pricing'), this.settings.get('deadlines'), this.settings.get('listingFee')]);
+    const listingFee = { enabled: fee.enabled, defaultTenge: fee.defaultTenge, byCategory: fee.byCategory };
+    return { pricing, deadlines, buyerFeeBp: 0, listingFee };
   }
 }

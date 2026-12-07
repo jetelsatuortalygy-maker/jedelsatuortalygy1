@@ -3,6 +3,8 @@ import {
   LANGS,
   auctionMachine,
   deposit,
+  effectiveSelfAdvertising,
+  feeBp,
   lotMachine,
   missingDocTypes,
   publicFieldKeys,
@@ -24,6 +26,7 @@ import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { FilesService } from '../files/files.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService } from '../wallet/participation.service';
+import { ListingFeeService } from '../wallet/listing-fee.service';
 import { enqueueAuctionEvent, publicSnapshot } from '../auctions/auction.snapshot';
 import { LOT_INCLUDE, LotGuards, LotsService } from './lots.service';
 import { auctionOf, attrsOf, cardOf, categoryOf, fileRefs, pickTranslation, translationsComplete } from './lot-views';
@@ -46,6 +49,7 @@ export class LotsAdminService implements OnModuleInit {
     private readonly guards: LotGuards,
     private readonly notifications: NotificationService,
     private readonly participations: ParticipationService,
+    private readonly fees: ListingFeeService,
   ) {}
 
   onModuleInit(): void {
@@ -199,7 +203,11 @@ export class LotsAdminService implements OnModuleInit {
         depositBp: pricing.depositBp,
         feeBp: pricing.feeBp,
         feeSelfAdsBp: pricing.feeSelfAdsBp,
+        /** The 2% choice is hidden while this is off (D19). */
+        selfAdsEnabled: pricing.selfAdsEnabled,
       },
+      /** The seller's entry fee (docs/08 §2). */
+      listingFee: await this.fees.view(this.prisma, lot),
       auction: auctionOf(lot.auction),
       files: await fileRefs(files, (f, preview) =>
         this.files.url(f.id, adminId, true, preview).then((r) => r.url),
@@ -281,9 +289,10 @@ export class LotsAdminService implements OnModuleInit {
     notifType: string,
   ) {
     await this.tx.run(async (db) => {
-      const lot = await db.lot.findUnique({ where: { id }, include: { translations: true } });
-      if (!lot) throw new DomainError('NOT_FOUND', 404);
+      const { lot, fee } = await this.fees.lock(db, id);
       lotMachine.assertTransition(lot.status as LotStatus, to);
+      // A rejected lot will not be sold: the entry fee goes back in full (docs/08 §2.2).
+      if (to === 'REJECTED' && fee?.status === 'PAID') await this.fees.refund(db, lot, fee, 'LOT_REJECTED', { actorUserId: adminId, ip });
       await db.lot.update({
         where: { id },
         data: {
@@ -320,7 +329,8 @@ export class LotsAdminService implements OnModuleInit {
     id: string,
     dto: {
       approvedBaseTenge: bigint;
-      selfAdvertising: boolean;
+      /** Ignored (always false) while `pricing.selfAdsEnabled` is off; absent → the seller's choice. */
+      selfAdvertising?: boolean;
       startsAt: Date;
       firstBidDeadlineAt: Date;
       visibleFields: string[];
@@ -335,6 +345,8 @@ export class LotsAdminService implements OnModuleInit {
       if (rows.length === 0) throw new DomainError('NOT_FOUND', 404);
       const lot = await db.lot.findUniqueOrThrow({ where: { id }, include: LOT_INCLUDE });
       lotMachine.assertTransition(lot.status as LotStatus, 'APPROVED');
+      // Paid or waived entry fee, under the lot lock (LISTING_FEE_REQUIRED otherwise).
+      await this.fees.ensureOk(db, lot, { actorUserId: adminId, ip });
       const { value: mod } = await this.settings.getWithVersion('moderation', db);
       const category = categoryOf(lot);
       const checked = lot.moderationChecklistJson as Record<string, boolean>;
@@ -362,6 +374,7 @@ export class LotsAdminService implements OnModuleInit {
       const { value: pricing, version: rulesVersion } = await this.settings.getWithVersion('pricing', db);
       const start = startPrice(dto.approvedBaseTenge, pricing);
       const dep = deposit(start, pricing);
+      const selfAdvertising = effectiveSelfAdvertising(dto.selfAdvertising ?? lot.selfAdvertising, pricing);
       const now = this.clock.now();
       await db.lot.update({ where: { id }, data: { status: 'APPROVED' } });
       lotMachine.assertTransition('APPROVED', 'PUBLISHED');
@@ -372,8 +385,8 @@ export class LotsAdminService implements OnModuleInit {
           approvedBaseTenge: dto.approvedBaseTenge,
           startPriceTenge: start,
           depositTiyn: dep,
-          selfAdvertising: dto.selfAdvertising,
-          feePercentBp: dto.selfAdvertising ? pricing.feeSelfAdsBp : pricing.feeBp,
+          selfAdvertising,
+          feePercentBp: feeBp(selfAdvertising, pricing),
           visibleFields: [...new Set(dto.visibleFields)],
           rulesVersion,
           publishedAt: now,
@@ -426,15 +439,18 @@ export class LotsAdminService implements OnModuleInit {
   /**
    * Withdraw a published lot before the first bid (AT03). The auction row is locked, so a bid racing with
    * the withdrawal is decided by whichever commits first. All deposits are returned in the same transaction.
+   * The seller's entry fee (docs/08 §2.2): withdrawn at the seller's request → kept by the platform; on the admin's
+   * own initiative → returned. `refundListingFee` overrides the default. Lock order: auction → lot → fee → deposits.
    */
-  async withdraw(adminId: string, id: string, reason: string, ip: string) {
+  async withdraw(adminId: string, id: string, reason: string, ip: string, refundListingFee?: boolean) {
     await this.tx.run(async (db) => {
-      const lot = await db.lot.findUnique({ where: { id }, include: { translations: true, auction: true } });
-      if (!lot) throw new DomainError('NOT_FOUND', 404);
+      const head = await db.lot.findUnique({ where: { id }, include: { auction: true } });
+      if (!head) throw new DomainError('NOT_FOUND', 404);
+      if (head.auction) await db.$queryRaw`SELECT id FROM auctions WHERE id = ${head.auction.id}::uuid FOR UPDATE`;
+      const { lot, fee } = await this.fees.lock(db, id);
       lotMachine.assertTransition(lot.status as LotStatus, 'WITHDRAWN');
-      if (lot.auction) {
-        await db.$queryRaw`SELECT id FROM auctions WHERE id = ${lot.auction.id}::uuid FOR UPDATE`;
-        const a = await db.auction.findUniqueOrThrow({ where: { id: lot.auction.id } });
+      if (head.auction) {
+        const a = await db.auction.findUniqueOrThrow({ where: { id: head.auction.id } });
         if (a.bidsCount > 0) throw new DomainError('AUCTION_HAS_BIDS', 409);
         auctionMachine.assertTransition(a.status as AuctionStatus, 'WITHDRAWN');
         const withdrawn = await db.auction.update({
@@ -452,6 +468,13 @@ export class LotsAdminService implements OnModuleInit {
         // Every deposit goes back to its card; unpaid applications are closed (docs/01 §4).
         await this.participations.refundAllForAuction(db, a.id, 'LOT_WITHDRAWN', { actorUserId: adminId, ip });
       }
+      const refundFee = refundListingFee ?? !lot.withdrawRequestedAt;
+      let feeOutcome: 'REFUNDED' | 'FORFEITED' | null = null;
+      if (fee?.status === 'PAID') {
+        if (refundFee) await this.fees.refund(db, lot, fee, 'LOT_WITHDRAWN', { actorUserId: adminId, ip });
+        else await this.fees.forfeit(db, lot, fee, 'WITHDRAWN_AT_SELLER_REQUEST', { actorUserId: adminId, ip });
+        feeOutcome = refundFee ? 'REFUNDED' : 'FORFEITED';
+      }
       await db.lot.update({
         where: { id },
         data: { status: 'WITHDRAWN', rejectionReason: reason, closedAt: this.clock.now() },
@@ -463,6 +486,7 @@ export class LotsAdminService implements OnModuleInit {
         targetId: id,
         reason,
         ip,
+        data: { sellerRequested: !!lot.withdrawRequestedAt, listingFee: feeOutcome, listingFeeTiyn: fee?.status === 'PAID' ? fee.amountTiyn.toString() : '0' },
       });
       await this.notifications.notify(db, {
         userId: lot.sellerUserId,

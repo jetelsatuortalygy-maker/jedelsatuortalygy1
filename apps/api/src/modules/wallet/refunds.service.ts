@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma, type Payment, type Refund } from '@prisma/client';
-import { depositRefundPostings, formatTiyn, paymentMachine, refundMachine, type PaymentStatus, type RefundStatus } from '@jso/shared';
+import { depositRefundPostings, formatTiyn, listingFeeRefundPostings, paymentMachine, refundMachine, type PaymentStatus, type RefundStatus } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
@@ -14,8 +14,9 @@ import { LedgerService } from '../ledger/ledger.service';
 import { PAYMENT_PROVIDER, type PaymentProvider, type WebhookEvent } from '../../providers/payments/payment.port';
 
 /**
- * Refunds of deposits to the same card (docs/01 §3, docs/06 §1). The ledger entry and the refund row are
- * written in the caller's transaction; the provider call happens after commit through the outbox.
+ * Refunds to the same card (docs/01 §3, docs/06 §1) of buyers' deposits and sellers' entry fees (docs/08 §2). The
+ * ledger entry and the refund row are written in the caller's transaction; the provider call happens after commit
+ * through the outbox.
  */
 @Injectable()
 export class RefundsService implements OnModuleInit {
@@ -40,42 +41,48 @@ export class RefundsService implements OnModuleInit {
   /**
    * Releases the hold and queues the refund of one paid payment. Idempotent per payment.
    * Returns null when this payment has already been refunded.
+   * A deposit releases the participation's hold; an entry fee releases the hold of `ctx.listingFeeId` (the current fee
+   * of the lot: after a transfer to a re-listed lot it differs from the fee the payment was made for).
    */
   async create(
     db: Db,
     payment: Payment,
     amountTiyn: bigint,
     reason: string,
-    ctx: { actorUserId?: string | null; lotTitle: string; ip?: string | null },
+    ctx: { actorUserId?: string | null; lotTitle: string; ip?: string | null; listingFeeId?: string; lotId?: string },
   ): Promise<Refund | null> {
     const key = `refund:${payment.id}`;
+    const isFee = payment.purpose === 'LISTING_FEE';
+    const holdId = isFee ? (ctx.listingFeeId ?? payment.listingFeeId) : payment.participationId;
+    if (!holdId) throw new DomainError('INTERNAL', 500, { reason: 'REFUND_TARGET_MISSING', paymentId: payment.id });
     const posted = await this.ledger.post(db, {
-      type: 'DEPOSIT_REFUND',
-      refType: 'participation',
-      refId: payment.participationId,
-      idempotencyKey: `deposit-refund:${payment.id}`,
+      type: isFee ? 'LISTING_FEE_REFUND' : 'DEPOSIT_REFUND',
+      refType: isFee ? 'listing_fee' : 'participation',
+      refId: holdId,
+      idempotencyKey: isFee ? `listing-fee-refund:${payment.id}` : `deposit-refund:${payment.id}`,
       createdBy: ctx.actorUserId ?? null,
       memo: reason,
-      postings: depositRefundPostings(payment.userId, payment.participationId, amountTiyn),
+      postings: isFee ? listingFeeRefundPostings(payment.userId, holdId, amountTiyn) : depositRefundPostings(payment.userId, holdId, amountTiyn),
     });
     if (!posted.created) return null;
     const refund = await db.refund.create({
-      data: { paymentId: payment.id, participationId: payment.participationId, amountTiyn, idempotencyKey: key, reason },
+      data: { paymentId: payment.id, ...(isFee ? { listingFeeId: holdId } : { participationId: holdId }), amountTiyn, idempotencyKey: key, reason },
     });
     await this.outbox.enqueue(db, { type: 'refund.execute', payload: { refundId: refund.id }, dedupeKey: `refund.execute:${refund.id}:0` });
     await this.audit.record(db, {
       actorUserId: ctx.actorUserId ?? null,
-      action: 'DEPOSIT_REFUND_CREATED',
+      action: isFee ? 'LISTING_FEE_REFUND_CREATED' : 'DEPOSIT_REFUND_CREATED',
       targetType: 'refund',
       targetId: refund.id,
       reason,
       ip: ctx.ip ?? null,
-      data: { paymentId: payment.id, participationId: payment.participationId, amountTiyn: amountTiyn.toString(), entryId: posted.entryId },
+      data: { paymentId: payment.id, [isFee ? 'listingFeeId' : 'participationId']: holdId, amountTiyn: amountTiyn.toString(), entryId: posted.entryId },
     });
     await this.notifications.notify(db, {
       userId: payment.userId,
-      type: 'DEPOSIT_REFUND_STARTED',
+      type: isFee ? 'LISTING_FEE_REFUNDED' : 'DEPOSIT_REFUND_STARTED',
       vars: { amount: formatTiyn(amountTiyn), title: ctx.lotTitle },
+      lotId: ctx.lotId,
       dedupeKey: `refund-started:${refund.id}`,
     });
     return refund;
@@ -133,11 +140,17 @@ export class RefundsService implements OnModuleInit {
         paymentMachine.assertTransition(refund.payment.status as PaymentStatus, next);
         await db.payment.update({ where: { id: refund.paymentId }, data: { status: next } });
       }
-      await this.audit.record(db, { action: 'DEPOSIT_REFUND_DONE', targetType: 'refund', targetId: refundId, data: { amountTiyn: refund.amountTiyn.toString() } });
+      const isFee = refund.listingFeeId !== null;
+      await this.audit.record(db, {
+        action: isFee ? 'LISTING_FEE_REFUND_DONE' : 'DEPOSIT_REFUND_DONE',
+        targetType: 'refund',
+        targetId: refundId,
+        data: { amountTiyn: refund.amountTiyn.toString() },
+      });
       await this.notifications.notify(db, {
         userId: refund.payment.userId,
-        type: 'DEPOSIT_REFUND_DONE',
-        vars: { amount: formatTiyn(refund.amountTiyn), title: await this.lotTitle(db, refund.participationId) },
+        type: isFee ? 'LISTING_FEE_REFUND_DONE' : 'DEPOSIT_REFUND_DONE',
+        vars: { amount: formatTiyn(refund.amountTiyn), title: await this.lotTitle(db, refund) },
         dedupeKey: `refund-done:${refundId}`,
       });
     });
@@ -154,7 +167,12 @@ export class RefundsService implements OnModuleInit {
         where: { id: refundId },
         data: { status: 'FAILED', lastError: error.slice(0, 500), attempts: { increment: 1 }, ...(providerRefundId ? { providerRefundId } : {}) },
       });
-      await this.audit.record(db, { action: 'DEPOSIT_REFUND_FAILED', targetType: 'refund', targetId: refundId, data: { error: error.slice(0, 500) } });
+      await this.audit.record(db, {
+        action: refund.listingFeeId ? 'LISTING_FEE_REFUND_FAILED' : 'DEPOSIT_REFUND_FAILED',
+        targetType: 'refund',
+        targetId: refundId,
+        data: { error: error.slice(0, 500) },
+      });
       const admins = await db.user.findMany({ where: { roles: { hasSome: ['ADMIN', 'OWNER'] }, status: 'ACTIVE' }, select: { id: true } });
       for (const a of admins) {
         await this.notifications.notify(db, {
@@ -189,15 +207,26 @@ export class RefundsService implements OnModuleInit {
         payload: { refundId },
         dedupeKey: `refund.execute:${refundId}:${refund.attempts}`,
       });
-      await this.audit.record(db, { actorUserId: adminId, action: 'DEPOSIT_REFUND_RETRY', targetType: 'refund', targetId: refundId, reason, ip });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: refund.listingFeeId ? 'LISTING_FEE_REFUND_RETRY' : 'DEPOSIT_REFUND_RETRY',
+        targetType: 'refund',
+        targetId: refundId,
+        reason,
+        ip,
+      });
     });
   }
 
-  private async lotTitle(db: Db, participationId: string): Promise<string> {
-    const rows = await db.$queryRaw<Array<{ title: string }>>(Prisma.sql`
-      SELECT t.title FROM participations p JOIN auctions a ON a.id = p.auction_id
-      JOIN lot_translations t ON t.lot_id = a.lot_id
-      WHERE p.id = ${participationId}::uuid ORDER BY t.source DESC LIMIT 1`);
+  private async lotTitle(db: Db, refund: { participationId: string | null; listingFeeId: string | null }): Promise<string> {
+    const rows = refund.listingFeeId
+      ? await db.$queryRaw<Array<{ title: string }>>(Prisma.sql`
+          SELECT t.title FROM listing_fees f JOIN lot_translations t ON t.lot_id = f.lot_id
+          WHERE f.id = ${refund.listingFeeId}::uuid ORDER BY t.source DESC LIMIT 1`)
+      : await db.$queryRaw<Array<{ title: string }>>(Prisma.sql`
+          SELECT t.title FROM participations p JOIN auctions a ON a.id = p.auction_id
+          JOIN lot_translations t ON t.lot_id = a.lot_id
+          WHERE p.id = ${refund.participationId}::uuid ORDER BY t.source DESC LIMIT 1`);
     return rows[0]?.title ?? '';
   }
 }
