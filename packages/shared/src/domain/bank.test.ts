@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ASSET_CATEGORIES, ASSET_DOCS, requiredDocTypes } from './assets';
 import {
   BANK_LOT_OPEN,
+  PLEDGE_OPTIONAL_DOCS,
   SALE_BASES,
   SALE_BASIS_CHECKLIST,
   SALE_BASIS_DOCS,
@@ -48,7 +49,10 @@ describe('stage 12: sale basis', () => {
 
   it('requiredDocs = the category’s ★ + the basis’s ★; the title document of pledged property stays required', () => {
     expect(requiredDocTypesOf('APARTMENT', 'PLEDGE')).toEqual(['title_doc', 'encumbrance_cert', 'pledge_agreement', 'enforcement_basis', 'default_notice']);
-    expect(requiredDocTypesOf('VEHICLE', 'PLEDGE')).toEqual(['vehicle_registration', 'no_pledge_cert', 'pledge_agreement', 'enforcement_basis', 'default_notice']);
+    // A pledged car cannot have a «no pledge» certificate: the pledge agreement replaces it (S150); it can still be added.
+    expect(requiredDocTypesOf('VEHICLE', 'PLEDGE')).toEqual(['vehicle_registration', 'pledge_agreement', 'enforcement_basis', 'default_notice']);
+    expect(lotDocs('VEHICLE', 'PLEDGE').find((d) => d.type === 'no_pledge_cert')).toEqual({ type: 'no_pledge_cert', required: false });
+    expect(requiredDocTypesOf('VEHICLE', 'BANK_OWNED')).toEqual(['vehicle_registration', 'no_pledge_cert', 'balance_cert']);
     expect(requiredDocTypesOf('COMMERCIAL', 'BANK_OWNED')).toEqual(['title_doc', 'encumbrance_cert', 'balance_cert']);
     expect(requiredDocs('LAND', 'PLEDGE').every((d) => d.required)).toBe(true);
     for (const c of ASSET_CATEGORIES) {
@@ -59,11 +63,12 @@ describe('stage 12: sale basis', () => {
       for (const b of SALE_BASES) {
         const all = lotDocs(c, b);
         // Every category document stays, the basis documents are added, «Другое» is last, no duplicates.
-        for (const d of ASSET_DOCS[c]) expect(all).toContainEqual(d);
+        const relaxed = (t: string) => b === 'PLEDGE' && PLEDGE_OPTIONAL_DOCS.includes(t);
+        for (const d of ASSET_DOCS[c]) expect(all).toContainEqual(relaxed(d.type) ? { ...d, required: false } : d);
         for (const d of SALE_BASIS_DOCS[b]) expect(all).toContainEqual(d);
         expect(all.at(-1)?.type).toBe('other');
         expect(new Set(all.map((d) => d.type)).size).toBe(all.length);
-        for (const t of requiredDocTypes(c)) expect(requiredDocTypesOf(c, b)).toContain(t);
+        for (const t of requiredDocTypes(c)) if (!relaxed(t)) expect(requiredDocTypesOf(c, b)).toContain(t);
       }
     }
   });

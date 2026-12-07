@@ -36,11 +36,18 @@ export const SALE_BASIS_DOCS: Record<SaleBasis, readonly AssetDoc[]> = {
 };
 
 /**
+ * Category documents that cannot exist for pledged property: a certificate that there is NO pledge. On PLEDGE the
+ * pledge agreement takes its place, so it becomes optional (S150). Every other ★ document of the category stays.
+ */
+export const PLEDGE_OPTIONAL_DOCS: readonly string[] = ['no_pledge_cert'];
+
+/**
  * Every document type of a lot: the category's list with the basis's documents before «Другое». The category's ★
- * documents stay required on every basis (the title document of pledged property too).
+ * documents stay required on every basis (the title document of pledged property too), except a «no pledge»
+ * certificate on PLEDGE.
  */
 export function lotDocs(category: AssetCategory, saleBasis: SaleBasis = 'OWNER'): AssetDoc[] {
-  const own = ASSET_DOCS[category];
+  const own = ASSET_DOCS[category].map((d) => (saleBasis === 'PLEDGE' && PLEDGE_OPTIONAL_DOCS.includes(d.type) ? { ...d, required: false } : d));
   const extra = SALE_BASIS_DOCS[saleBasis].filter((d) => !own.some((o) => o.type === d.type));
   const other = own.filter((d) => d.type === 'other');
   return [...own.filter((d) => d.type !== 'other'), ...extra, ...other];

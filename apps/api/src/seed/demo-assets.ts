@@ -5,10 +5,12 @@ import {
   assetAttrsSchema,
   assetRegistryKey,
   deposit,
+  lotChecklist,
   publicFieldKeys,
   startPrice,
   type AssetCategory,
   type Lang,
+  type SaleBasis,
 } from '@jso/shared';
 import { assetChecklistDefaults } from '@jso/i18n';
 import { sellerSubject } from '../modules/sanctions/subjects';
@@ -18,13 +20,16 @@ import { seedPaidListingFee } from './demo-fees';
 
 type Texts = Record<Lang, readonly [title: string, description: string]>;
 
-interface DemoAsset {
+export interface DemoAsset {
   /** Short tag for payment ids and photo names. */
   tag: string;
   category: AssetCategory;
   sellerKey: string;
   /** List on behalf of the seller's company (ТОО «Демо Недвижимость»). */
   asCompany?: boolean;
+  /** Stage 12: list on behalf of the seller's bank (АО «Демо Банк»): no entry fee (WAIVED, reason BANK). */
+  asBank?: boolean;
+  saleBasis?: SaleBasis;
   city: string;
   addressPublic?: string;
   addressFull?: string;
@@ -168,14 +173,22 @@ const DEMO_ASSETS: DemoAsset[] = [
 ];
 
 /** Idempotent demo lots of the new asset kinds (stage 9). Skips a lot whose asset already has one. */
-export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, string>, store?: StoreFn): Promise<void> {
+export function seedDemoAssets(prisma: PrismaClient, ids: Record<string, string>, store?: StoreFn): Promise<void> {
+  return seedAssetList(prisma, ids, DEMO_ASSETS, store);
+}
+
+/** Seeds the given demo lots (stage 9 kinds, stage 12 bank lots). Skips a lot whose asset already has one. */
+export async function seedAssetList(prisma: PrismaClient, ids: Record<string, string>, list: readonly DemoAsset[], store?: StoreFn): Promise<void> {
   const now = Date.now();
-  for (const d of DEMO_ASSETS) {
+  for (const d of list) {
     const sellerUserId = ids[d.sellerKey];
     if (!sellerUserId) continue;
-    const sellerOrgId = d.asCompany
-      ? ((await prisma.organizationMember.findFirst({ where: { userId: sellerUserId, status: 'ACTIVE' } }))?.orgId ?? null)
-      : null;
+    const sellerOrgId =
+      d.asCompany || d.asBank
+        ? ((await prisma.organizationMember.findFirst({ where: { userId: sellerUserId, status: 'ACTIVE', org: { kind: d.asBank ? 'BANK' : 'COMPANY' } } }))?.orgId ?? null)
+        : null;
+    if (d.asBank && !sellerOrgId) continue;
+    const saleBasis = d.saleBasis ?? 'OWNER';
     const attrs = assetAttrsSchema(d.category).parse(d.attrs);
     const subject = await sellerSubject(prisma, { sellerUserId, sellerOrgId });
     const asset = await upsertAsset(prisma, d.category, assetRegistryKey(d.category, attrs, subject.hash));
@@ -191,6 +204,7 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
         ...lotCard({ category: d.category, city: d.city, addressPublic: d.addressPublic, addressFull: d.addressFull, attrs: attrs as Prisma.InputJsonObject }),
         sellerUserId,
         sellerOrgId,
+        saleBasis,
         status: d.status,
         proposedBaseTenge: d.baseTenge,
         feePercentBp: DEFAULT_PRICING.feeBp,
@@ -203,14 +217,19 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
               startPriceTenge: start,
               depositTiyn: dep,
               publishedAt: new Date(now - 2 * 3_600_000),
-              moderationChecklistJson: Object.fromEntries(assetChecklistDefaults(d.category).map((i) => [i.id, true])),
+              moderationChecklistJson: Object.fromEntries(lotChecklist(assetChecklistDefaults(d.category), saleBasis).map((i) => [i.id, true])),
             }
           : { moderationChecklistJson: {} }),
         translations: { create: texts.map(([lang, [title, description]]) => ({ lang, source: lang === 'ru', title, description })) },
       },
     });
     // Lots in moderation or on sale have paid the seller's entry fee; the draft has not (the demo seller pays it).
-    if (d.status !== 'DRAFT') await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: sellerUserId, category: d.category, tag: d.tag, paidAt: new Date(now - 6 * 3_600_000) });
+    // A bank pays none: the fee was waived when the lot was sent (docs/08 §4).
+    if (d.status !== 'DRAFT' && d.asBank)
+      await prisma.listingFee.create({
+        data: { lotId: lot.id, userId: sellerUserId, amountTiyn: 0n, status: 'WAIVED', waiveReason: 'BANK', settledAt: new Date(now - 5 * 3_600_000), settleReason: 'WAIVED' },
+      });
+    else if (d.status !== 'DRAFT') await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: sellerUserId, category: d.category, tag: d.tag, paidAt: new Date(now - 6 * 3_600_000) });
     if (store) {
       if (d.photos) await seedLotPhotos(prisma, lot.id, sellerUserId, store, d.photos.colors, d.photos.label, d.category);
       await seedLotDocs(prisma, lot.id, sellerUserId, store, d.docs);
