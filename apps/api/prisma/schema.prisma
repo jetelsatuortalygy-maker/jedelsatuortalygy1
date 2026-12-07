@@ -15,18 +15,18 @@ datasource db {
 // ───────────────────────── Users & sessions ─────────────────────────
 
 model User {
-  id             String    @id @default(uuid(7)) @db.Uuid
-  status         String    @default("ACTIVE") // ACTIVE | FROZEN | BANNED
-  lang           String    @default("ru")
-  sessionVersion Int       @default(1) @map("session_version")
-  roles          String[]  @default([]) // BUYER/SELLER implicit; ADMIN, OWNER explicit
-  frozenReason   String?   @map("frozen_reason")
-  frozenUntil    DateTime? @map("frozen_until") @db.Timestamptz(3)
+  id                  String    @id @default(uuid(7)) @db.Uuid
+  status              String    @default("ACTIVE") // ACTIVE | FROZEN | BANNED
+  lang                String    @default("ru")
+  sessionVersion      Int       @default(1) @map("session_version")
+  roles               String[]  @default([]) // BUYER/SELLER implicit; ADMIN, OWNER explicit
+  frozenReason        String?   @map("frozen_reason")
+  frozenUntil         DateTime? @map("frozen_until") @db.Timestamptz(3)
   /// Withdrawals are closed until this moment (docs/06 §3: after a phone/requisites change or a new device).
   payoutBlockedUntil  DateTime? @map("payout_blocked_until") @db.Timestamptz(3)
   payoutBlockedReason String?   @map("payout_blocked_reason") // REQUISITES_CHANGED | PHONE_CHANGED | NEW_DEVICE
-  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   demoAccount Boolean @default(false) @map("demo_account") // seed account: universal code 000000 in demo mode only
 
@@ -41,6 +41,7 @@ model User {
   adminMfa       AdminMfa?
   participations Participation[]
   payments       Payment[]
+  listingFees    ListingFee[]
 
   @@map("users")
 }
@@ -458,6 +459,7 @@ model Lot {
   updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   translations            LotTranslation[]
   auction                 Auction?
+  listingFees             ListingFee[]
 
   @@index([status])
   @@index([sellerUserId])
@@ -483,33 +485,33 @@ model LotTranslation {
 
 /// Auction of a published lot (bidding arrives in stage 5). Status machine: packages/shared/src/domain/lot.ts.
 model Auction {
-  id                    String          @id @default(uuid(7)) @db.Uuid
-  lotId                 String          @unique @map("lot_id") @db.Uuid
-  lot                   Lot             @relation(fields: [lotId], references: [id])
-  status                String          @default("SCHEDULED") // SCHEDULED | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | WITHDRAWN
-  startsAt              DateTime        @map("starts_at") @db.Timestamptz(3)
-  firstBidDeadlineAt    DateTime        @map("first_bid_deadline_at") @db.Timestamptz(3)
-  endsAt                DateTime?       @map("ends_at") @db.Timestamptz(3)
-  startPriceTenge       BigInt          @map("start_price_tenge")
-  currentPriceTenge     BigInt?         @map("current_price_tenge")
-  leaderParticipationId String?         @map("leader_participation_id") @db.Uuid
-  winnerParticipationId String?         @map("winner_participation_id") @db.Uuid
-  bidsCount             Int             @default(0) @map("bids_count")
-  version               Int             @default(0)
-  rulesVersion          Int             @map("rules_version")
-  pausedAt              DateTime?       @map("paused_at") @db.Timestamptz(3)
-  pausedReason          String?         @map("paused_reason")
-  finishedAt            DateTime?       @map("finished_at") @db.Timestamptz(3)
-  cancelReason          String?         @map("cancel_reason")
-  createdAt             DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt             DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  startedAt             DateTime?       @map("started_at") @db.Timestamptz(3)
-  runnerUpParticipationId String?       @map("runner_up_participation_id") @db.Uuid
-  pausedFrom            String?         @map("paused_from") // status to return to on resume
-  participations        Participation[]
-  bids                  Bid[]
-  protocol              AuctionProtocol?
-  deals                 Deal[]
+  id                      String           @id @default(uuid(7)) @db.Uuid
+  lotId                   String           @unique @map("lot_id") @db.Uuid
+  lot                     Lot              @relation(fields: [lotId], references: [id])
+  status                  String           @default("SCHEDULED") // SCHEDULED | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | WITHDRAWN
+  startsAt                DateTime         @map("starts_at") @db.Timestamptz(3)
+  firstBidDeadlineAt      DateTime         @map("first_bid_deadline_at") @db.Timestamptz(3)
+  endsAt                  DateTime?        @map("ends_at") @db.Timestamptz(3)
+  startPriceTenge         BigInt           @map("start_price_tenge")
+  currentPriceTenge       BigInt?          @map("current_price_tenge")
+  leaderParticipationId   String?          @map("leader_participation_id") @db.Uuid
+  winnerParticipationId   String?          @map("winner_participation_id") @db.Uuid
+  bidsCount               Int              @default(0) @map("bids_count")
+  version                 Int              @default(0)
+  rulesVersion            Int              @map("rules_version")
+  pausedAt                DateTime?        @map("paused_at") @db.Timestamptz(3)
+  pausedReason            String?          @map("paused_reason")
+  finishedAt              DateTime?        @map("finished_at") @db.Timestamptz(3)
+  cancelReason            String?          @map("cancel_reason")
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  startedAt               DateTime?        @map("started_at") @db.Timestamptz(3)
+  runnerUpParticipationId String?          @map("runner_up_participation_id") @db.Uuid
+  pausedFrom              String?          @map("paused_from") // status to return to on resume
+  participations          Participation[]
+  bids                    Bid[]
+  protocol                AuctionProtocol?
+  deals                   Deal[]
 
   @@index([status, startsAt])
   @@index([status, endsAt])
@@ -550,43 +552,46 @@ model AuctionProtocol {
 
 /// Sale after the auction. Stage 5 creates it in AWAITING_SELLER; the workflow arrives in stage 6.
 model Deal {
-  id                   String    @id @default(uuid(7)) @db.Uuid
-  auctionId            String    @map("auction_id") @db.Uuid
-  auction              Auction   @relation(fields: [auctionId], references: [id])
-  lotId                String    @map("lot_id") @db.Uuid
-  buyerParticipationId String    @map("buyer_participation_id") @db.Uuid
-  buyerUserId          String    @map("buyer_user_id") @db.Uuid
-  sellerUserId         String    @map("seller_user_id") @db.Uuid
-  sellerOrgId          String?   @map("seller_org_id") @db.Uuid
-  priceTenge           BigInt    @map("price_tenge")
-  attemptNo            Int       @default(1) @map("attempt_no")
-  status               String    @default("AWAITING_SELLER") // packages/shared/src/domain/deal.ts
-  sellerDeadlineAt     DateTime  @map("seller_deadline_at") @db.Timestamptz(3)
-  sellerBanAt          DateTime  @map("seller_ban_at") @db.Timestamptz(3)
-  sellerRespondedAt    DateTime? @map("seller_responded_at") @db.Timestamptz(3)
-  sellerRespondedBy    String?   @map("seller_responded_by") @db.Uuid // the person who pressed the button (a representative for a ТОО)
-  silentAt             DateTime? @map("silent_at") @db.Timestamptz(3)
-  depositTiyn          BigInt?   @map("deposit_tiyn") // moved to the seller's frozen balance on agreement
-  notaryDeadlineAt     DateTime? @map("notary_deadline_at") @db.Timestamptz(3)
-  notaryMeetingJson    Json?     @map("notary_meeting_json") // { at, notary, address, note }
-  notarySignedAt       DateTime? @map("notary_signed_at") @db.Timestamptz(3)
-  notarySignedBy       String?   @map("notary_signed_by") @db.Uuid
-  buyerRefusedAt       DateTime? @map("buyer_refused_at") @db.Timestamptz(3)
-  reviewReason         String?   @map("review_reason") // NOTARY_OVERDUE | BUYER_REFUSED
-  sellerConfirmedAt    DateTime? @map("seller_confirmed_at") @db.Timestamptz(3)
-  buyerConfirmedAt     DateTime? @map("buyer_confirmed_at") @db.Timestamptz(3)
-  adminReviewedBy      String?   @map("admin_reviewed_by") @db.Uuid
-  adminReviewedAt      DateTime? @map("admin_reviewed_at") @db.Timestamptz(3)
-  adminReviewNote      String?   @map("admin_review_note")
-  feeBp                Int?      @map("fee_bp") // fixed at completion from the lot (5% or 2%)
-  feeTiyn              BigInt?   @map("fee_tiyn")
-  feeDebtTiyn          BigInt    @default(0) @map("fee_debt_tiyn")
-  feeDebtPaidAt        DateTime? @map("fee_debt_paid_at") @db.Timestamptz(3)
-  feeDebtPaidBy        String?   @map("fee_debt_paid_by") @db.Uuid
-  closedReason         String?   @map("closed_reason")
-  closedAt             DateTime? @map("closed_at") @db.Timestamptz(3)
-  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                     String    @id @default(uuid(7)) @db.Uuid
+  auctionId              String    @map("auction_id") @db.Uuid
+  auction                Auction   @relation(fields: [auctionId], references: [id])
+  lotId                  String    @map("lot_id") @db.Uuid
+  buyerParticipationId   String    @map("buyer_participation_id") @db.Uuid
+  buyerUserId            String    @map("buyer_user_id") @db.Uuid
+  sellerUserId           String    @map("seller_user_id") @db.Uuid
+  sellerOrgId            String?   @map("seller_org_id") @db.Uuid
+  priceTenge             BigInt    @map("price_tenge")
+  attemptNo              Int       @default(1) @map("attempt_no")
+  status                 String    @default("AWAITING_SELLER") // packages/shared/src/domain/deal.ts
+  sellerDeadlineAt       DateTime  @map("seller_deadline_at") @db.Timestamptz(3)
+  sellerBanAt            DateTime  @map("seller_ban_at") @db.Timestamptz(3)
+  sellerRespondedAt      DateTime? @map("seller_responded_at") @db.Timestamptz(3)
+  sellerRespondedBy      String?   @map("seller_responded_by") @db.Uuid // the person who pressed the button (a representative for a ТОО)
+  silentAt               DateTime? @map("silent_at") @db.Timestamptz(3)
+  depositTiyn            BigInt?   @map("deposit_tiyn") // moved to the seller's frozen balance on agreement
+  notaryDeadlineAt       DateTime? @map("notary_deadline_at") @db.Timestamptz(3)
+  notaryMeetingJson      Json?     @map("notary_meeting_json") // { at, notary, address, note }
+  notarySignedAt         DateTime? @map("notary_signed_at") @db.Timestamptz(3)
+  notarySignedBy         String?   @map("notary_signed_by") @db.Uuid
+  buyerRefusedAt         DateTime? @map("buyer_refused_at") @db.Timestamptz(3)
+  reviewReason           String?   @map("review_reason") // NOTARY_OVERDUE | BUYER_REFUSED
+  sellerConfirmedAt      DateTime? @map("seller_confirmed_at") @db.Timestamptz(3)
+  buyerConfirmedAt       DateTime? @map("buyer_confirmed_at") @db.Timestamptz(3)
+  adminReviewedBy        String?   @map("admin_reviewed_by") @db.Uuid
+  adminReviewedAt        DateTime? @map("admin_reviewed_at") @db.Timestamptz(3)
+  adminReviewNote        String?   @map("admin_review_note")
+  feeBp                  Int?      @map("fee_bp") // fixed at completion from the lot (5% or 2%)
+  feeTiyn                BigInt?   @map("fee_tiyn")
+  feeDebtTiyn            BigInt    @default(0) @map("fee_debt_tiyn")
+  feeDebtPaidAt          DateTime? @map("fee_debt_paid_at") @db.Timestamptz(3)
+  feeDebtPaidBy          String?   @map("fee_debt_paid_by") @db.Uuid
+  /// The seller's entry fee offset against the fee at completion and the part of it returned (docs/08 §2.3).
+  listingFeeAppliedTiyn  BigInt    @default(0) @map("listing_fee_applied_tiyn")
+  listingFeeReturnedTiyn BigInt    @default(0) @map("listing_fee_returned_tiyn")
+  closedReason           String?   @map("closed_reason")
+  closedAt               DateTime? @map("closed_at") @db.Timestamptz(3)
+  createdAt              DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@unique([auctionId, attemptNo])
   @@index([status])
@@ -798,49 +803,94 @@ model Posting {
 }
 
 model Payment {
-  id                String        @id @default(uuid(7)) @db.Uuid
-  userId            String        @map("user_id") @db.Uuid
-  user              User          @relation(fields: [userId], references: [id])
-  participationId   String        @map("participation_id") @db.Uuid
-  participation     Participation @relation(fields: [participationId], references: [id])
+  id                String         @id @default(uuid(7)) @db.Uuid
+  userId            String         @map("user_id") @db.Uuid
+  user              User           @relation(fields: [userId], references: [id])
+  /// DEPOSIT (participationId set) | LISTING_FEE (listingFeeId set); CHECK payments_target_chk.
+  purpose           String         @default("DEPOSIT")
+  participationId   String?        @map("participation_id") @db.Uuid
+  participation     Participation? @relation(fields: [participationId], references: [id])
+  listingFeeId      String?        @map("listing_fee_id") @db.Uuid
+  listingFee        ListingFee?    @relation(fields: [listingFeeId], references: [id])
   provider          String
-  providerPaymentId String?       @map("provider_payment_id")
-  amountTiyn        BigInt        @map("amount_tiyn")
-  paidTiyn          BigInt?       @map("paid_tiyn")
-  status            String        @default("CREATED") // CREATED | PENDING | PAID | FAILED | REFUNDED | PARTIALLY_REFUNDED
-  rawStatus         String?       @map("raw_status")
-  redirectUrl       String?       @map("redirect_url")
-  paidAt            DateTime?     @map("paid_at") @db.Timestamptz(3)
-  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  providerPaymentId String?        @map("provider_payment_id")
+  amountTiyn        BigInt         @map("amount_tiyn")
+  paidTiyn          BigInt?        @map("paid_tiyn")
+  status            String         @default("CREATED") // CREATED | PENDING | PAID | FAILED | REFUNDED | PARTIALLY_REFUNDED
+  rawStatus         String?        @map("raw_status")
+  redirectUrl       String?        @map("redirect_url")
+  paidAt            DateTime?      @map("paid_at") @db.Timestamptz(3)
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
   refunds           Refund[]
 
   @@unique([provider, providerPaymentId])
   @@index([participationId])
+  @@index([listingFeeId])
+  @@index([purpose, createdAt])
   @@index([status, createdAt])
   @@map("payments")
 }
 
-/// Return of a deposit to the same card (refund of the original provider transaction).
+/// Return of a deposit or a seller's entry fee to the same card (refund of the original provider transaction).
+/// Exactly one of participationId / listingFeeId is set (CHECK refunds_target_chk).
 model Refund {
-  id               String        @id @default(uuid(7)) @db.Uuid
-  paymentId        String        @map("payment_id") @db.Uuid
-  payment          Payment       @relation(fields: [paymentId], references: [id])
-  participationId  String        @map("participation_id") @db.Uuid
-  participation    Participation @relation(fields: [participationId], references: [id])
-  amountTiyn       BigInt        @map("amount_tiyn")
-  status           String        @default("PENDING") // PENDING | PROCESSING | SUCCEEDED | FAILED
-  providerRefundId String?       @map("provider_refund_id")
-  idempotencyKey   String        @unique @map("idempotency_key")
+  id               String         @id @default(uuid(7)) @db.Uuid
+  paymentId        String         @map("payment_id") @db.Uuid
+  payment          Payment        @relation(fields: [paymentId], references: [id])
+  participationId  String?        @map("participation_id") @db.Uuid
+  participation    Participation? @relation(fields: [participationId], references: [id])
+  /// The fee whose hold this refund released (for a fee carried to a re-listed lot: the last fee of the chain).
+  listingFeeId     String?        @map("listing_fee_id") @db.Uuid
+  listingFee       ListingFee?    @relation(fields: [listingFeeId], references: [id])
+  amountTiyn       BigInt         @map("amount_tiyn")
+  status           String         @default("PENDING") // PENDING | PROCESSING | SUCCEEDED | FAILED
+  providerRefundId String?        @map("provider_refund_id")
+  idempotencyKey   String         @unique @map("idempotency_key")
   reason           String
-  attempts         Int           @default(0)
-  lastError        String?       @map("last_error")
-  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  completedAt      DateTime?     @map("completed_at") @db.Timestamptz(3)
+  attempts         Int            @default(0)
+  lastError        String?        @map("last_error")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  completedAt      DateTime?      @map("completed_at") @db.Timestamptz(3)
 
   @@index([status, createdAt])
+  @@index([listingFeeId])
   @@map("refunds")
+}
+
+/// The seller's entry fee for a lot (docs/08 §2, packages/shared/src/domain/listing-fee.ts). The money of a PAID fee
+/// is frozen on the seller's balance with hold_ref = id. Partial unique index (migration listing_fee): one row per lot in
+/// PENDING/PAID/WAIVED/APPLIED/FORFEITED; REFUNDED and TRANSFERRED rows stay as history.
+model ListingFee {
+  id                 String      @id @default(uuid(7)) @db.Uuid
+  lotId              String      @map("lot_id") @db.Uuid
+  lot                Lot         @relation(fields: [lotId], references: [id])
+  userId             String      @map("user_id") @db.Uuid
+  user               User        @relation(fields: [userId], references: [id])
+  amountTiyn         BigInt      @map("amount_tiyn") // 0 for a WAIVED fee
+  status             String      @default("PENDING") // PENDING | PAID | WAIVED | APPLIED | REFUNDED | FORFEITED | TRANSFERRED
+  carriedFromId      String?     @unique @map("carried_from_id") @db.Uuid // the fee of the previous lot (re-listing)
+  carriedFrom        ListingFee? @relation("ListingFeeCarry", fields: [carriedFromId], references: [id])
+  carriedTo          ListingFee? @relation("ListingFeeCarry")
+  waivedBy           String?     @map("waived_by") @db.Uuid // admin; null for a system waiver
+  waiveReason        String?     @map("waive_reason") // LEGACY | DISABLED | BANK | admin's text
+  paidAt             DateTime?   @map("paid_at") @db.Timestamptz(3)
+  settledAt          DateTime?   @map("settled_at") @db.Timestamptz(3)
+  settleReason       String?     @map("settle_reason") // LOT_REJECTED | AUCTION_UNSOLD | SELLER_REFUSED | ...
+  journalEntryId     String?     @map("journal_entry_id") @db.Uuid // the entry that settled the fee
+  dealId             String?     @map("deal_id") @db.Uuid // APPLIED / FORFEITED: the deal
+  compensationTiyn   BigInt      @default(0) @map("compensation_tiyn") // FORFEITED: the winner's share
+  compensationUserId String?     @map("compensation_user_id") @db.Uuid
+  createdAt          DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  payments           Payment[]
+  refunds            Refund[]
+
+  @@index([lotId])
+  @@index([userId])
+  @@index([status])
+  @@map("listing_fees")
 }
 
 model WebhookEvent {
@@ -912,18 +962,18 @@ model Payout {
 
 /// A dispute on a deal (docs/06 §5). While it is open the deal's deadlines stand still and its money does not move.
 model Dispute {
-  id         String    @id @default(uuid(7)) @db.Uuid
-  dealId     String    @map("deal_id") @db.Uuid
-  openedBy   String    @map("opened_by") @db.Uuid
-  reason     String
-  status     String    @default("OPEN") // OPEN | IN_REVIEW | RESOLVED
-  resolution String?
-  resolvedBy String?   @map("resolved_by") @db.Uuid
-  resolvedAt DateTime? @map("resolved_at") @db.Timestamptz(3)
+  id           String           @id @default(uuid(7)) @db.Uuid
+  dealId       String           @map("deal_id") @db.Uuid
+  openedBy     String           @map("opened_by") @db.Uuid
+  reason       String
+  status       String           @default("OPEN") // OPEN | IN_REVIEW | RESOLVED
+  resolution   String?
+  resolvedBy   String?          @map("resolved_by") @db.Uuid
+  resolvedAt   DateTime?        @map("resolved_at") @db.Timestamptz(3)
   /// Time that was left until the notary deadline when the dispute stopped the clock; given back on resolution.
-  pausedLeftMs BigInt? @map("paused_left_ms")
-  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  messages   DisputeMessage[]
+  pausedLeftMs BigInt?          @map("paused_left_ms")
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  messages     DisputeMessage[]
 
   @@index([dealId])
   @@index([status])
