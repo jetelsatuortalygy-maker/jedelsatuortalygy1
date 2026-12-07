@@ -409,7 +409,7 @@ export function SellerLotEditPage() {
                 ))}
               </ul>
             </Card>
-            <ListingFeeCard lotId={l.id} feePct={l.feePercentBp / 100} onChanged={reloadLot} />
+            <ListingFeeCard lotId={l.id} lotStatus={l.status} feePct={l.feePercentBp / 100} onChanged={reloadLot} />
             {editable && (
               <Card>
                 <p className="mb-3 text-sm text-slate-600">{t('lots.seller.submitHint')}</p>

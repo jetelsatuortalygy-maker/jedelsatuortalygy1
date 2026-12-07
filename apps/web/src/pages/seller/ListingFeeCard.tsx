@@ -31,7 +31,7 @@ export function feeLabel(f: Pick<ListingFeeView, 'status' | 'required' | 'paymen
  * Coming back from the payment page (`?payment=`) asks the server to check the payment with the bank, then polls
  * while the payment or the refund is in progress (as ParticipatePage).
  */
-export function ListingFeeCard({ lotId, feePct, onChanged }: { lotId: string; feePct: number; onChanged: () => void }) {
+export function ListingFeeCard({ lotId, lotStatus, feePct, onChanged }: { lotId: string; lotStatus: string; feePct: number; onChanged: () => void }) {
   const { t } = useTranslation();
   const errText = useErrorText();
   const qc = useQueryClient();
@@ -40,7 +40,8 @@ export function ListingFeeCard({ lotId, feePct, onChanged }: { lotId: string; fe
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
-  const key = ['listing-fee', lotId];
+  // The lot's status is part of the key: after submission the fee is no longer refundable.
+  const key = ['listing-fee', lotId, lotStatus];
   const q = useQuery({
     queryKey: key,
     queryFn: () => api.get<ListingFeeView>(`/lots/${lotId}/listing-fee`),

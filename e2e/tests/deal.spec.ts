@@ -40,17 +40,22 @@ test.describe('stage 6: deal', () => {
     await dealStatus(page, 'NOTARY_PENDING');
     await expect(page.getByTestId('deal-frozen-banner')).toHaveCount(0);
 
-    // Contacts are open to both sides only now; money: fee 5% of 16 377 000 = 818 850, the seller gets 771 150.
+    // Contacts are open to both sides only now; money: fee 5% of 16 377 000 = 818 850 = 500 000 from the entry fee
+    // + 318 850 from the deposit, the seller gets 1 590 000 − 318 850 = 1 271 150 (docs/08 §2.3).
     await expect(page.getByTestId('contact-phone')).toContainText('+77000000022');
     await expect(page.getByTestId('deal-fee')).toContainText('818 850');
-    await expect(page.getByTestId('deal-money-net')).toContainText('771 150');
+    await expect(page.getByTestId('deal-fee-from-listing')).toContainText('500 000');
+    await expect(page.getByTestId('deal-fee-from-deposit')).toContainText('318 850');
+    await expect(page.getByTestId('deal-money-net')).toContainText('1 271 150');
     await dealStatus(winner, 'NOTARY_PENDING');
     await expect(winner.getByTestId('contact-phone')).toContainText('+77000000010', T);
     await expect(winner.getByTestId('deal-remainder')).toContainText('14 787 000');
     // The deposit moved from the buyer's hold to the seller's balance, frozen under the deal.
     await page.goto('/cabinet/wallet');
-    await expect(page.getByTestId('wallet-holds').locator('li', { hasText: title })).toContainText('1 590 000');
-    await expect(page.getByTestId('wallet-holds').locator('li', { hasText: title })).toContainText('Оформление у нотариуса');
+    const dealHold = page.getByTestId('wallet-holds').locator('li', { hasText: title }).filter({ hasText: 'Оформление у нотариуса' });
+    await expect(dealHold).toContainText('1 590 000');
+    // The entry fee waits frozen next to it until the deal is completed.
+    await expect(page.getByTestId('wallet-holds').locator('li', { hasText: title }).filter({ hasText: 'Взнос продавца' })).toContainText('500 000');
     await page.goBack();
 
     // Stage 7: the buyer opens a dispute; the admin answers both sides and resolves it, the deal goes on.
@@ -99,13 +104,15 @@ test.describe('stage 6: deal', () => {
     await expect(admin.getByTestId('deal-timeline')).toContainText('Сделка завершена');
     await expect(admin.getByTestId('deal-timeline')).toContainText('Продавец молчит 24 часа');
 
-    // Result: the seller has 771 150 available, nothing frozen under the deal; the runner-up got the deposit back.
+    // Result: the seller has 1 271 150 available, nothing frozen under the deal or the entry fee; the runner-up got the
+    // deposit back.
     await dealStatus(page, 'COMPLETED');
     await expect(page.getByTestId('deal-result')).toContainText('Сделка завершена');
     await dealStatus(winner, 'COMPLETED');
     await expect(winner.getByTestId('deal-result')).toContainText('Поздравляем');
+    await expect(page.getByTestId('deal-fee-breakdown')).toContainText('Из взноса: 500 000');
     await page.goto('/cabinet/wallet');
-    await expect(page.getByTestId('wallet-available')).toContainText('771 150');
+    await expect(page.getByTestId('wallet-available')).toContainText('1 271 150');
     await expect(page.getByTestId('wallet-holds').locator('li', { hasText: title })).toHaveCount(0);
     await runnerUp.goto('/cabinet/wallet');
     await expect(runnerUp.getByTestId('wallet-holds').locator('li', { hasText: title })).toHaveCount(0);
