@@ -56,21 +56,21 @@ export const notifications = {
   AUCTION_SCHEDULED: {
     title: { ru: 'Назначены торги', kk: 'Сауда тағайындалды', en: 'Auction scheduled', zh: '拍卖已安排' },
     body: {
-      ru: '{{rooms}}-комнатная квартира, {{city}}. Старт торгов: {{when}} (время Алматы).',
-      kk: '{{rooms}} бөлмелі пәтер, {{city}}. Сауда басталуы: {{when}} (Алматы уақыты).',
-      en: '{{rooms}}-room flat, {{city}}. Auction starts {{when}} (Almaty time).',
-      zh: '{{city}}，{{rooms}}居室公寓。拍卖开始：{{when}}（阿拉木图时间）。',
+      ru: '$t(assets.category.{{category}}.one), {{city}}. Старт торгов: {{when}} (время Алматы).',
+      kk: '$t(assets.category.{{category}}.one), {{city}}. Сауда басталуы: {{when}} (Алматы уақыты).',
+      en: '$t(assets.category.{{category}}.one), {{city}}. Auction starts {{when}} (Almaty time).',
+      zh: '{{city}}，$t(assets.category.{{category}}.one)。拍卖开始：{{when}}（阿拉木图时间）。',
     },
   },
   LOT_PUBLISHED: {
     title: {
-      ru: 'Квартира опубликована',
-      kk: 'Пәтер жарияланды',
-      en: 'Your flat is published',
-      zh: '房源已发布',
+      ru: 'Лот опубликован',
+      kk: 'Лот жарияланды',
+      en: 'Your lot is published',
+      zh: '拍品已发布',
     },
     body: {
-      ru: '«{{title}}» прошла модерацию. Торги: {{when}} (время Алматы).',
+      ru: 'Лот «{{title}}» прошёл модерацию. Торги: {{when}} (время Алматы).',
       kk: '«{{title}}» модерациядан өтті. Сауда: {{when}} (Алматы уақыты).',
       en: '“{{title}}” passed moderation. Auction: {{when}} (Almaty time).',
       zh: '“{{title}}”已通过审核。拍卖时间：{{when}}（阿拉木图时间）。',
@@ -81,7 +81,7 @@ export const notifications = {
       ru: 'Нужна доработка карточки',
       kk: 'Карточканы толықтыру қажет',
       en: 'Listing needs changes',
-      zh: '房源需修改',
+      zh: '拍品需修改',
     },
     body: {
       ru: '«{{title}}»: {{reason}}. Исправьте и отправьте снова.',
@@ -92,10 +92,10 @@ export const notifications = {
   },
   LOT_REJECTED: {
     title: {
-      ru: 'Квартира не допущена к торгам',
-      kk: 'Пәтер саудаға жіберілмеді',
+      ru: 'Лот не допущен к торгам',
+      kk: 'Лот саудаға жіберілмеді',
       en: 'Listing rejected',
-      zh: '房源未通过',
+      zh: '拍品未通过审核',
     },
     body: {
       ru: '«{{title}}»: {{reason}}.',
@@ -358,10 +358,10 @@ export const notifications = {
       zh: '账户已封禁',
     },
     body: {
-      ru: 'Вы отказались или не ответили по лоту «{{title}}». Аккаунт заблокирован, квартира на карантине до {{until}}.',
-      kk: 'Сіз «{{title}}» лоты бойынша бас тарттыңыз немесе жауап бермедіңіз. Аккаунт бұғатталды, пәтер {{until}} дейін карантинде.',
-      en: 'You refused or did not reply about lot “{{title}}”. Your account is banned and the flat is on hold until {{until}}.',
-      zh: '您拒绝或未答复拍品“{{title}}”。账户已封禁，房屋至 {{until}} 禁止上架。',
+      ru: 'Вы отказались или не ответили по лоту «{{title}}». Аккаунт заблокирован, актив на карантине до {{until}}.',
+      kk: 'Сіз «{{title}}» лоты бойынша бас тарттыңыз немесе жауап бермедіңіз. Аккаунт бұғатталды, актив {{until}} дейін карантинде.',
+      en: 'You refused or did not reply about lot “{{title}}”. Your account is banned and the asset is on hold until {{until}}.',
+      zh: '您拒绝或未答复拍品“{{title}}”。账户已封禁，该资产至 {{until}} 禁止上架。',
     },
   },
   DEAL_UNDER_REVIEW: {
@@ -442,10 +442,10 @@ export const notifications = {
       zh: '买家未履行交易',
     },
     body: {
-      ru: 'По лоту «{{title}}» вам начислена компенсация {{amount}}. Квартира будет предложена следующему покупателю или вернётся на модерацию.',
-      kk: '«{{title}}» лоты бойынша сізге {{amount}} өтемақы есептелді. Пәтер келесі сатып алушыға ұсынылады немесе модерацияға қайтады.',
-      en: 'Compensation of {{amount}} was credited to you for lot “{{title}}”. The flat will be offered to the next buyer or return to moderation.',
-      zh: '拍品“{{title}}”已向您发放补偿 {{amount}}。房屋将提供给下一位买家或退回审核。',
+      ru: 'По лоту «{{title}}» вам начислена компенсация {{amount}}. Лот будет предложен следующему покупателю или вернётся на модерацию.',
+      kk: '«{{title}}» лоты бойынша сізге {{amount}} өтемақы есептелді. Лот келесі сатып алушыға ұсынылады немесе модерацияға қайтады.',
+      en: 'Compensation of {{amount}} was credited to you for lot “{{title}}”. The lot will be offered to the next buyer or return to moderation.',
+      zh: '拍品“{{title}}”已向您发放补偿 {{amount}}。该拍品将提供给下一位买家或退回审核。',
     },
   },
   DEAL_COMPLETED: {
@@ -492,10 +492,10 @@ export const notifications = {
   },
   BACKUP_OFFER: {
     title: {
-      ru: 'Вам предложена квартира',
-      kk: 'Сізге пәтер ұсынылды',
-      en: 'A flat is offered to you',
-      zh: '向您提供房屋',
+      ru: 'Вам предложен лот',
+      kk: 'Сізге лот ұсынылды',
+      en: 'A lot is offered to you',
+      zh: '向您提供拍品',
     },
     body: {
       ru: 'Победитель не выполнил сделку. Вы можете купить «{{title}}» за {{price}}. Ответьте до {{until}}.',
@@ -520,10 +520,10 @@ export const notifications = {
   },
   LOT_RELISTED: {
     title: {
-      ru: 'Квартира возвращена на модерацию',
-      kk: 'Пәтер модерацияға қайтарылды',
-      en: 'The flat returned to moderation',
-      zh: '房屋已退回审核',
+      ru: 'Лот возвращён на модерацию',
+      kk: 'Лот модерацияға қайтарылды',
+      en: 'The lot returned to moderation',
+      zh: '拍品已退回审核',
     },
     body: {
       ru: 'Сделка по «{{title}}» не состоялась не по вашей вине. Заявка снова на проверке.',
@@ -663,10 +663,10 @@ export const sms = {
     zh: 'JSO：“{{title}}”交易已完成。需在公证处补缴佣金 {{amount}}。',
   },
   BACKUP_OFFER: {
-    ru: 'JSO: вам предложена квартира «{{title}}» за {{price}}. Ответьте в кабинете до {{until}}.',
-    kk: 'JSO: сізге «{{title}}» пәтері {{price}} сомаға ұсынылды. Кабинетте {{until}} дейін жауап беріңіз.',
-    en: 'JSO: the flat “{{title}}” is offered to you for {{price}}. Reply in your account by {{until}}.',
-    zh: 'JSO：向您提供房屋“{{title}}”，价格 {{price}}。请在 {{until}} 前于个人中心答复。',
+    ru: 'JSO: вам предложен лот «{{title}}» за {{price}}. Ответьте в кабинете до {{until}}.',
+    kk: 'JSO: сізге «{{title}}» лоты {{price}} сомаға ұсынылды. Кабинетте {{until}} дейін жауап беріңіз.',
+    en: 'JSO: the lot “{{title}}” is offered to you for {{price}}. Reply in your account by {{until}}.',
+    zh: 'JSO：向您提供拍品“{{title}}”，价格 {{price}}。请在 {{until}} 前于个人中心答复。',
   },
   BACKUP_OFFER_ACCEPTED: {
     ru: 'JSO: новый покупатель по «{{title}}» за {{price}}. Ответьте в кабинете за {{hours}} ч.',

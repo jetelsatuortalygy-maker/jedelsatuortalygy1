@@ -7,6 +7,7 @@ import { web } from './web';
 import { notifications, sms } from './notifications';
 import { auth } from './auth';
 import { lots } from './lots';
+import { assets } from './assets';
 import { wallet } from './wallet';
 import { auction } from './auction';
 import { deal } from './deal';
@@ -22,6 +23,7 @@ export const messages = {
   sms: { ...sms, ...securitySms },
   auth,
   lots,
+  assets,
   wallet,
   auction,
   deal,

@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import type { BackupOffer, Deal } from '@prisma/client';
-import { dealFee, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type DealStatus } from '@jso/shared';
+import { dealFee, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type AssetCategory, type DealStatus } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { ClockService } from '../../common/clock/clock.service';
 import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { titleOf } from '../wallet/participation.service';
+import { categoryOf } from '../lots/lot-views';
 import { DealService, type DealRole } from './deal.service';
 
 interface Contact {
@@ -25,8 +26,13 @@ export class DealQuery {
   ) {}
 
   private async lotInfo(lotIds: string[], lang: string) {
-    const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true, asset: true } });
-    return new Map(lots.map((l) => [l.id, { title: titleOf(l.translations, lang), city: l.asset.city, addressPublic: l.asset.addressPublic, feeBp: l.feePercentBp }]));
+    const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true } });
+    return new Map(
+      lots.map((l) => [
+        l.id,
+        { title: titleOf(l.translations, lang), category: categoryOf(l), city: l.city, addressPublic: l.addressPublic, feeBp: l.feePercentBp },
+      ]),
+    );
   }
 
   private async contact(userId: string, orgId: string | null): Promise<Contact> {
@@ -52,12 +58,14 @@ export class DealQuery {
     };
   }
 
-  private base(d: Deal, info: { title: string; city: string; addressPublic: string; feeBp: number } | undefined) {
+  private base(d: Deal, info: { title: string; category: AssetCategory; city: string; addressPublic: string; feeBp: number } | undefined) {
     return {
       id: d.id,
       lotId: d.lotId,
       auctionId: d.auctionId,
       lotTitle: info?.title ?? '',
+      /** For the label of the formalization step: notary for real estate, «оформление сделки» otherwise. */
+      category: info?.category ?? 'APARTMENT',
       city: info?.city ?? '',
       addressPublic: info?.addressPublic ?? '',
       priceTenge: d.priceTenge,

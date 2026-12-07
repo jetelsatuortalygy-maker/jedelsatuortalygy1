@@ -1,31 +1,37 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
-import { AUCTION_LIVE, LOT_PUBLIC_FIELDS } from '@jso/shared';
+import { ASSET_CATEGORIES, AUCTION_LIVE, attrFilters, type AssetCategory, type AttrFilter, type CatalogQuery } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { FilesService } from '../files/files.service';
 import { LOT_INCLUDE } from './lots.service';
-import { auctionOf, cardOf, pickTranslation, type LotWithAll } from './lot-views';
+import { auctionOf, pickTranslation, publicCardOf } from './lot-views';
 
 const PAGE = 24;
 const PUBLIC_STATUSES = ['PUBLISHED', 'CLOSED'];
 
-/** Public catalog and lot page: only published data; full address, cadastral number and documents stay private. */
+/** One attribute filter on the lot's card as a Prisma jsonb path condition (`attrs->'year' >= 2018`, `ILIKE '%toy%'`). */
+function attrCondition(f: AttrFilter): Prisma.LotWhereInput {
+  switch (f.op) {
+    case 'gte':
+      return { attrs: { path: [f.key], gte: f.value } };
+    case 'contains':
+      return { attrs: { path: [f.key], string_contains: String(f.value), mode: 'insensitive' } };
+    default:
+      return { attrs: { path: [f.key], equals: f.value } };
+  }
+}
+
+/**
+ * Public catalog and lot page: only published data. Private attributes (cadastral number, VIN, БИН, debtor…), the
+ * full address and documents never leave the server; hidden attributes are absent from the answer (AT29).
+ */
 @Injectable()
 export class CatalogService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly files: FilesService,
   ) {}
-
-  private publicFields(lot: LotWithAll) {
-    const card = cardOf(lot.asset);
-    const shown = new Set(lot.visibleFields);
-    return Object.fromEntries(LOT_PUBLIC_FIELDS.map((f) => [f, shown.has(f) ? card[f] : null])) as Record<
-      (typeof LOT_PUBLIC_FIELDS)[number],
-      string | number | null
-    >;
-  }
 
   private async photos(lotId: string, take?: number) {
     const rows = await this.prisma.file.findMany({
@@ -42,15 +48,8 @@ export class CatalogService {
     );
   }
 
-  async list(q: {
-    city?: string;
-    rooms?: number;
-    priceMin?: bigint;
-    priceMax?: bigint;
-    status: string;
-    lang: string;
-    page: number;
-  }) {
+  /** Filters shared by the list and the tab counters: public lots, auction status, start price, city. */
+  private baseWhere(q: CatalogQuery): Prisma.LotWhereInput {
     const auction: Prisma.AuctionWhereInput = {
       ...(q.status === 'ALL'
         ? { status: { in: ['SCHEDULED', ...AUCTION_LIVE, 'FINISHED', 'UNSOLD'] } }
@@ -66,13 +65,26 @@ export class CatalogService {
           }
         : {}),
     };
-    const where: Prisma.LotWhereInput = {
+    return {
       status: { in: PUBLIC_STATUSES },
       auction,
-      asset: {
-        ...(q.city ? { city: { equals: q.city, mode: 'insensitive' } } : {}),
-        ...(q.rooms ? { rooms: q.rooms } : {}),
-      },
+      ...(q.city ? { city: { equals: q.city, mode: 'insensitive' } } : {}),
+    };
+  }
+
+  async list(q: CatalogQuery) {
+    const base = this.baseWhere(q);
+    let filters: AttrFilter[] = [];
+    if (q.category) {
+      const r = attrFilters(q.category, q.filters);
+      if (r.invalid.length)
+        throw new DomainError('VALIDATION_FAILED', 400, { issues: r.invalid.map((p) => ({ path: p, message: 'INVALID_VALUE' })) });
+      filters = r.filters;
+    }
+    const where: Prisma.LotWhereInput = {
+      ...base,
+      ...(q.category ? { category: q.category } : {}),
+      ...(filters.length ? { AND: filters.map(attrCondition) } : {}),
     };
     const [total, lots] = await Promise.all([
       this.prisma.lot.count({ where }),
@@ -88,7 +100,7 @@ export class CatalogService {
       lots.map(async (l) => ({
         id: l.id,
         title: pickTranslation(l.translations, q.lang).title,
-        ...this.publicFields(l),
+        ...publicCardOf(l),
         startPriceTenge: l.startPriceTenge,
         depositTiyn: l.depositTiyn,
         auction: auctionOf(l.auction),
@@ -96,6 +108,15 @@ export class CatalogService {
       })),
     );
     return { total, page: q.page, pageSize: PAGE, items };
+  }
+
+  /** Counters for the category tabs: every category, zeros included, in the fixed order of `ASSET_CATEGORIES`. */
+  async categories(q: CatalogQuery): Promise<Array<{ category: AssetCategory; count: number }>> {
+    const base = this.baseWhere(q);
+    const counts = await Promise.all(
+      ASSET_CATEGORIES.map((category) => this.prisma.lot.count({ where: { ...base, category } })),
+    );
+    return ASSET_CATEGORIES.map((category, i) => ({ category, count: counts[i] ?? 0 }));
   }
 
   async card(id: string, lang: string) {
@@ -109,7 +130,7 @@ export class CatalogService {
       title: t.title,
       description: t.description,
       lang: t.lang,
-      ...this.publicFields(lot),
+      ...publicCardOf(lot),
       approvedBaseTenge: lot.approvedBaseTenge,
       startPriceTenge: lot.startPriceTenge,
       depositTiyn: lot.depositTiyn,

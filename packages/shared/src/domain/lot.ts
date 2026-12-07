@@ -58,17 +58,6 @@ export const AUCTION_LIVE: readonly AuctionStatus[] = ['WAIT_FIRST_BID', 'ACTIVE
 /** Statuses in which a lot may still be withdrawn (and only while there are no bids). */
 export const AUCTION_WITHDRAWABLE: readonly AuctionStatus[] = ['SCHEDULED', 'WAIT_FIRST_BID', 'PAUSED'];
 
-/** Card fields an admin can show or hide on the public page. The full address and cadastral number are never public. */
-export const LOT_PUBLIC_FIELDS = [
-  'city',
-  'addressPublic',
-  'areaM2',
-  'rooms',
-  'floor',
-  'floorsTotal',
-] as const;
-export type LotPublicField = (typeof LOT_PUBLIC_FIELDS)[number];
-
 /** Kazakhstan cities for the catalog filter (free text is allowed, this is the suggestion list). */
 export const CITIES = [
   'Алматы',

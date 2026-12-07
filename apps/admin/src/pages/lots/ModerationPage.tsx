@@ -1,14 +1,17 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Badge, Money, PageTitle, Table, Td, formatDateTime } from '@jso/ui';
+import { useState } from 'react';
+import { AssetKind, Badge, CategorySelect, Money, PageTitle, Table, Td, formatDateTime, useAssetSummary } from '@jso/ui';
+import type { AssetCategory } from '@jso/shared';
 import { api } from '../../lib/api';
 
 interface QueueRow {
   id: string;
   title: string;
+  category: AssetCategory;
   city: string;
-  rooms: number;
+  attrs: Record<string, unknown>;
   proposedBaseTenge: number;
   submittedAt: string;
   ageHours: number;
@@ -17,17 +20,23 @@ interface QueueRow {
 
 export function ModerationPage() {
   const { t } = useTranslation();
+  const summary = useAssetSummary();
+  const [category, setCategory] = useState<AssetCategory | ''>('');
   const q = useQuery({
-    queryKey: ['admin', 'moderation'],
-    queryFn: () => api.get<QueueRow[]>('/admin/moderation'),
+    queryKey: ['admin', 'moderation', category],
+    queryFn: () => api.get<QueueRow[]>(`/admin/moderation${category ? `?category=${category}` : ''}`),
     refetchInterval: 30_000,
   });
   return (
     <div>
       <PageTitle>{t('lots.admin.queue')}</PageTitle>
+      <div className="mb-3">
+        <CategorySelect className="max-w-xs" value={category} onChange={setCategory} />
+      </div>
       <Table
         head={[
           t('lots.admin.card'),
+          t('assets.ui.kind'),
           t('lots.seller.city'),
           t('lots.seller.base'),
           t('admin.orgs.submitted'),
@@ -38,7 +47,10 @@ export function ModerationPage() {
           <tr key={r.id} className={r.overdue ? 'bg-red-50' : undefined} data-testid="moderation-row">
             <Td>
               <div className="font-medium">{r.title}</div>
-              <div className="text-xs text-slate-500">{t('lots.card.rooms', { n: r.rooms })}</div>
+              <div className="text-xs text-slate-500">{summary(r.category, r.attrs)}</div>
+            </Td>
+            <Td className="whitespace-nowrap">
+              <AssetKind category={r.category} />
             </Td>
             <Td>{r.city}</Td>
             <Td>

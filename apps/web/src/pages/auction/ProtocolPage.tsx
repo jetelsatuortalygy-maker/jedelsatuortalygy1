@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Money, PageTitle, Spinner, Table, Td, currentLang } from '@jso/ui';
-import { formatAlmaty } from '@jso/shared';
+import { formatAlmaty, type AssetCategory } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
@@ -10,6 +10,8 @@ import { NotFoundPage } from '../NotFoundPage';
 export interface Protocol {
   number: string;
   lotTitle: string;
+  /** Kind of asset (absent in protocols made before stage 9 — apartments). */
+  category?: AssetCategory;
   startsAt: string;
   startedAt: string | null;
   finishedAt: string;
@@ -66,6 +68,8 @@ export function ProtocolPage() {
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
               <dt className="text-slate-500">{t('auction.protocol.lot')}</dt>
               <dd>{p.lotTitle}</dd>
+              <dt className="text-slate-500">{t('assets.ui.kind')}</dt>
+              <dd>{t(`assets.category.${p.category ?? 'APARTMENT'}.one`)}</dd>
               <dt className="text-slate-500">{t('auction.protocol.started')}</dt>
               <dd>{formatAlmaty(p.startedAt ?? p.startsAt, true)}</dd>
               <dt className="text-slate-500">{t('auction.protocol.finished')}</dt>

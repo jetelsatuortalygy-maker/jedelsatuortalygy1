@@ -860,6 +860,29 @@
         ]
       }
     },
+    "/api/v1/admin/settings/moderation/checklists/{category}": {
+      "put": {
+        "operationId": "AdminSettingsController_setChecklist",
+        "parameters": [
+          {
+            "name": "category",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/admins": {
       "get": {
         "operationId": "AdminSettingsController_admins",
@@ -2482,6 +2505,20 @@
     "/api/v1/lots": {
       "get": {
         "operationId": "CatalogController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
+    "/api/v1/lots/categories": {
+      "get": {
+        "operationId": "CatalogController_categories",
         "parameters": [],
         "responses": {
           "200": {

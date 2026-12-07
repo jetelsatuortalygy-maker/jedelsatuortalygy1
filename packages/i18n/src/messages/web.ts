@@ -40,10 +40,10 @@ export const web = {
       zh: '平台佣金为成交价的{{pct}}%（卖方自行宣传则为{{selfPct}}%），由卖方支付。',
     },
     sellerDeadline: {
-      ru: 'Продавец отвечает в течение {{hours}} ч после торгов. Отказ или молчание {{banHours}} ч — бессрочный бан и карантин квартиры на {{months}} мес.',
-      kk: 'Сатушы саудадан кейін {{hours}} сағат ішінде жауап береді. Бас тарту немесе {{banHours}} сағат үнсіздік — мерзімсіз бұғаттау және пәтерге {{months}} ай карантин.',
-      en: 'The seller answers within {{hours}} h after the auction. Refusal or {{banHours}} h of silence means a permanent ban and a {{months}}-month quarantine of the flat.',
-      zh: '卖方须在拍卖后{{hours}}小时内答复。拒绝或沉默{{banHours}}小时将被永久封禁，房产隔离{{months}}个月。',
+      ru: 'Продавец отвечает в течение {{hours}} ч после торгов. Отказ или молчание {{banHours}} ч — бессрочный бан и карантин актива на {{months}} мес.',
+      kk: 'Сатушы саудадан кейін {{hours}} сағат ішінде жауап береді. Бас тарту немесе {{banHours}} сағат үнсіздік — мерзімсіз бұғаттау және активке {{months}} ай карантин.',
+      en: 'The seller answers within {{hours}} h after the auction. Refusal or {{banHours}} h of silence means a permanent ban and a {{months}}-month quarantine of the asset.',
+      zh: '卖方须在拍卖后{{hours}}小时内答复。拒绝或沉默{{banHours}}小时将被永久封禁，资产隔离{{months}}个月。',
     },
     notary: {
       ru: 'Остаток цены покупатель платит у нотариуса лично в течение {{days}} дней, в присутствии представителя платформы.',

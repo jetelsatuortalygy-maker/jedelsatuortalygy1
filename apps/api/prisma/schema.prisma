@@ -370,9 +370,11 @@ model File {
   sha256       String
   status       String   @default("READY") // READY | DELETED
   sortOrder    Int      @default(0) @map("sort_order")
+  docType      String?  @map("doc_type") // lot documents: a type from ASSET_DOCS[category]
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([lotId])
+  @@index([lotId, docType])
   @@index([ownerUserId])
   @@map("files")
 }
@@ -398,34 +400,38 @@ model BlacklistedEntity {
   @@map("blacklisted_entities")
 }
 
-// ───────────────────────── Flats, lots, auctions (stage 3) ─────────────────────────
+// ───────────────────────── Assets, lots, auctions (stages 3, 9) ─────────────────────────
 
-/// A flat with a stable id; re-listing (even from another account) reuses the same asset.
+/// The identity of an asset of any category (docs/08 §1): category + registry key, nothing else. Re-listing (even from
+/// another account) reuses the same asset; «one active lot per asset» and quarantine are bound to it.
+/// `registry_key` is computed by the server (`assetRegistryKey`): cadastral number, VIN, БИН or «object:seller» key.
+/// The card (city, addresses, attributes) lives on each lot: sellers of one key never see each other's data (S101).
 model Asset {
-  id              String       @id @default(uuid(7)) @db.Uuid
-  category        String       @default("APARTMENT") // APARTMENT (later: COMMERCIAL, LAND, AUTO)
-  cadastralNumber String       @map("cadastral_number")
-  city            String
-  addressFull     String       @map("address_full")
-  addressPublic   String       @map("address_public")
-  areaM2          Decimal      @map("area_m2") @db.Decimal(8, 2)
-  rooms           Int
-  floor           Int
-  floorsTotal     Int          @map("floors_total")
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  lots            Lot[]
-  quarantines     Quarantine[]
+  id          String       @id @default(uuid(7)) @db.Uuid
+  category    String       @default("APARTMENT") // ASSET_CATEGORIES in packages/shared/src/domain/assets.ts
+  registryKey String       @map("registry_key")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lots        Lot[]
+  quarantines Quarantine[]
 
-  @@unique([category, cadastralNumber])
+  @@unique([category, registryKey])
+  @@unique([id, category]) // target of lots(asset_id, category): a lot's copy of the category always matches
   @@map("assets")
 }
 
-/// One sale cycle of an asset. Status machine: packages/shared/src/domain/lot.ts.
+/// One sale cycle of an asset with its own card: what this seller describes and what was sold stays on the lot.
+/// Status machine: packages/shared/src/domain/lot.ts.
 model Lot {
   id                      String           @id @default(uuid(7)) @db.Uuid
   assetId                 String           @map("asset_id") @db.Uuid
-  asset                   Asset            @relation(fields: [assetId], references: [id])
+  /// Copy of the asset's category for the catalog; immutable (trigger) and equal to the asset's (composite FK).
+  category                String
+  asset                   Asset            @relation(fields: [assetId, category], references: [id, category])
+  city                    String
+  addressFull             String           @default("") @map("address_full") // '' when not given (intangible assets)
+  addressPublic           String           @default("") @map("address_public")
+  attrs                   Json // fields of the category, normalized by assetAttrsSchema
   sellerUserId            String           @map("seller_user_id") @db.Uuid
   seller                  User             @relation(fields: [sellerUserId], references: [id])
   sellerOrgId             String?          @map("seller_org_id") @db.Uuid
@@ -440,7 +446,7 @@ model Lot {
   rulesVersion            Int              @default(1) @map("rules_version")
   sourceLang              String           @default("ru") @map("source_lang")
   moderationChecklistJson Json             @default("{}") @map("moderation_checklist_json")
-  visibleFields           String[]         @default(["city", "addressPublic", "areaM2", "rooms", "floor", "floorsTotal"]) @map("visible_fields")
+  visibleFields           String[]         @map("visible_fields") // set from publicFieldKeys(category) when the lot is created
   rejectionReason         String?          @map("rejection_reason")
   submittedAt             DateTime?        @map("submitted_at") @db.Timestamptz(3)
   publishedAt             DateTime?        @map("published_at") @db.Timestamptz(3)
@@ -456,6 +462,8 @@ model Lot {
   @@index([status])
   @@index([sellerUserId])
   @@index([assetId])
+  @@index([category])
+  @@index([attrs(ops: JsonbPathOps)], type: Gin, map: "lots_attrs_gin")
   @@map("lots")
 }
 
@@ -691,21 +699,21 @@ model AdminTask {
   @@map("admin_tasks")
 }
 
-/// 6-month ban on re-listing a flat after a seller refusal/silence (docs/01 §6).
+/// 6-month ban on re-listing an asset after a seller refusal/silence (docs/01 §6), by asset and by its key.
 model Quarantine {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  assetId         String   @map("asset_id") @db.Uuid
-  asset           Asset    @relation(fields: [assetId], references: [id])
-  cadastralNumber String   @map("cadastral_number")
-  incidentId      String?  @unique @map("incident_id") @db.Uuid
-  reason          String
-  startsAt        DateTime @map("starts_at") @db.Timestamptz(3)
-  endsAt          DateTime @map("ends_at") @db.Timestamptz(3)
-  status          String   @default("ACTIVE") // ACTIVE | LIFTED | EXPIRED
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id          String   @id @default(uuid(7)) @db.Uuid
+  assetId     String   @map("asset_id") @db.Uuid
+  asset       Asset    @relation(fields: [assetId], references: [id])
+  registryKey String   @map("registry_key")
+  incidentId  String?  @unique @map("incident_id") @db.Uuid
+  reason      String
+  startsAt    DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt      DateTime @map("ends_at") @db.Timestamptz(3)
+  status      String   @default("ACTIVE") // ACTIVE | LIFTED | EXPIRED
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   @@index([assetId, status])
-  @@index([cadastralNumber, status])
+  @@index([registryKey, status])
   @@map("quarantines")
 }
 
