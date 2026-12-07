@@ -389,6 +389,47 @@ describe('stage 12: banks', () => {
     expect((await ctx.prisma.participation.findUniqueOrThrow({ where: { id: p.body.id } })).status).toBe('REFUNDED');
   });
 
+  it('the buyer of a pledged flat defaults and there is no runner-up: the new sale cycle keeps the basis, the bank and the waived fee (guide §8)', async () => {
+    const { employee, orgId, adm } = await bankReady();
+    const id = await submitted(employee, flat({ saleBasis: 'PLEDGE' }), PLEDGE_DOCS);
+    await publish(adm, id);
+    const auction = await ctx.prisma.auction.findUniqueOrThrow({ where: { lotId: id } });
+    const buyer = await login(B1);
+    const p = await buyer.post(`/api/v1/auctions/${auction.id}/participation`, { acceptDepositTerms: true, acceptPublicOffer: true }).expect(200);
+    const d = await buyer.post(`/api/v1/participations/${p.body.id}/deposit`, {}, key()).expect(200);
+    await buyer.post(`/api/v1/demo/pay/${String(d.body.redirectUrl).split('/').pop()}`, { action: 'success' }).expect(200);
+    await mvpAuction(ctx, auction.id);
+    const engine = ctx.get(AuctionEngine);
+    ctx.clock.advance(1500);
+    await engine.tick();
+    const started = await ctx.prisma.auction.findUniqueOrThrow({ where: { id: auction.id } });
+    await buyer.post(`/api/v1/auctions/${auction.id}/bids`, { expectedVersion: started.version, amountTenge: Number(started.startPriceTenge) }, key()).expect(201);
+    ctx.clock.advance(50_001);
+    expect(await engine.tick()).toBe(1);
+    await drain(ctx);
+    const deal = await ctx.prisma.deal.findFirstOrThrow({ where: { auctionId: auction.id } });
+    await employee.post(`/api/v1/deals/${deal.id}/agree`, {}, key()).expect(200);
+    // The buyer refuses; two administrators confirm the default. Nobody else bid, so the flat goes back to moderation.
+    await buyer.post(`/api/v1/deals/${deal.id}/refuse/code`, { role: 'BUYER' }).expect(200);
+    await buyer.post(`/api/v1/deals/${deal.id}/buyer-refuse`, { code: await lastCode(ctx, B1[1]) }, key()).expect(200);
+    const r = await adm.post(`/api/v1/admin/deals/${deal.id}/default`, { percent: 100, reason: 'Отказ покупателя' }, key()).expect(200);
+    const a2 = await adminLogin(ctx, '920303300009');
+    await a2.post(`/api/v1/admin/approvals/${r.body.approvalId}/decide`, { approve: true }, key()).expect(200);
+
+    expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id } })).status).toBe('CLOSED');
+    const next = await ctx.prisma.lot.findFirstOrThrow({ where: { previousLotId: id } });
+    expect(next).toMatchObject({ status: 'SUBMITTED', saleBasis: 'PLEDGE', sellerOrgId: orgId, sellerUserId: ids.bank });
+    // Still free of the entry fee, still the bank's pledged property in moderation (with the basis items to tick).
+    expect(await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId: next.id } })).toMatchObject({ status: 'WAIVED', waiveReason: 'BANK', amountTiyn: 0n });
+    const card = (await adm.get(`/api/v1/admin/lots/${next.id}`).expect(200)).body;
+    expect(card).toMatchObject({ saleBasis: 'PLEDGE', seller: { org: { id: orgId, kind: 'BANK' } } });
+    expect((card.saleBasisChecklist as Array<{ id: string }>).map((c) => c.id)).toEqual(['basis_bank_right', 'basis_pledgor_notified']);
+    // A pledged lot keeps the bank status: it cannot be revoked while the new cycle is open.
+    expect((await del(adm, `/api/v1/admin/organizations/${orgId}/bank`, { reason: 'Проверка' }).expect(409)).body.code).toBe('BANK_HAS_ACTIVE_LOTS');
+    await drain(ctx);
+    expect((await ledger().reconcile()).ok).toBe(true);
+  });
+
   it('the admin changes the basis of a lot in moderation with a reason; the old basis items are cleared and the new documents are asked', async () => {
     const { employee, adm } = await bankReady();
     const id = await submitted(employee, flat({ saleBasis: 'PLEDGE' }), PLEDGE_DOCS);
