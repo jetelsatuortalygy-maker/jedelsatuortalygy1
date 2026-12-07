@@ -648,9 +648,11 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
   const { t } = useTranslation();
   const errText = useErrorText();
   const defaults = lot.auctionDefaults;
+  const stopBefore = (start: Date) => new Date(start.getTime() - defaults.admissionStopHours * 3_600_000);
   const tomorrow = new Date(Date.now() + 86_400_000);
   tomorrow.setUTCHours(10, 0, 0, 0); // 15:00 Almaty
-  const stopBefore = (start: Date) => new Date(start.getTime() - defaults.admissionStopHours * 3_600_000);
+  // Late in the evening the stop of applications for tomorrow's session is already near or behind: offer the day after.
+  if (stopBefore(tomorrow).getTime() < Date.now() + 2 * 3_600_000) tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
   const [base, setBase] = useState(String(lot.proposedBaseTenge));
   const selfAdsEnabled = lot.pricing.selfAdsEnabled;
   const [selfAds, setSelfAds] = useState(selfAdsEnabled && lot.selfAdvertising);

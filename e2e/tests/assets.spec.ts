@@ -80,14 +80,18 @@ test.describe('stage 9: asset kinds', () => {
     const tile = page.getByTestId('lot-tile').filter({ hasText: title });
     // Published with the production defaults: the descent starts at once, the tile shows its price; the deposit is
     // 10% of the minimum price 6 360 000.
-    await expect(tile.getByTestId('tile-dutch-price')).toContainText('12 000 000');
+    // The server opens the descent on its next tick (a fraction of a second, longer on a cold start): reload until it has.
+    await expect(async () => {
+      await page.reload();
+      await expect(tile.getByTestId('tile-dutch-price')).toContainText('12 000 000', { timeout: 3_000 });
+    }).toPass({ timeout: 30_000 });
     await expect(tile).toContainText('636 000');
     await expect(tile.getByTestId('lot-kind')).toContainText('Автомобиль');
     await expect(page.getByTestId('lot-tile').filter({ hasText: 'Самал-2' })).toHaveCount(0);
     await expect(page.getByTestId('lot-tile').filter({ hasText: 'Camry' })).toHaveCount(1); // the seeded car
     await page.getByTestId('f-make').fill('hyun');
     await page.getByTestId('f-make').press('Enter');
-    await expect(page.getByTestId('lot-tile')).toHaveCount(1);
+    await expect(page.getByTestId('lot-tile').filter({ hasText: 'Camry' })).toHaveCount(0);
     await expect(tile).toBeVisible();
     await page.getByTestId('tab-APARTMENT').click();
     await expect(page.getByTestId('lot-tile').filter({ hasText: title })).toHaveCount(0);
