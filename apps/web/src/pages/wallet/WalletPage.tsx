@@ -51,9 +51,11 @@ export function WalletPage() {
           {(w.data?.holds ?? []).map((x) => (
             <li key={x.holdRef} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
-                <div className="text-slate-500">{t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : x.kind === 'PAYOUT' ? 'security.payout.holdLabel' : 'wallet.page.holdParticipation')}</div>
+                <div className="text-slate-500">
+                  {t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : x.kind === 'PAYOUT' ? 'security.payout.holdLabel' : x.kind === 'LISTING_FEE' ? 'fee.holdLabel' : 'wallet.page.holdParticipation')}
+                </div>
                 {x.lotId ? (
-                  <Link to={`/lots/${x.lotId}`} className="font-medium text-brand-700">
+                  <Link to={x.kind === 'LISTING_FEE' ? `/cabinet/lots/${x.lotId}` : `/lots/${x.lotId}`} className="font-medium text-brand-700">
                     {x.lotTitle}
                   </Link>
                 ) : (
@@ -66,6 +68,8 @@ export function WalletPage() {
                     <Badge tone="blue">{t(`deal.status.${x.status}`)}</Badge>
                   ) : x.kind === 'PAYOUT' ? (
                     <Badge tone={payoutTone(x.status)}>{t(`security.payoutStatus.${x.status}`)}</Badge>
+                  ) : x.kind === 'LISTING_FEE' ? (
+                    <Badge tone="green">{t(`fee.state.${x.status}`)}</Badge>
                   ) : (
                     <Badge tone={partTone(x.status)}>{t(`wallet.participationStatus.${x.status}`)}</Badge>
                   ))}
@@ -84,10 +88,10 @@ export function WalletPage() {
           {(h.data?.items ?? []).map((e) => (
             <tr key={e.id} data-testid="wallet-entry">
               <Td className="whitespace-nowrap">{formatDateTime(e.at)}</Td>
-              <Td>{t(`wallet.entryType.${e.type}`)}</Td>
+              <Td>{e.type === 'LISTING_FEE_FORFEIT' && e.amountTiyn > 0 ? t('fee.compensationEntry') : t(`wallet.entryType.${e.type}`)}</Td>
               <Td>
                 {e.lotId ? (
-                  <Link to={`/lots/${e.lotId}`} className="text-brand-700">
+                  <Link to={e.kind === 'LISTING_FEE' && e.type !== 'LISTING_FEE_FORFEIT' ? `/cabinet/lots/${e.lotId}` : `/lots/${e.lotId}`} className="text-brand-700">
                     {e.lotTitle}
                   </Link>
                 ) : (

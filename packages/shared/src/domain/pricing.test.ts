@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
-import { deposit, fee, nextBid, penaltySplit, settleFee, startPrice } from './pricing';
+import { DEFAULT_PRICING, deposit, fee, nextBid, penaltySplit, settleFee, startPrice } from './pricing';
 import { ceilDiv, formatTenge, formatTiyn, tengeToTiyn, tiynToTenge } from './money';
 
 describe('pricing (docs/01 examples)', () => {
@@ -21,9 +21,9 @@ describe('pricing (docs/01 examples)', () => {
     expect(deposit(15_900_001n)).toBe(tengeToTiyn(1_590_001n));
   });
 
-  it('fee 5% / 2% rounded up to tenge', () => {
+  it('fee 5% / 2% rounded up to tenge (2% only with the hidden option switched on, D19)', () => {
     expect(fee(16_868_310n, false)).toBe(tengeToTiyn(843_416n));
-    expect(fee(16_868_310n, true)).toBe(tengeToTiyn(337_367n)); // 337 366.2 → 337 367
+    expect(fee(16_868_310n, true, { ...DEFAULT_PRICING, selfAdsEnabled: true })).toBe(tengeToTiyn(337_367n)); // 337 366.2 → 337 367
   });
 
   it('example: seller receives 746 584 ₸, buyer pays 15 278 310 ₸ at notary', () => {

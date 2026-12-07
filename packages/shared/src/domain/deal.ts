@@ -99,13 +99,26 @@ export function depositToSellerPostings(buyerId: string, participationId: string
   ];
 }
 
-/** Completion: fee to the platform, the rest becomes available to the seller; an uncovered fee is a seller debt. */
-export function completionPostings(sellerId: string, dealId: string, depositTiyn: bigint, feeTiyn: bigint): PostingInput[] {
+/**
+ * Completion (docs/08 §2.3), one `FEE_CHARGE` entry: the deposit (hold = deal) and the seller's entry fee
+ * (hold = fee id) leave the frozen balance, the fee goes to the platform, the rest of both becomes available to the
+ * seller; an uncovered fee is a seller debt. Without `listing` (no fee or a waived one) it is the MVP entry.
+ */
+export function completionPostings(
+  sellerId: string,
+  dealId: string,
+  depositTiyn: bigint,
+  feeTiyn: bigint,
+  listing?: { feeId: string; amountTiyn: bigint },
+): PostingInput[] {
   if (depositTiyn <= 0n) throw new Error('deposit must be positive');
-  const s = settleFee(depositTiyn, feeTiyn);
+  const listingTiyn = listing?.amountTiyn ?? 0n;
+  const s = settleFee(depositTiyn, feeTiyn, listingTiyn);
   const out: PostingInput[] = [{ account: { owner: 'USER', userId: sellerId, kind: 'FROZEN' }, amountTiyn: -depositTiyn, holdRef: dealId }];
+  if (listing && listingTiyn > 0n) out.push({ account: { owner: 'USER', userId: sellerId, kind: 'FROZEN' }, amountTiyn: -listingTiyn, holdRef: listing.feeId });
   if (feeTiyn > 0n) out.push({ account: { owner: 'PLATFORM', kind: 'PLATFORM_REVENUE' }, amountTiyn: feeTiyn });
-  if (s.sellerReleased > 0n) out.push({ account: { owner: 'USER', userId: sellerId, kind: 'AVAILABLE' }, amountTiyn: s.sellerReleased });
+  const released = s.sellerReleased + s.listingReturned;
+  if (released > 0n) out.push({ account: { owner: 'USER', userId: sellerId, kind: 'AVAILABLE' }, amountTiyn: released });
   if (s.sellerDebt > 0n) out.push({ account: { owner: 'PLATFORM', kind: 'SELLER_FEE_DEBT' }, amountTiyn: -s.sellerDebt });
   return out;
 }

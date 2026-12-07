@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { ASSET_CATEGORIES, ASSET_FIELDS, publicFieldKeys, requiredDocTypes, type AssetCategory } from '@jso/shared';
-import { adminLogin, agentFor, drain, flushRedis, loginAs, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
+import { adminLogin, agentFor, drain, flushRedis, loginAs, payListingFee, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
 import { renderProtocolPdf } from '../src/modules/auctions/protocol.pdf';
 import { CryptoService } from '../src/common/crypto/crypto.service';
 import { seedDemoDeal } from '../src/seed/demo-deal';
@@ -111,6 +111,7 @@ describe('stage 9: asset categories end to end', () => {
       await a.post(`/api/v1/seller/lots/${id}/files`, { fileId: await upload(a, 'PHOTO', jpeg, 'p.jpg') }).expect(201);
     for (const docType of requiredDocTypes(body.category))
       await a.post(`/api/v1/seller/lots/${id}/files`, { fileId: await upload(a, 'OWNERSHIP_DOC', pdf, `${docType}.pdf`), docType }).expect(201);
+    await payListingFee(a, id);
     await a.post(`/api/v1/seller/lots/${id}/submit`).expect(200);
     return id;
   }
@@ -222,6 +223,12 @@ describe('stage 9: asset categories end to end', () => {
       .expect(400)
       .expect((r) => expect(r.body.details.missing).toEqual(['debt_statement']));
     await s.post(`/api/v1/seller/lots/${debt}/files`, { fileId: await upload(s, 'OWNERSHIP_DOC', pdf, 'd.pdf'), docType: 'debt_statement' }).expect(201);
+    // the last step: the seller's entry fee (500 000 ₸ for a debt, the default amount)
+    await s
+      .post(`/api/v1/seller/lots/${debt}/submit`)
+      .expect(400)
+      .expect((r) => expect(r.body).toMatchObject({ code: 'LISTING_FEE_REQUIRED', details: { amountTiyn: 50_000_000 } }));
+    await payListingFee(s, debt);
     await s.post(`/api/v1/seller/lots/${debt}/submit`).expect(200);
   });
 

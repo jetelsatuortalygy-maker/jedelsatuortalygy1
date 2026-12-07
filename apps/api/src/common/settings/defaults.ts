@@ -1,10 +1,12 @@
 import {
   ASSET_CATEGORIES,
   DEFAULT_DEADLINES,
+  DEFAULT_LISTING_FEE,
   DEFAULT_PRICING,
   type AssetCategory,
   type ChecklistItem,
   type DeadlineParams,
+  type ListingFeeSettings,
   type PricingParams,
 } from '@jso/shared';
 import { assetChecklistDefaults } from '@jso/i18n';
@@ -22,6 +24,8 @@ export interface PlatformSettings {
   };
   /** Checklists by asset category (docs/08 §1.4); the MVP key `checklist` is read as `checklists.APARTMENT`. */
   moderation: { slaHours: number; checklists: Record<AssetCategory, ChecklistItem[]> };
+  /** The seller's entry fee (docs/08 §2). */
+  listingFee: ListingFeeSettings;
 }
 
 export const DEFAULT_SETTINGS: PlatformSettings = {
@@ -33,6 +37,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
     slaHours: 8,
     checklists: Object.fromEntries(ASSET_CATEGORIES.map((c) => [c, assetChecklistDefaults(c)])) as Record<AssetCategory, ChecklistItem[]>,
   },
+  listingFee: DEFAULT_LISTING_FEE,
 };
 
 export type SettingsKey = keyof PlatformSettings;

@@ -75,7 +75,23 @@ interface Person {
 
 export interface AdminDeal extends AdminDealBase {
   serverTime: string;
-  money: { depositTiyn: number | null; feeBp: number; feeTiyn: number; sellerNetTiyn: number | null; feeDebtTiyn: number | null; feeDebtPaid: boolean; remainderTiyn: number | null };
+  money: {
+    depositTiyn: number | null;
+    feeBp: number;
+    feeTiyn: number;
+    /** The seller's entry fee counted towards the fee, and the split of the fee (docs/08 §2.3). */
+    listingFeeTiyn: number | null;
+    feeFromListingTiyn: number | null;
+    feeFromDepositTiyn: number | null;
+    listingReturnedTiyn: number | null;
+    sellerNetTiyn: number | null;
+    feeDebtTiyn: number | null;
+    feeDebtPaid: boolean;
+    remainderTiyn: number | null;
+    /** The seller refused or stayed silent: the kept entry fee and the winner's share of it. */
+    listingFeeForfeitedTiyn: number | null;
+    compensationTiyn: number | null;
+  };
   buyer: Person & { pseudonymNo: number | null; participationStatus: string | null };
   seller: Person & { company: string | null };
   buyerRefusedAt: string | null;

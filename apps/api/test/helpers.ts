@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -158,4 +159,16 @@ export async function adminLogin(ctx: TestCtx, iin: string): Promise<Agent> {
   const v = await a.post('/api/v1/admin/auth/verify', { iin, code: '000000' }).expect(200);
   await a.post('/api/v1/admin/auth/mfa', { mfaToken: v.body.mfaToken, totp: '000000' }).expect(200);
   return a;
+}
+
+/**
+ * Pays the seller's entry fee of a draft through the payment simulator (docs/08 §2) — the fast way for tests that
+ * need a lot in moderation. The fee is never switched off globally in tests. Returns the payment id (null: waived).
+ */
+export async function payListingFee(seller: Agent, lotId: string): Promise<string | null> {
+  const r = await seller.post(`/api/v1/lots/${lotId}/listing-fee/pay`, {}, { 'Idempotency-Key': randomUUID() }).expect(200);
+  if (!r.body.redirectUrl) return null;
+  const simId = String(r.body.redirectUrl).split('/').pop();
+  await seller.post(`/api/v1/demo/pay/${simId}`, { action: 'success' }).expect(200);
+  return r.body.paymentId as string;
 }

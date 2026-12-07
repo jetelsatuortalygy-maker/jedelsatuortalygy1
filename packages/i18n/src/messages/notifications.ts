@@ -180,10 +180,10 @@ export const notifications = {
   },
   REFUND_FAILED: {
     title: {
-      ru: 'Возврат задатка не прошёл',
-      kk: 'Кепілақы қайтарылмады',
-      en: 'Deposit refund failed',
-      zh: '保证金退还失败',
+      ru: 'Возврат на карту не прошёл',
+      kk: 'Картаға қайтару өтпеді',
+      en: 'Card refund failed',
+      zh: '退回银行卡失败',
     },
     body: {
       ru: 'Банк отклонил возврат {{amount}}. Нужна повторная попытка в разделе «Платежи и возвраты».',
@@ -484,10 +484,10 @@ export const notifications = {
       zh: '交易已完成：需补缴佣金',
     },
     body: {
-      ru: 'Комиссия {{fee}} по «{{title}}» больше задатка. Долг {{amount}} оплачивается у нотариуса.',
-      kk: '«{{title}}» бойынша {{fee}} комиссия кепілақыдан көп. {{amount}} қарыз нотариуста төленеді.',
-      en: 'The fee {{fee}} for “{{title}}” is larger than the deposit. The debt of {{amount}} is paid at the notary.',
-      zh: '“{{title}}”的佣金 {{fee}} 高于保证金。欠款 {{amount}} 须在公证处支付。',
+      ru: 'Комиссия {{fee}} по «{{title}}» больше задатка и взноса продавца. Долг {{amount}} оплачивается у нотариуса.',
+      kk: '«{{title}}» бойынша {{fee}} комиссия кепілақы мен сатушы жарнасынан көп. {{amount}} қарыз нотариуста төленеді.',
+      en: 'The fee {{fee}} for “{{title}}” is larger than the deposit and the seller entry fee. The debt of {{amount}} is paid at the notary.',
+      zh: '“{{title}}”的佣金 {{fee}} 高于保证金与卖方入场费之和。欠款 {{amount}} 须在公证处支付。',
     },
   },
   BACKUP_OFFER: {
@@ -530,6 +530,104 @@ export const notifications = {
       kk: '«{{title}}» бойынша мәміле сіздің кінәңізсіз өтпеді. Өтінім қайтадан тексеруде.',
       en: 'The deal for “{{title}}” failed through no fault of yours. Your application is under review again.',
       zh: '“{{title}}”交易失败，并非您的责任。申请已重新进入审核。',
+    },
+  },
+  LISTING_FEE_PAID: {
+    title: {
+      ru: 'Взнос продавца оплачен',
+      kk: 'Сатушы жарнасы төленді',
+      en: 'Seller entry fee paid',
+      zh: '卖方入场费已支付',
+    },
+    body: {
+      ru: 'Взнос {{amount}} по лоту «{{title}}» получен и заморожен на вашем балансе. Теперь лот можно отправить на модерацию.',
+      kk: '«{{title}}» лоты бойынша {{amount}} жарна алынып, балансыңызда бұғатталды. Енді лотты модерацияға жіберуге болады.',
+      en: 'The entry fee of {{amount}} for the lot “{{title}}” is received and frozen on your balance. You can now submit the lot for moderation.',
+      zh: '拍品“{{title}}”的入场费 {{amount}} 已收到并冻结在您的余额中。现在可以提交审核。',
+    },
+  },
+  LISTING_FEE_PAYMENT_FAILED: {
+    title: {
+      ru: 'Оплата взноса продавца не прошла',
+      kk: 'Сатушы жарнасының төлемі өтпеді',
+      en: 'Seller entry fee payment failed',
+      zh: '卖方入场费支付未成功',
+    },
+    body: {
+      ru: 'Лот «{{title}}». Деньги не списаны, попробуйте ещё раз.',
+      kk: '«{{title}}» лоты. Ақша есептен шығарылмады, қайталап көріңіз.',
+      en: 'Lot “{{title}}”. No money was charged, please try again.',
+      zh: '拍品“{{title}}”。未扣款，请重试。',
+    },
+  },
+  LISTING_FEE_REFUNDED: {
+    title: {
+      ru: 'Взнос продавца возвращается',
+      kk: 'Сатушы жарнасы қайтарылып жатыр',
+      en: 'Seller entry fee is being returned',
+      zh: '卖方入场费正在退还',
+    },
+    body: {
+      ru: 'Возвращаем взнос {{amount}} на вашу карту. Лот «{{title}}».',
+      kk: '{{amount}} жарнаны картаңызға қайтарып жатырмыз. Лот «{{title}}».',
+      en: 'We are returning the entry fee of {{amount}} to your card. Lot “{{title}}”.',
+      zh: '正在将入场费 {{amount}} 退回您的银行卡。拍品“{{title}}”。',
+    },
+  },
+  LISTING_FEE_REFUND_DONE: {
+    title: {
+      ru: 'Взнос продавца возвращён',
+      kk: 'Сатушы жарнасы қайтарылды',
+      en: 'Seller entry fee refunded',
+      zh: '卖方入场费已退还',
+    },
+    body: {
+      ru: 'Банк подтвердил возврат взноса {{amount}}. Лот «{{title}}».',
+      kk: 'Банк {{amount}} жарнаның қайтарылғанын растады. Лот «{{title}}».',
+      en: 'The bank confirmed the refund of the entry fee of {{amount}}. Lot “{{title}}”.',
+      zh: '银行已确认退还入场费 {{amount}}。拍品“{{title}}”。',
+    },
+  },
+  LISTING_FEE_FORFEITED: {
+    title: {
+      ru: 'Взнос продавца удержан',
+      kk: 'Сатушы жарнасы ұсталды',
+      en: 'Seller entry fee kept',
+      zh: '卖方入场费已扣留',
+    },
+    body: {
+      ru: 'Продажа «{{title}}» не состоялась по вашей инициативе, поэтому взнос {{amount}} не возвращается.',
+      kk: '«{{title}}» сатылымы сіздің бастамаңызбен өтпеді, сондықтан {{amount}} жарна қайтарылмайды.',
+      en: 'The sale of “{{title}}” did not happen at your initiative, so the entry fee of {{amount}} is not returned.',
+      zh: '“{{title}}”因您的原因未能成交，入场费 {{amount}} 不予退还。',
+    },
+  },
+  LISTING_FEE_APPLIED: {
+    title: {
+      ru: 'Взнос засчитан в комиссию',
+      kk: 'Жарна комиссияға есептелді',
+      en: 'Entry fee counted towards the fee',
+      zh: '入场费已抵扣佣金',
+    },
+    body: {
+      ru: '«{{title}}»: комиссия {{fee}}. Из взноса: {{fromListing}}, из задатка: {{fromDeposit}}. К выводу: {{amount}}.',
+      kk: '«{{title}}»: комиссия {{fee}}. Жарнадан: {{fromListing}}, кепілақыдан: {{fromDeposit}}. Шығаруға: {{amount}}.',
+      en: '“{{title}}”: fee {{fee}}. From the entry fee: {{fromListing}}, from the deposit: {{fromDeposit}}. Available for withdrawal: {{amount}}.',
+      zh: '“{{title}}”：佣金 {{fee}}。入场费抵扣：{{fromListing}}，保证金抵扣：{{fromDeposit}}。可提现：{{amount}}。',
+    },
+  },
+  SELLER_REFUSAL_COMPENSATION: {
+    title: {
+      ru: 'Вам начислена компенсация',
+      kk: 'Сізге өтемақы есептелді',
+      en: 'Compensation credited',
+      zh: '已向您发放补偿',
+    },
+    body: {
+      ru: 'Продавец «{{title}}» отказался от сделки. Вам начислена компенсация {{amount}} — она доступна к выводу в кошельке.',
+      kk: '«{{title}}» сатушысы мәміледен бас тартты. Сізге {{amount}} өтемақы есептелді — ол әмиянда шығаруға қолжетімді.',
+      en: 'The seller of “{{title}}” refused the deal. You have been credited {{amount}} in compensation, available for withdrawal in your wallet.',
+      zh: '“{{title}}”的卖方拒绝成交。已向您发放补偿 {{amount}}，可在钱包中提现。',
     },
   },
 } satisfies MessageTree;

@@ -14,7 +14,11 @@ const SECOND = 16_377_000;
 const THIRD = 16_868_310;
 const DEPOSIT = 159_000_000; // tiyn
 const FEE = 84_341_600;
-const NET = DEPOSIT - FEE; // 746 584 ₸
+/** The seller's entry fee of the published flat counts towards the fee (docs/08 §2.3). */
+const LFEE = 50_000_000;
+const NET = DEPOSIT - (FEE - LFEE); // 1 246 584 ₸
+/** The seller's other flat (in moderation) keeps its entry fee frozen throughout. */
+const MOD = 50_000_000n;
 const HOUR = 3_600_000;
 const CARD = '4400430000000007'; // passes the Luhn check
 
@@ -101,7 +105,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     await buyer.post(`/api/v1/deals/${dealId}/confirm`, {}, key()).expect(200);
     await adm.post(`/api/v1/admin/deals/${dealId}/complete`, { paymentChecked: true, documentsChecked: true }, key()).expect(200);
     await drain(ctx);
-    expect(await balances('seller')).toEqual({ availableTiyn: BigInt(NET), frozenTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: BigInt(NET), frozenTiyn: MOD });
     return { dealId, seller };
   }
 
@@ -168,7 +172,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     // The code is bound to the amount: a code for one amount does not confirm another.
     const c = await code(s, '/api/v1/me/payouts/code', SELLER[1], { amountTiyn: String(NET) });
     const sms = await ctx.prisma.demoSms.findFirstOrThrow({ where: { phone: SELLER[1] }, orderBy: { createdAt: 'desc' } });
-    expect(sms.text).toMatch(/746\s584/);
+    expect(sms.text).toMatch(/1\s246\s584/);
     expect((await s.post('/api/v1/me/payouts', { amountTiyn: String(NET - 100_00), code: c }, key()).expect(400)).body.code).toMatch(/OTP_/);
     expect((await s.post('/api/v1/me/payouts', { amountTiyn: String(NET + 50), code: c }, key()).expect(400)).body.code).toBe('VALIDATION_FAILED');
     expect((await s.post('/api/v1/me/payouts/code', { amountTiyn: String(NET + 100_00) }).expect(409)).body.code).toBe('PAYOUT_INSUFFICIENT_FUNDS');
@@ -181,8 +185,10 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     expect((await s.post('/api/v1/me/payouts', body, k).expect(200)).body.id).toBe(p.body.id);
     expect(await ctx.prisma.payout.count()).toBe(1);
     const payoutId = p.body.id as string;
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(NET) });
-    expect((await s.get('/api/v1/me/wallet').expect(200)).body.holds).toEqual([expect.objectContaining({ holdRef: payoutId, kind: 'PAYOUT', amountTiyn: NET })]);
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(NET) + MOD });
+    const holds = (await s.get('/api/v1/me/wallet').expect(200)).body.holds;
+    expect(holds).toHaveLength(2);
+    expect(holds).toEqual(expect.arrayContaining([expect.objectContaining({ holdRef: payoutId, kind: 'PAYOUT', amountTiyn: NET }), expect.objectContaining({ kind: 'LISTING_FEE', amountTiyn: Number(MOD) })]));
     // Nothing left to ask for a second time.
     expect((await s.post('/api/v1/me/payouts/code', { amountTiyn: '10000' }).expect(409)).body.code).toBe('PAYOUT_INSUFFICIENT_FUNDS');
     // A stranger cannot cancel or see it.
@@ -222,7 +228,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     const sent = await ctx.prisma.payout.findUniqueOrThrow({ where: { id: payoutId } });
     expect(sent).toMatchObject({ status: 'SENT', approvalId: ap.body.approvalId });
     expect(sent.providerPayoutId).toBeTruthy();
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: MOD });
     const entry = await ctx.prisma.journalEntry.findFirstOrThrow({ where: { type: 'PAYOUT', refId: payoutId } });
     expect(entry).toMatchObject({ createdBy: ids.admin1, approvedBy: ids.admin2 });
     expect(await ctx.prisma.journalEntry.count({ where: { type: 'PAYOUT' } })).toBe(1);
@@ -276,7 +282,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     expect(await ctx.prisma.journalEntry.count({ where: { type: 'PAYOUT_HOLD' } })).toBe(4);
     expect(await ctx.prisma.journalEntry.count({ where: { type: 'PAYOUT_RELEASE' } })).toBe(4);
     expect(await ctx.prisma.journalEntry.count({ where: { type: 'PAYOUT' } })).toBe(0);
-    expect(await balances('seller')).toEqual({ availableTiyn: BigInt(NET), frozenTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: BigInt(NET), frozenTiyn: MOD });
     await reconciled();
   });
 
@@ -312,7 +318,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     await s.get('/api/v1/me/payouts').expect(401);
     expect(ban.body.status).toBe('ACTIVE');
     await a2.post(`/api/v1/admin/payouts/${id}/reject`, { reason: 'Владелец заблокирован' }, key()).expect(200);
-    expect(await balances('seller')).toEqual({ availableTiyn: BigInt(NET), frozenTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: BigInt(NET), frozenTiyn: MOD });
     await reconciled();
   });
 
@@ -442,7 +448,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     await s2.post(`/api/v1/deals/${dealId}/confirm`, {}, key()).expect(200);
     await b2.post(`/api/v1/deals/${dealId}/confirm`, {}, key()).expect(200);
     expect((await a1.post(`/api/v1/admin/deals/${dealId}/complete`, { paymentChecked: true, documentsChecked: true }, key()).expect(409)).body.code).toBe('DISPUTE_OPEN');
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT) });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT + LFEE) + MOD });
 
     // The admin resolves; the parties cannot.
     await b2.post(`/api/v1/admin/disputes/${disputeId}/resolve`, { resolution: 'сам решу' }, key()).expect(401);

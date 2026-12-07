@@ -22,6 +22,7 @@ import {
   reasonSchema,
   translationsSchema,
   updateLotSchema,
+  withdrawLotSchema,
   ASSET_CATEGORIES,
   LOT_STATUSES,
 } from '@jso/shared';
@@ -220,7 +221,8 @@ export class AdminLotsController {
     @Body() body: unknown,
     @Client() c: ClientInfo,
   ) {
-    return this.lots.withdraw(a.userId, id, reasonSchema.parse(body).reason, c.ip);
+    const dto = withdrawLotSchema.parse(body);
+    return this.lots.withdraw(a.userId, id, dto.reason, c.ip, dto.refundListingFee);
   }
 
   @Get('calendar')

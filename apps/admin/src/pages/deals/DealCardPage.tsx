@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, Field, Input, Modal, Money, PageTitle, Spinner, Textarea, currentLang, formatDateTime, newIdempotencyKey, useErrorText, useMeta } from '@jso/ui';
-import { almatyInputToDate, dateToAlmatyInput } from '@jso/shared';
+import { almatyInputToDate, dateToAlmatyInput, formatTiyn } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useAdminMe } from '../../lib/auth';
 import { useReasonDialog } from '../../lib/useReason';
@@ -312,6 +312,32 @@ export function DealCardPage() {
           <Row label={t('deal.page.fee', { percent: m.feeBp / 100 })} testid="deal-fee">
             <Money tiyn={m.feeTiyn} />
           </Row>
+          {(m.listingFeeTiyn ?? 0) > 0 && (
+            <>
+              <Row label={t('fee.deal.fromListing')} testid="deal-fee-from-listing">
+                <Money tiyn={m.feeFromListingTiyn ?? 0} />
+              </Row>
+              {m.feeFromDepositTiyn !== null && (
+                <Row label={t('fee.deal.fromDeposit')} testid="deal-fee-from-deposit">
+                  <Money tiyn={m.feeFromDepositTiyn} />
+                </Row>
+              )}
+              {(m.listingReturnedTiyn ?? 0) > 0 && (
+                <Row label={t('fee.deal.listingReturned')}>
+                  <Money tiyn={m.listingReturnedTiyn ?? 0} />
+                </Row>
+              )}
+            </>
+          )}
+          {(m.listingFeeForfeitedTiyn ?? 0) > 0 && (
+            <div className="my-2 rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn" data-testid="deal-fee-kept">
+              {t('fee.admin.dealKept', {
+                amount: formatTiyn(BigInt(m.listingFeeForfeitedTiyn ?? 0)),
+                buyer: formatTiyn(BigInt(m.compensationTiyn ?? 0)),
+                platform: formatTiyn(BigInt((m.listingFeeForfeitedTiyn ?? 0) - (m.compensationTiyn ?? 0))),
+              })}
+            </div>
+          )}
           {m.sellerNetTiyn !== null && (!d.closed || d.status === 'COMPLETED') && (
             <Row label={t('deal.admin.toSeller')} testid="deal-net">
               <Money tiyn={m.sellerNetTiyn} />

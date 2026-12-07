@@ -27,7 +27,7 @@
 | `legal_documents` | type, version, lang, body_md, effective_from | UNIQUE(type,version,lang) |
 | `consents` | user_id, document_type, version, lang, accepted_at, ip | |
 | `operator_settings` | key, value_json, updated_by | (реквизиты ТОО, контакты поддержки) |
-| `platform_settings` | key, value_json, version, updated_by | (проценты, сроки — `docs/01`; `moderation.checklists` — чек-листы по категориям, старый `moderation.checklist` читается как `APARTMENT`) |
+| `platform_settings` | key, value_json, version, updated_by | (проценты, сроки — `docs/01`; `moderation.checklists` — чек-листы по категориям, старый `moderation.checklist` читается как `APARTMENT`; этап 10: `listingFee` {enabled, defaultTenge, byCategory (карта сохраняется целиком), refusalToBuyerBp, exemptBanks}, `pricing.selfAdsEnabled`) |
 
 ## Активы, лоты, аукционы
 
@@ -52,10 +52,11 @@
 | Таблица | Поля | Ограничения |
 |---|---|---|
 | `ledger_accounts` | id, owner_type (`USER`/`PLATFORM`/`EXTERNAL`), owner_id?, kind (`AVAILABLE`/`FROZEN`/`PLATFORM_REVENUE`/`PSP_CLEARING`/`SELLER_FEE_DEBT`), currency `KZT`, balance_tiyn (кэш) | UNIQUE(owner_type, owner_id, kind) |
-| `journal_entries` | id, type (`DEPOSIT_IN`/`DEPOSIT_REFUND`/`DEPOSIT_TO_SELLER`/`FEE_CHARGE`/`PENALTY_SPLIT`/`PAYOUT`/`ADJUSTMENT`), ref_type, ref_id, idempotency_key, created_by, approved_by?, memo | UNIQUE(idempotency_key) |
-| `postings` | id, entry_id, account_id, amount_tiyn (±), hold_ref (participation/deal id для заморозок) | |
-| `payments` | id, user_id, participation_id, provider, provider_payment_id, amount_tiyn, status (`CREATED`/`PENDING`/`PAID`/`FAILED`/`REFUNDED`/`PARTIALLY_REFUNDED`), raw_status, paid_at | UNIQUE(provider, provider_payment_id) |
-| `refunds` | id, payment_id, amount_tiyn, status, provider_refund_id, idempotency_key | UNIQUE(idempotency_key) |
+| `journal_entries` | id, type (`DEPOSIT_IN`/`DEPOSIT_REFUND`/`DEPOSIT_TO_SELLER`/`FEE_CHARGE`/`PENALTY_SPLIT`/`PAYOUT_HOLD`/`PAYOUT_RELEASE`/`PAYOUT`/`ADJUSTMENT`; этап 10: `LISTING_FEE_IN`/`LISTING_FEE_REFUND`/`LISTING_FEE_FORFEIT`/`LISTING_FEE_TRANSFER`), ref_type, ref_id, idempotency_key, created_by, approved_by?, memo | UNIQUE(idempotency_key); CHECK по типам |
+| `postings` | id, entry_id, account_id, amount_tiyn (±), hold_ref (participation / deal / listing_fee / payout id для заморозок) | |
+| `payments` | id, user_id, **purpose** (`DEPOSIT`/`LISTING_FEE`), participation_id?, listing_fee_id?, provider, provider_payment_id, amount_tiyn, status (`CREATED`/`PENDING`/`PAID`/`FAILED`/`REFUNDED`/`PARTIALLY_REFUNDED`), raw_status, paid_at | UNIQUE(provider, provider_payment_id); `payments_target_chk`: `DEPOSIT` ↔ participation_id, `LISTING_FEE` ↔ listing_fee_id |
+| `refunds` | id, payment_id, participation_id? / listing_fee_id? (ровно одно), amount_tiyn, status, reason, provider_refund_id, idempotency_key | UNIQUE(idempotency_key); `refunds_target_chk` |
+| `listing_fees` (этап 10) | id, lot_id, user_id (создатель лота, S47), amount_tiyn, status (`PENDING`/`PAID`/`WAIVED`/`APPLIED`/`REFUNDED`/`FORFEITED`/`TRANSFERRED`), carried_from_id?, waived_by?, waive_reason?, paid_at?, settled_at?, settle_reason?, journal_entry_id?, deal_id?, compensation_tiyn, compensation_user_id? | частичный UNIQUE(lot_id) WHERE status IN (`PENDING`,`PAID`,`WAIVED`,`APPLIED`,`FORFEITED`) — один «живой» взнос на лот; UNIQUE(carried_from_id); CHECK: суммы кратны 100 тиынам, `WAIVED` ⇒ причина, `PAID…` ⇒ сумма > 0, компенсация ≤ суммы |
 | `payout_requisites` | user_id, type (`CARD`/`IBAN`), masked, token/enc, verified_at, changed_at | |
 | `payouts` | id, user_id, amount_tiyn, requisites_id, status (`REQUESTED`/`AWAITING_APPROVAL`/`APPROVED`/`SENT`/`FAILED`/`CANCELLED`), approval_id, provider_payout_id | |
 | `webhook_events` | provider, event_id, raw, signature_ok, processed_at | UNIQUE(provider, event_id) |
@@ -66,12 +67,16 @@
 - `balance_tiyn` кэша = сумма постингов; ночная задача сверки, расхождение → алерт.
 - Баланс `AVAILABLE`/`FROZEN` пользователя не может стать отрицательным (проверка под блокировкой аккаунта).
 - Ведётся отдельный счёт `PSP_CLEARING` (деньги у Freedom Pay/на счёте ТОО) — сверка с выпиской провайдера.
+- Этап 10: сумма `FROZEN`-постингов с `hold_ref` = id взноса равна сумме `amount_tiyn` взносов в статусе `PAID` (часть ежедневной сверки, `listingFeesHeldTiyn = listingFeesExpectedTiyn`).
 
 **Типовые проводки:**
 - Оплата задатка: `PSP_CLEARING −D`, `buyer.FROZEN(hold=participation) +D`.
 - Возврат: `buyer.FROZEN −D`, `PSP_CLEARING +D` + refund через провайдера (outbox).
 - Согласие продавца: `buyer.FROZEN −D`, `seller.FROZEN(hold=deal) +D`.
-- Завершение: `seller.FROZEN −D`, `PLATFORM_REVENUE +fee`, `seller.AVAILABLE +(D−fee)`; если fee > D — `SELLER_FEE_DEBT` фиксирует разницу.
+- Завершение (этап 10, `docs/08` §2.3): `seller.FROZEN(hold=deal) −D`, `seller.FROZEN(hold=fee) −L`, `PLATFORM_REVENUE +F`, `seller.AVAILABLE +((L−изВзноса)+(D−изЗадатка))`; если F > L + D — `SELLER_FEE_DEBT` фиксирует разницу. Одна проводка `FEE_CHARGE`, ключ `deal-complete:{dealId}`; в `deals` — `listing_fee_applied_tiyn`, `listing_fee_returned_tiyn`.
+- Оплата взноса продавца: `PSP_CLEARING −L`, `seller.FROZEN(hold=fee) +L` (`LISTING_FEE_IN`, ключ `listing-fee-in:{paymentId}`). Возврат: обратная (`LISTING_FEE_REFUND`, `listing-fee-refund:{paymentId}`) + refund через провайдера.
+- Удержание взноса: снятие по просьбе продавца — `seller.FROZEN −L`, `PLATFORM_REVENUE +L`; отказ/молчание продавца — `seller.FROZEN −L`, `buyer.AVAILABLE +⌈L/2⌉`, `PLATFORM_REVENUE +⌊L/2⌋` (`LISTING_FEE_FORFEIT`, `listing-fee:{feeId}:forfeit`).
+- Перенос взноса на повторный лот: `seller.FROZEN(hold=старый) −L`, `seller.FROZEN(hold=новый) +L` (`LISTING_FEE_TRANSFER`, `listing-fee:{oldFeeId}:transfer`).
 - Штраф (100%): `FROZEN −D`, `seller.AVAILABLE +D/2`, `PLATFORM_REVENUE +D/2` (нечётный тиын — в пользу продавца). При 50% — `D/2` штраф делится, остальное возврат.
 - Выплата: `seller.AVAILABLE −X`, `PSP_CLEARING +X` после подтверждения провайдера.
 
@@ -79,7 +84,7 @@
 
 | Таблица | Поля | Ограничения |
 |---|---|---|
-| `deals` | id, auction_id, lot_id, buyer_participation_id, seller_user_id, seller_org_id, price_tenge, attempt_no, status, seller_deadline_at (24h), seller_ban_at (72h), notary_deadline_at (5d), notary_meeting_json, seller_responded_at, seller_confirmed_at, buyer_confirmed_at, admin_reviewed_by, admin_review_result, closed_reason | частичный UNIQUE(auction_id) WHERE status not in закрытых |
+| `deals` | id, auction_id, lot_id, buyer_participation_id, seller_user_id, seller_org_id, price_tenge, attempt_no, status, seller_deadline_at (24h), seller_ban_at (72h), notary_deadline_at (5d), notary_meeting_json, seller_responded_at, seller_confirmed_at, buyer_confirmed_at, admin_reviewed_by, admin_review_result, closed_reason, fee_bp, fee_tiyn, fee_debt_tiyn, listing_fee_applied_tiyn, listing_fee_returned_tiyn | частичный UNIQUE(auction_id) WHERE status not in закрытых |
 | `backup_offers` | id, deal_id_prev, participation_id, price_tenge, expires_at, status (`SENT`/`ACCEPTED`/`DECLINED`/`EXPIRED`) | UNIQUE(deal_id_prev) |
 | `penalties` | id, deal_id, participation_id, percent (100/50), amount_tiyn, reason, approval_id, journal_entry_id | UNIQUE(deal_id) |
 

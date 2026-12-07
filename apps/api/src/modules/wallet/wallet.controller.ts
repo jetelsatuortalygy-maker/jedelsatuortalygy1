@@ -3,7 +3,17 @@ import type { RawBodyRequest } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { adminJournalQuerySchema, adminPaymentsQuerySchema, adminRefundsQuerySchema, applySchema, demoPayActionSchema, LANGS, pageSchema, reasonSchema } from '@jso/shared';
+import {
+  adminJournalQuerySchema,
+  adminPaymentsQuerySchema,
+  adminRefundsQuerySchema,
+  applySchema,
+  demoPayActionSchema,
+  LANGS,
+  listingFeeWaiveSchema,
+  pageSchema,
+  reasonSchema,
+} from '@jso/shared';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { AdminAuth, Auth, ClientIp, CurrentAuth } from '../../common/auth/auth.decorators';
@@ -19,6 +29,7 @@ import { ParticipationService } from './participation.service';
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
 import { WalletService } from './wallet.service';
+import { ListingFeeService } from './listing-fee.service';
 
 const langQuery = z.object({ lang: z.enum(LANGS).default('ru') });
 
@@ -86,6 +97,43 @@ export class ParticipationController {
   @Auth()
   myParticipations(@CurrentAuth() a: AuthContext, @Query() q: unknown) {
     return this.participations.myList(a.userId, langQuery.parse(q).lang);
+  }
+}
+
+/**
+ * The seller's entry fee of a lot (docs/08 §2): state, card payment, refund while the lot is a draft. Only the seller
+ * who created the lot (its money is on that user's balance); a stranger gets 404.
+ */
+@ApiTags('seller')
+@Controller('api/v1/lots')
+export class ListingFeeController {
+  constructor(
+    private readonly fees: ListingFeeService,
+    private readonly payments: PaymentsService,
+  ) {}
+
+  @Get(':id/listing-fee')
+  @Auth()
+  state(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.fees.viewForSeller(a.userId, id);
+  }
+
+  /** Start (or continue) paying the fee: returns the provider's payment page; a fee not required is waived at once. */
+  @Post(':id/listing-fee/pay')
+  @Auth({ notFrozen: true })
+  @Idempotent()
+  @HttpCode(200)
+  pay(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientIp() ip: string) {
+    return this.payments.startListingFee(a.userId, a.actingSubject, id, ip);
+  }
+
+  /** «Вернуть взнос»: only a PAID fee of a draft or a lot returned for changes. */
+  @Post(':id/listing-fee/refund')
+  @Auth({ notFrozen: true })
+  @Idempotent()
+  @HttpCode(200)
+  refund(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientIp() ip: string) {
+    return this.fees.refundBySeller(a.userId, id, { actorUserId: a.userId, actingSubject: a.actingSubject, ip });
   }
 }
 
@@ -160,6 +208,7 @@ export class AdminWalletController {
     private readonly wallet: WalletService,
     private readonly refunds: RefundsService,
     private readonly participations: ParticipationService,
+    private readonly fees: ListingFeeService,
     private readonly redis: RedisService,
   ) {}
 
@@ -179,6 +228,14 @@ export class AdminWalletController {
   async retry(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
     await this.refunds.retry(a.userId, id, reasonSchema.parse(body).reason, ip);
     return { ok: true };
+  }
+
+  /** Waive the seller's entry fee of a lot that has not paid it (audited, with a reason). */
+  @Post('lots/:id/listing-fee/waive')
+  @Idempotent()
+  @HttpCode(200)
+  waive(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
+    return this.fees.adminWaive(a.userId, id, listingFeeWaiveSchema.parse(body).reason, ip);
   }
 
   @Get('lots/:id/participations')

@@ -2,6 +2,7 @@ import type { PrismaClient } from '@prisma/client';
 import { DEFAULT_PRICING, deposit, depositInPostings, publicFieldKeys, startPrice } from '@jso/shared';
 import { postEntry } from '../modules/ledger/ledger.core';
 import { DEMO_CADASTRAL, seedLotDocs, seedLotPhotos, upsertFlat, type StoreFn } from './demo-lots';
+import { seedPaidListingFee } from './demo-fees';
 
 const TEXT = {
   ru: ['3-комнатная квартира в Самал-2', 'Просторная квартира 86 м² на 7 этаже. Два санузла, вид на горы, охраняемый двор, рядом школа и парк.'],
@@ -57,6 +58,7 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
   const auction = await prisma.auction.create({
     data: { lotId: lot.id, status: 'SCHEDULED', startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000), startPriceTenge: start, rulesVersion: 0 },
   });
+  await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: ids.seller, category: 'APARTMENT', tag: 'published', paidAt: new Date(now - 7 * 3_600_000) });
   if (store) {
     await seedLotPhotos(prisma, lot.id, ids.seller, store, ['#7a4fa3', '#2b7a8c', '#b5732f']);
     await seedLotDocs(prisma, lot.id, ids.seller, store, ['title_doc', 'encumbrance_cert']);

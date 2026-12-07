@@ -1129,6 +1129,75 @@
         ]
       }
     },
+    "/api/v1/lots/{id}/listing-fee": {
+      "get": {
+        "operationId": "ListingFeeController_state",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
+    "/api/v1/lots/{id}/listing-fee/pay": {
+      "post": {
+        "operationId": "ListingFeeController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
+    "/api/v1/lots/{id}/listing-fee/refund": {
+      "post": {
+        "operationId": "ListingFeeController_refund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
     "/api/v1/webhooks/freedompay": {
       "post": {
         "operationId": "WebhooksController_freedompay",
@@ -1218,6 +1287,29 @@
     "/api/v1/admin/refunds/{id}/retry": {
       "post": {
         "operationId": "AdminWalletController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/lots/{id}/listing-fee/waive": {
+      "post": {
+        "operationId": "AdminWalletController_waive",
         "parameters": [
           {
             "name": "id",

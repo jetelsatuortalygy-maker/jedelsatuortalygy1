@@ -44,10 +44,36 @@ export interface AdminLot {
   quarantine: { endsAt: string; reason: string } | null;
   translations: Array<{ lang: string; title: string; description: string; source: boolean }>;
   checklist: Array<{ id: string; ru: string; kk: string; en: string; zh: string; checked: boolean }>;
-  pricing: { startPriceBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number };
+  /** `selfAdsEnabled`: the 2% choice is available only while the owner keeps it on (docs/08 §2.4). */
+  pricing: { startPriceBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number; selfAdsEnabled: boolean };
+  listingFee: AdminListingFee;
   auction: AdminAuction | null;
   files: Array<{ id: string; kind: string; docType: string | null; name: string; mime: string; url: string; previewUrl: string | null }>;
 }
+
+/** The seller's entry fee of a lot (docs/08 §2). */
+export interface AdminListingFee {
+  id: string | null;
+  required: boolean;
+  amountTiyn: number;
+  status: 'NONE' | 'PENDING' | 'PAID' | 'WAIVED' | 'REFUNDED' | 'APPLIED' | 'FORFEITED' | 'TRANSFERRED';
+  payable: boolean;
+  refundable: boolean;
+  waiveReason: string | null;
+  paidAt: string | null;
+  settledAt: string | null;
+  settleReason: string | null;
+  compensationTiyn: number;
+  carriedFromLotId: string | null;
+  payment: { id: string; status: string; redirectUrl: string | null } | null;
+  refund: { id: string; status: string; amountTiyn: number } | null;
+}
+
+/** The fee is settled for moderation and publication: paid, waived or not charged at all. */
+export const feeSettled = (f: AdminListingFee) => f.status === 'PAID' || f.status === 'WAIVED' || (f.status === 'NONE' && !f.required);
+
+export const feeTone = (s: string) =>
+  (({ NONE: 'yellow', PENDING: 'yellow', PAID: 'green', WAIVED: 'gray', REFUNDED: 'gray', APPLIED: 'purple', FORFEITED: 'red', TRANSFERRED: 'blue' }) as const)[s as 'NONE'] ?? 'gray';
 
 export interface AdminLotRow {
   id: string;

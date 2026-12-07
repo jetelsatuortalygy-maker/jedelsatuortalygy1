@@ -86,12 +86,16 @@ test.describe('stage 6: defaults and bans', () => {
     await page.goto('/cabinet/deals');
     await page.getByTestId('deal-card').filter({ hasText: title }).filter({ hasText: 'Ждём ответ продавца' }).click();
     await dealStatus(page, 'AWAITING_SELLER');
+    // The warning names the entry fee that will not come back (docs/08 §2.2).
+    await expect(page.getByTestId('deal-answer')).toContainText('Взнос 500 000');
     await page.getByTestId('deal-refuse').click();
     await page.getByTestId('refuse-send-code').click();
     await page.getByTestId('refuse-code').fill('000000');
     await page.getByTestId('refuse-confirm').click();
     await dealStatus(runnerUp, 'SELLER_REFUSED');
     await expect(runnerUp.getByTestId('deal-result')).toContainText('Продавец отказался');
+    // Half of the seller's entry fee goes to the winner of this deal, to the available balance (AT32).
+    await expect(runnerUp.getByTestId('deal-compensation')).toContainText('250 000', T);
     await page.goto('/cabinet');
     await expect(page).toHaveURL(/\/login/, T);
     await runnerUp.goto('/cabinet/wallet');

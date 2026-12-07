@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { LotTranslation, Prisma } from '@prisma/client';
 import { pseudonym } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
@@ -15,9 +15,12 @@ export class WalletService {
     private readonly ledger: LedgerService,
   ) {}
 
-  /** What a hold or an entry belongs to: a participation (the buyer's deposit) or a deal (the deposit on the seller's side). */
+  /**
+   * What a hold or an entry belongs to: a participation (the buyer's deposit), a deal (the deposit on the seller's
+   * side), a seller's entry fee or a payout.
+   */
   private async partsInfo(ids: string[], lang: string) {
-    type Info = { lotId: string; lotTitle: string; status: string; pseudonym: string | null; kind: 'PARTICIPATION' | 'DEAL' | 'PAYOUT' };
+    type Info = { lotId: string; lotTitle: string; status: string; pseudonym: string | null; kind: 'PARTICIPATION' | 'DEAL' | 'LISTING_FEE' | 'PAYOUT' };
     const out = new Map<string, Info>();
     if (ids.length === 0) return out;
     const rows = await this.prisma.participation.findMany({
@@ -34,6 +37,11 @@ export class WalletService {
       for (const d of deals) {
         out.set(d.id, { lotId: d.lotId, lotTitle: titleOf(lots.find((l) => l.id === d.lotId)?.translations ?? [], lang), status: d.status, pseudonym: null, kind: 'DEAL' });
       }
+    }
+    const unknown = ids.filter((id) => !out.has(id));
+    if (unknown.length) {
+      const fees = await this.prisma.listingFee.findMany({ where: { id: { in: unknown } }, include: { lot: { include: { translations: true } } } });
+      for (const f of fees) out.set(f.id, { lotId: f.lotId, lotTitle: titleOf(f.lot.translations, lang), status: f.status, pseudonym: null, kind: 'LISTING_FEE' });
     }
     const left = ids.filter((id) => !out.has(id));
     if (left.length) {
@@ -63,14 +71,17 @@ export class WalletService {
       this.prisma.posting.findMany({ where, include: { entry: true }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize }),
     ]);
     const info = await this.partsInfo([...new Set(rows.map((r) => r.holdRef ?? r.entry.refId))], lang);
-    const refunds = await this.prisma.refund.findMany({ where: { participationId: { in: [...info.keys()] } } });
+    const keys = [...info.keys()];
+    const refunds = await this.prisma.refund.findMany({ where: { OR: [{ participationId: { in: keys } }, { listingFeeId: { in: keys } }] } });
+    const refundKey = (x: { paymentId: string; listingFeeId: string | null }) => (x.listingFeeId ? `listing-fee-refund:${x.paymentId}` : `deposit-refund:${x.paymentId}`);
     return {
       total,
       page,
       pageSize,
       items: rows.map((r) => {
         const part = info.get(r.holdRef ?? r.entry.refId);
-        const refund = r.entry.type === 'DEPOSIT_REFUND' ? refunds.find((x) => `deposit-refund:${x.paymentId}` === r.entry.idempotencyKey) : undefined;
+        const refund =
+          r.entry.type === 'DEPOSIT_REFUND' || r.entry.type === 'LISTING_FEE_REFUND' ? refunds.find((x) => refundKey(x) === r.entry.idempotencyKey) : undefined;
         return {
           id: r.id,
           at: r.createdAt,
@@ -79,6 +90,7 @@ export class WalletService {
           amountTiyn: r.amountTiyn,
           lotId: part?.lotId ?? null,
           lotTitle: part?.lotTitle ?? '',
+          kind: part?.kind ?? null,
           refundStatus: refund?.status ?? null,
         };
       }),
@@ -90,13 +102,27 @@ export class WalletService {
     return { userId: u.id, fullName: u.person?.fullName ?? '', maskedIin: iin ? maskIin(iin) : null };
   }
 
-  async adminPayments(q: { status?: string; page: number; pageSize: number }) {
-    const where: Prisma.PaymentWhereInput = q.status ? { status: q.status } : {};
+  /** The lot of a payment or a refund: through the participation (deposit) or the entry fee. */
+  private lotOf(x: {
+    participation: { auction: { lotId: string; lot: { translations: LotTranslation[] } } } | null;
+    listingFee: { lotId: string; lot: { translations: LotTranslation[] } } | null;
+  }) {
+    if (x.participation) return { lotId: x.participation.auction.lotId, lotTitle: titleOf(x.participation.auction.lot.translations) };
+    if (x.listingFee) return { lotId: x.listingFee.lotId, lotTitle: titleOf(x.listingFee.lot.translations) };
+    return { lotId: null, lotTitle: '' };
+  }
+
+  async adminPayments(q: { status?: string; purpose?: string; page: number; pageSize: number }) {
+    const where: Prisma.PaymentWhereInput = { ...(q.status ? { status: q.status } : {}), ...(q.purpose ? { purpose: q.purpose } : {}) };
     const [total, rows] = await Promise.all([
       this.prisma.payment.count({ where }),
       this.prisma.payment.findMany({
         where,
-        include: { user: { include: { person: true } }, participation: { include: { auction: { include: { lot: { include: { translations: true } } } } } } },
+        include: {
+          user: { include: { person: true } },
+          participation: { include: { auction: { include: { lot: { include: { translations: true } } } } } },
+          listingFee: { include: { lot: { include: { translations: true } } } },
+        },
         orderBy: { createdAt: 'desc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
@@ -108,9 +134,9 @@ export class WalletService {
       pageSize: q.pageSize,
       items: rows.map((p) => ({
         id: p.id,
+        purpose: p.purpose,
         ...this.who(p.user),
-        lotId: p.participation.auction.lotId,
-        lotTitle: titleOf(p.participation.auction.lot.translations),
+        ...this.lotOf(p),
         amountTiyn: p.amountTiyn,
         paidTiyn: p.paidTiyn,
         status: p.status,
@@ -122,13 +148,20 @@ export class WalletService {
     };
   }
 
-  async adminRefunds(q: { status?: string; page: number; pageSize: number }) {
-    const where: Prisma.RefundWhereInput = q.status ? { status: q.status } : {};
+  async adminRefunds(q: { status?: string; purpose?: string; page: number; pageSize: number }) {
+    const where: Prisma.RefundWhereInput = {
+      ...(q.status ? { status: q.status } : {}),
+      ...(q.purpose === 'LISTING_FEE' ? { listingFeeId: { not: null } } : q.purpose === 'DEPOSIT' ? { participationId: { not: null } } : {}),
+    };
     const [total, rows] = await Promise.all([
       this.prisma.refund.count({ where }),
       this.prisma.refund.findMany({
         where,
-        include: { payment: { include: { user: { include: { person: true } } } }, participation: { include: { auction: { include: { lot: { include: { translations: true } } } } } } },
+        include: {
+          payment: { include: { user: { include: { person: true } } } },
+          participation: { include: { auction: { include: { lot: { include: { translations: true } } } } } },
+          listingFee: { include: { lot: { include: { translations: true } } } },
+        },
         orderBy: { createdAt: 'desc' },
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
@@ -141,9 +174,9 @@ export class WalletService {
       items: rows.map((r) => ({
         id: r.id,
         paymentId: r.paymentId,
+        purpose: r.listingFeeId ? 'LISTING_FEE' : 'DEPOSIT',
         ...this.who(r.payment.user),
-        lotId: r.participation.auction.lotId,
-        lotTitle: titleOf(r.participation.auction.lot.translations),
+        ...this.lotOf(r),
         amountTiyn: r.amountTiyn,
         status: r.status,
         reason: r.reason,

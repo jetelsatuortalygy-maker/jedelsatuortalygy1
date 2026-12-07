@@ -65,6 +65,12 @@ export const attachFileSchema = z.object({
 });
 export const reasonSchema = z.object({ reason: z.string().trim().min(3).max(1000) });
 
+/**
+ * Admin withdraws a published lot. `refundListingFee`: return the seller's entry fee (true) or keep it as platform
+ * revenue (false). Absent → keep it when the seller asked for the withdrawal, return it otherwise (docs/08 §2.2).
+ */
+export const withdrawLotSchema = reasonSchema.extend({ refundListingFee: z.boolean().optional() });
+
 export const translationsSchema = z.object(
   Object.fromEntries(
     LANGS.map((l) => [
@@ -80,7 +86,8 @@ export const translationsSchema = z.object(
 export const publishLotSchema = z
   .object({
     approvedBaseTenge: tenge,
-    selfAdvertising: z.boolean(),
+    /** Ignored (always 5%) while `pricing.selfAdsEnabled` is off (D19). */
+    selfAdvertising: z.boolean().optional(),
     startsAt: z.coerce.date(),
     firstBidDeadlineAt: z.coerce.date(),
     /** Checked against `publicFieldKeys(category)` on the server. */

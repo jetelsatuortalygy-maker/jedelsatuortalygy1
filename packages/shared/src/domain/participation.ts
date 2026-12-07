@@ -26,6 +26,10 @@ export const participationMachine = defineMachine<ParticipationStatus>('particip
 /** Statuses in which the deposit is still frozen on the platform. */
 export const PARTICIPATION_HOLDING: readonly ParticipationStatus[] = ['ADMITTED', 'HELD_RUNNER_UP', 'APPLIED_TO_DEAL'];
 
+/** What a card payment is for: a buyer's deposit (participation) or a seller's entry fee (stage 10). */
+export const PAYMENT_PURPOSES = ['DEPOSIT', 'LISTING_FEE'] as const;
+export type PaymentPurpose = (typeof PAYMENT_PURPOSES)[number];
+
 export const PAYMENT_STATUSES = ['CREATED', 'PENDING', 'PAID', 'FAILED', 'REFUNDED', 'PARTIALLY_REFUNDED'] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
