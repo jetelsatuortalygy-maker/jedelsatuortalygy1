@@ -4,9 +4,12 @@ import {
   auctionMachine,
   deposit,
   lotMachine,
+  missingDocTypes,
+  publicFieldKeys,
+  requiredDocTypes,
   startPrice,
+  type AssetCategory,
   type AuctionStatus,
-  type LotPublicField,
   type LotStatus,
 } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
@@ -23,7 +26,7 @@ import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService } from '../wallet/participation.service';
 import { enqueueAuctionEvent, publicSnapshot } from '../auctions/auction.snapshot';
 import { LOT_INCLUDE, LotGuards, LotsService } from './lots.service';
-import { auctionOf, cardOf, fileRefs, pickTranslation, translationsComplete } from './lot-views';
+import { auctionOf, attrsOf, cardOf, categoryOf, fileRefs, pickTranslation, translationsComplete } from './lot-views';
 
 type Translations = Record<(typeof LANGS)[number], { title: string; description: string }>;
 
@@ -48,18 +51,19 @@ export class LotsAdminService implements OnModuleInit {
   onModuleInit(): void {
     // Mass announcement «торги назначены» to every user — one INSERT … SELECT, idempotent per lot and start time.
     this.registry.register('lot.announce', async (p) => {
-      const { lotId, startsAt, city, rooms, when } = p as {
+      const { lotId, startsAt, category, city, when } = p as {
         lotId: string;
         startsAt: string;
+        /** Absent in events queued before stage 9 (apartments only). */
+        category?: AssetCategory;
         city: string;
-        rooms: number;
         when: string;
       };
       await this.tx.run((db) =>
         this.notifications.notifyAll(
           db,
           'AUCTION_SCHEDULED',
-          { city, rooms, when },
+          { category: category ?? 'APARTMENT', city, when },
           `auction-scheduled:${lotId}:${startsAt}`,
           { lotId },
         ),
@@ -73,10 +77,10 @@ export class LotsAdminService implements OnModuleInit {
     return lot;
   }
 
-  async queue() {
+  async queue(q: { category?: AssetCategory } = {}) {
     const { value: mod } = await this.settings.getWithVersion('moderation');
     const lots = await this.prisma.lot.findMany({
-      where: { status: 'SUBMITTED' },
+      where: { status: 'SUBMITTED', ...(q.category ? { asset: { category: q.category } } : {}) },
       include: LOT_INCLUDE,
       orderBy: { submittedAt: 'asc' },
     });
@@ -86,8 +90,9 @@ export class LotsAdminService implements OnModuleInit {
       return {
         id: l.id,
         title: pickTranslation(l.translations, 'ru').title,
+        category: categoryOf(l.asset),
         city: l.asset.city,
-        rooms: l.asset.rooms,
+        attrs: attrsOf(l.asset),
         proposedBaseTenge: l.proposedBaseTenge,
         submittedAt: l.submittedAt,
         ageHours: Math.floor(ageHours * 10) / 10,
@@ -96,11 +101,14 @@ export class LotsAdminService implements OnModuleInit {
     });
   }
 
-  async list(q: { status?: string; city?: string }) {
+  async list(q: { status?: string; city?: string; category?: AssetCategory }) {
     const lots = await this.prisma.lot.findMany({
       where: {
         ...(q.status ? { status: q.status } : {}),
-        ...(q.city ? { asset: { city: { contains: q.city, mode: 'insensitive' } } } : {}),
+        asset: {
+          ...(q.city ? { city: { contains: q.city, mode: 'insensitive' } } : {}),
+          ...(q.category ? { category: q.category } : {}),
+        },
       },
       include: { ...LOT_INCLUDE, seller: { include: { person: true } } },
       orderBy: { updatedAt: 'desc' },
@@ -110,8 +118,9 @@ export class LotsAdminService implements OnModuleInit {
       id: l.id,
       status: l.status,
       title: pickTranslation(l.translations, 'ru').title,
+      category: categoryOf(l.asset),
       city: l.asset.city,
-      rooms: l.asset.rooms,
+      attrs: attrsOf(l.asset),
       sellerName: l.seller.person?.fullName ?? '—',
       proposedBaseTenge: l.proposedBaseTenge,
       startPriceTenge: l.startPriceTenge,
@@ -134,7 +143,7 @@ export class LotsAdminService implements OnModuleInit {
         where: {
           status: 'ACTIVE',
           endsAt: { gt: this.clock.now() },
-          OR: [{ assetId: lot.assetId }, { cadastralNumber: lot.asset.cadastralNumber }],
+          OR: [{ assetId: lot.assetId }, { registryKey: lot.asset.registryKey }],
         },
       }),
       this.settings.get('moderation'),
@@ -143,6 +152,7 @@ export class LotsAdminService implements OnModuleInit {
     const previousLots = await this.prisma.lot.count({
       where: { assetId: lot.assetId, id: { not: lot.id } },
     });
+    const category = categoryOf(lot.asset);
     return {
       id: lot.id,
       status: lot.status,
@@ -159,6 +169,10 @@ export class LotsAdminService implements OnModuleInit {
       rulesVersion: lot.rulesVersion,
       sourceLang: lot.sourceLang,
       visibleFields: lot.visibleFields,
+      /** What the moderator may show in the catalog: place + the category's non-private fields. */
+      publicFields: publicFieldKeys(category),
+      /** Required document types without a file: shown with a red mark. */
+      missingDocs: missingDocTypes(requiredDocTypes(category), files.map((f) => f.docType)),
       rejectionReason: lot.rejectionReason,
       submittedAt: lot.submittedAt,
       publishedAt: lot.publishedAt,
@@ -178,7 +192,7 @@ export class LotsAdminService implements OnModuleInit {
         description: t.description,
         source: t.source,
       })),
-      checklist: mod.checklist.map((c) => ({
+      checklist: mod.checklists[category].map((c) => ({
         ...c,
         checked: !!(lot.moderationChecklistJson as Record<string, boolean>)[c.id],
       })),
@@ -196,14 +210,14 @@ export class LotsAdminService implements OnModuleInit {
   }
 
   async setChecklist(adminId: string, id: string, items: Record<string, boolean>, ip: string) {
-    const mod = await this.settings.get('moderation');
-    const known = new Set(mod.checklist.map((c) => c.id));
-    const clean = Object.fromEntries(Object.entries(items).filter(([k]) => known.has(k)));
     await this.tx.run(async (db) => {
-      const lot = await db.lot.findUnique({ where: { id } });
+      const lot = await db.lot.findUnique({ where: { id }, include: { asset: true } });
       if (!lot) throw new DomainError('NOT_FOUND', 404);
       if (!['SUBMITTED', 'APPROVED'].includes(lot.status))
         throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
+      const mod = await this.settings.get('moderation', db);
+      const known = new Set(mod.checklists[categoryOf(lot.asset)].map((c) => c.id));
+      const clean = Object.fromEntries(Object.entries(items).filter(([k]) => known.has(k)));
       await db.lot.update({ where: { id }, data: { moderationChecklistJson: clean } });
       await this.audit.record(db, {
         actorUserId: adminId,
@@ -311,7 +325,7 @@ export class LotsAdminService implements OnModuleInit {
       selfAdvertising: boolean;
       startsAt: Date;
       firstBidDeadlineAt: Date;
-      visibleFields: LotPublicField[];
+      visibleFields: string[];
     },
     ip: string,
   ) {
@@ -324,8 +338,13 @@ export class LotsAdminService implements OnModuleInit {
       const lot = await db.lot.findUniqueOrThrow({ where: { id }, include: LOT_INCLUDE });
       lotMachine.assertTransition(lot.status as LotStatus, 'APPROVED');
       const { value: mod } = await this.settings.getWithVersion('moderation', db);
+      const category = categoryOf(lot.asset);
       const checked = lot.moderationChecklistJson as Record<string, boolean>;
-      if (!mod.checklist.every((c) => checked[c.id])) throw new DomainError('CHECKLIST_INCOMPLETE', 400);
+      if (!mod.checklists[category].every((c) => checked[c.id])) throw new DomainError('CHECKLIST_INCOMPLETE', 400);
+      const allowed = new Set(publicFieldKeys(category));
+      const foreign = dto.visibleFields.filter((f) => !allowed.has(f));
+      if (foreign.length)
+        throw new DomainError('VALIDATION_FAILED', 400, { issues: [{ path: 'visibleFields', message: 'INVALID_VALUE' }], fields: foreign });
       if (!translationsComplete(lot.translations)) throw new DomainError('TRANSLATIONS_INCOMPLETE', 400);
       await this.guards.assertSellerNotBanned(lot, db);
       try {
@@ -357,7 +376,7 @@ export class LotsAdminService implements OnModuleInit {
           depositTiyn: dep,
           selfAdvertising: dto.selfAdvertising,
           feePercentBp: dto.selfAdvertising ? pricing.feeSelfAdsBp : pricing.feeBp,
-          visibleFields: dto.visibleFields,
+          visibleFields: [...new Set(dto.visibleFields)],
           rulesVersion,
           publishedAt: now,
           rejectionReason: null,
@@ -458,9 +477,9 @@ export class LotsAdminService implements OnModuleInit {
     return this.view(adminId, id);
   }
 
-  async calendar(from: Date, to: Date) {
+  async calendar(from: Date, to: Date, category?: AssetCategory) {
     const rows = await this.prisma.auction.findMany({
-      where: { startsAt: { gte: from, lt: to } },
+      where: { startsAt: { gte: from, lt: to }, ...(category ? { lot: { asset: { category } } } : {}) },
       include: { lot: { include: { asset: true, translations: true } } },
       orderBy: { startsAt: 'asc' },
     });
@@ -472,6 +491,7 @@ export class LotsAdminService implements OnModuleInit {
       firstBidDeadlineAt: a.firstBidDeadlineAt,
       startPriceTenge: a.startPriceTenge,
       title: pickTranslation(a.lot.translations, 'ru').title,
+      category: categoryOf(a.lot.asset),
       city: a.lot.asset.city,
     }));
   }

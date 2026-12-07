@@ -28,7 +28,7 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
     await flushRedis(ctx);
     await ctx.get(RedisService).client.del(SIM_REFUND_FAIL_KEY);
     ids = await seedDemo(ctx);
-    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { cadastralNumber: DEMO_CADASTRAL.published } } } });
+    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { registryKey: DEMO_CADASTRAL.published } } } });
     auctionId = a.id;
     lotId = a.lotId;
   });
@@ -195,7 +195,13 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
     // A second published lot with its own auction.
     const src = await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lotId }, include: { translations: true, auction: true } });
     const asset = await ctx.prisma.asset.create({
-      data: { cadastralNumber: '20:316:555:001', city: 'Астана', addressFull: 'Астана, ул. Кабанбай батыра 1, кв. 2', addressPublic: 'Есиль', areaM2: 50, rooms: 2, floor: 2, floorsTotal: 9 },
+      data: {
+        registryKey: '20:316:555:001',
+        city: 'Астана',
+        addressFull: 'Астана, ул. Кабанбай батыра 1, кв. 2',
+        addressPublic: 'Есиль',
+        attrs: { cadastralNumber: '20:316:555:001', areaM2: '50.00', rooms: 2, floor: 2, floorsTotal: 9 },
+      },
     });
     const lot2 = await ctx.prisma.lot.create({
       data: {
@@ -206,6 +212,7 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
         approvedBaseTenge: 20_000_000n,
         startPriceTenge: 10_600_000n,
         depositTiyn: 106_000_000n,
+        visibleFields: src.visibleFields,
         translations: { create: src.translations.map((t) => ({ lang: t.lang, title: `${t.title} 2`, description: t.description, source: t.source })) },
       },
     });

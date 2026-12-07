@@ -1,5 +1,5 @@
 import type { Asset, Auction, File, Lot, LotTranslation } from '@prisma/client';
-import { LANGS, type Lang } from '@jso/shared';
+import { LANGS, isAssetCategory, publicAttrs, type AssetCategory, type Lang } from '@jso/shared';
 
 export type LotWithAll = Lot & { asset: Asset; translations: LotTranslation[]; auction: Auction | null };
 
@@ -19,16 +19,39 @@ export function translationsComplete(translations: LotTranslation[]): boolean {
   );
 }
 
+/** Attributes as stored (a jsonb object written only through `assetAttrsSchema`). */
+export function attrsOf(asset: Asset): Record<string, unknown> {
+  const a = asset.attrs;
+  return a && typeof a === 'object' && !Array.isArray(a) ? (a as Record<string, unknown>) : {};
+}
+
+export function categoryOf(asset: Asset): AssetCategory {
+  return isAssetCategory(asset.category) ? asset.category : 'APARTMENT';
+}
+
+/** The whole card for its seller and for administrators: category, place and every attribute (private ones too). */
 export function cardOf(asset: Asset) {
   return {
-    cadastralNumber: asset.cadastralNumber,
+    category: categoryOf(asset),
     city: asset.city,
-    addressFull: asset.addressFull,
     addressPublic: asset.addressPublic,
-    areaM2: asset.areaM2.toString(),
-    rooms: asset.rooms,
-    floor: asset.floor,
-    floorsTotal: asset.floorsTotal,
+    addressFull: asset.addressFull,
+    attrs: attrsOf(asset),
+  };
+}
+
+/**
+ * The public card: private attributes and the ones the administrator hid are absent; city and public address are
+ * `null` when hidden or empty (shares, securities and debts have no address).
+ */
+export function publicCardOf(asset: Asset, visibleFields: readonly string[]) {
+  const shown = new Set(visibleFields);
+  const category = categoryOf(asset);
+  return {
+    category,
+    city: shown.has('city') && asset.city ? asset.city : null,
+    addressPublic: shown.has('addressPublic') && asset.addressPublic ? asset.addressPublic : null,
+    attrs: publicAttrs(category, attrsOf(asset), visibleFields),
   };
 }
 
@@ -50,6 +73,8 @@ export function auctionOf(a: Auction | null) {
 export type FileRef = {
   id: string;
   kind: string;
+  /** Type of a private document from `ASSET_DOCS[category]`; `null` for photos. */
+  docType: string | null;
   name: string;
   mime: string;
   url: string;
@@ -62,6 +87,7 @@ export async function fileRefs(files: File[], url: FileUrlFn): Promise<FileRef[]
     files.map(async (f) => ({
       id: f.id,
       kind: f.kind,
+      docType: f.docType,
       name: f.originalName,
       mime: f.mime,
       url: await url(f, false),

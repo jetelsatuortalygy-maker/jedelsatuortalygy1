@@ -13,6 +13,7 @@ import {
   sellerAnswerDeadline,
   sellerBanDeadline,
   BUSINESS_TZ,
+  type AssetCategory,
   type AuctionStatus,
   type BidRejection,
   type ParticipationStatus,
@@ -30,6 +31,8 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService, titleOf } from '../wallet/participation.service';
 import { enqueueAuctionEvent, publicSnapshot, type BidView, type PublicSnapshot } from './auction.snapshot';
+import { publicCardOf } from '../lots/lot-views';
+import { assetSummary } from '@jso/i18n';
 
 export const PROTOCOL_PDF_OUTBOX = 'auction.protocol.pdf';
 
@@ -60,6 +63,10 @@ export interface ProtocolJson {
   auctionId: string;
   lotId: string;
   lotTitle: string;
+  /** Kind of asset and its short public facts («Toyota Camry, 2021, 45 000 км»). Absent in protocols before stage 9. */
+  category?: AssetCategory;
+  facts?: string;
+  /** Empty for assets without a place (shares, securities, debts). */
   city: string;
   addressPublic: string;
   rulesVersion: number;
@@ -318,11 +325,14 @@ export class AuctionEngine {
       const winnerNo = bids.find((b) => b.participationId === winner.participationId)!.participation.pseudonymNo ?? 0;
       const runnerUpNo = runnerUp ? (bids.find((b) => b.participationId === runnerUp.participationId)!.participation.pseudonymNo ?? 0) : null;
       const asset = await db.asset.findUniqueOrThrow({ where: { id: a.lot.assetId } });
+      const card = publicCardOf(asset, a.lot.visibleFields);
       const protocol: ProtocolJson = {
         number,
         auctionId: a.id,
         lotId: a.lotId,
         lotTitle: title,
+        category: card.category,
+        facts: assetSummary('ru', card.category, card.attrs).join(', '),
         city: asset.city,
         addressPublic: asset.addressPublic,
         rulesVersion: a.rulesVersion,

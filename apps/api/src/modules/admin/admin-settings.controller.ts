@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put } from '
 import { ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { iinSchema, LANGS } from '@jso/shared';
+import { ASSET_CATEGORIES, checklistSchema, iinSchema, LANGS } from '@jso/shared';
 import { AdminAuth, CurrentAuth } from '../../common/auth/auth.decorators';
 import { Client } from '../../common/http/client';
 import type { AuthContext } from '../../common/http/request-context';
@@ -108,13 +108,42 @@ export class AdminSettingsController {
     for (const [f, v] of Object.entries(value)) {
       if (!(f in def) || typeof def[f] !== typeof v) throw new DomainError('VALIDATION_FAILED', 400, { field: f });
     }
-    const merged = { ...def, ...(await this.settings.get(k)), ...value };
+    const current = await this.settings.get(k);
+    // Checklists are lists of items in four languages: checked item by item, categories not sent stay as they are.
+    if (k === 'moderation' && 'checklists' in value) {
+      const lists = z.record(z.enum(ASSET_CATEGORIES), checklistSchema).parse(value.checklists);
+      value.checklists = { ...(current as { checklists: Record<string, unknown> }).checklists, ...lists };
+    }
+    const merged = { ...def, ...current, ...value };
     const version = await this.tx.run(async (db) => {
       const ver = await this.settings.set(db, k, merged as never, auth.userId);
       await this.audit.record(db, { actorUserId: auth.userId, action: 'PLATFORM_SETTING_UPDATED', targetType: 'platform_settings', targetId: k, ip: client.ip, data: { version: ver } });
       return ver;
     });
     return { key: k, version, value: merged };
+  }
+
+  /** The moderation checklist of one asset category (owner only); publication requires every item ticked. */
+  @Put('settings/moderation/checklists/:category')
+  @AdminAuth(['OWNER'])
+  async setChecklist(@CurrentAuth() auth: AuthContext, @Param('category') category: string, @Body() body: unknown, @Client() client: ClientInfo) {
+    const c = z.enum(ASSET_CATEGORIES).parse(category);
+    const items = z.object({ items: checklistSchema }).parse(body).items;
+    return this.tx.run(async (db) => {
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('platform_settings:moderation'))`;
+      const current = await this.settings.get('moderation', db);
+      const value = { ...current, checklists: { ...current.checklists, [c]: items } };
+      const version = await this.settings.set(db, 'moderation', value, auth.userId);
+      await this.audit.record(db, {
+        actorUserId: auth.userId,
+        action: 'MODERATION_CHECKLIST_UPDATED',
+        targetType: 'platform_settings',
+        targetId: `moderation.checklists.${c}`,
+        ip: client.ip,
+        data: { version, items: items.map((i) => i.id) },
+      });
+      return { category: c, version, items };
+    });
   }
 
   // ─────────── administrators (OWNER) ───────────

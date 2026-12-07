@@ -29,7 +29,7 @@ describe('stage 5: auction', () => {
     await resetDb(ctx);
     await flushRedis(ctx);
     ids = await seedDemo(ctx);
-    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { cadastralNumber: DEMO_CADASTRAL.published } } } });
+    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { registryKey: DEMO_CADASTRAL.published } } } });
     auctionId = a.id;
     lotId = a.lotId;
     // The seeded auction starts in 24 hours; for the tests it starts in one second with a 30-minute first-bid window.
