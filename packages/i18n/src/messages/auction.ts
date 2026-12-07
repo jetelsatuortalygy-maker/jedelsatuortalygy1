@@ -5,10 +5,10 @@ export const auction = {
   page: {
     title: { ru: 'Торги', kk: 'Сауда', en: 'Auction', zh: '拍卖' },
     backToLot: {
-      ru: 'Вернуться к квартире',
-      kk: 'Пәтерге оралу',
-      en: 'Back to the flat',
-      zh: '返回房源',
+      ru: 'Вернуться к лоту',
+      kk: 'Лотқа оралу',
+      en: 'Back to the lot',
+      zh: '返回拍品',
     },
     currentPrice: { ru: 'Текущая цена', kk: 'Ағымдағы баға', en: 'Current price', zh: '当前价格' },
     startPrice: { ru: 'Стартовая цена', kk: 'Бастапқы баға', en: 'Start price', zh: '起拍价' },
@@ -45,10 +45,10 @@ export const auction = {
       zh: '请确认出价',
     },
     confirmText: {
-      ru: 'Вы ставите ровно {{amount}}. Ставку нельзя отменить. Если вы победите, вы обязаны купить квартиру, иначе задаток не возвращается.',
-      kk: 'Сіз дәл {{amount}} бәс тігіп отырсыз. Бәсті болдырмау мүмкін емес. Жеңсеңіз, пәтерді сатып алуға міндеттісіз, әйтпесе кепілақы қайтарылмайды.',
-      en: 'You are bidding exactly {{amount}}. A bid cannot be cancelled. If you win, you must buy the flat, otherwise the deposit is not returned.',
-      zh: '您的出价恰好为 {{amount}}。出价不可撤销。若您中拍，必须购买该房源，否则保证金不予退还。',
+      ru: 'Вы ставите ровно {{amount}}. Ставку нельзя отменить. Если вы победите, вы обязаны купить лот, иначе задаток не возвращается.',
+      kk: 'Сіз дәл {{amount}} бәс тігіп отырсыз. Бәсті болдырмау мүмкін емес. Жеңсеңіз, лотты сатып алуға міндеттісіз, әйтпесе кепілақы қайтарылмайды.',
+      en: 'You are bidding exactly {{amount}}. A bid cannot be cancelled. If you win, you must buy the lot, otherwise the deposit is not returned.',
+      zh: '您的出价恰好为 {{amount}}。出价不可撤销。若您中拍，必须购买该拍品，否则保证金不予退还。',
     },
     confirmYes: {
       ru: 'Подтверждаю {{amount}}',

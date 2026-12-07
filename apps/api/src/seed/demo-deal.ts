@@ -1,8 +1,8 @@
-import { Prisma, type PrismaClient } from '@prisma/client';
-import { DEFAULT_PRICING, completionPostings, dealFee, deposit, depositInPostings, depositToSellerPostings, maskRequisite, settleFee, startPrice } from '@jso/shared';
+import type { PrismaClient } from '@prisma/client';
+import { DEFAULT_PRICING, completionPostings, dealFee, deposit, depositInPostings, depositToSellerPostings, maskRequisite, publicFieldKeys, settleFee, startPrice } from '@jso/shared';
 import { postEntry } from '../modules/ledger/ledger.core';
 import type { CryptoService } from '../common/crypto/crypto.service';
-import { DEMO_CADASTRAL, seedLotPhotos, type StoreFn } from './demo-lots';
+import { DEMO_CADASTRAL, seedLotDocs, seedLotPhotos, upsertFlat, type StoreFn } from './demo-lots';
 
 /** Fictional account with a valid IBAN checksum. */
 const DEMO_IBAN = 'KZ86125KZT5004100100';
@@ -23,19 +23,15 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
   const buyerId = ids.foreigner;
   const adminId = ids.admin1;
   if (!sellerId || !buyerId || !adminId) return;
-  const asset = await prisma.asset.upsert({
-    where: { category_cadastralNumber: { category: 'APARTMENT', cadastralNumber: DEMO_CADASTRAL.sold } },
-    create: {
-      cadastralNumber: DEMO_CADASTRAL.sold,
-      city: 'Астана',
-      addressFull: 'Астана, ул. Сыганак, д. 14, кв. 92',
-      addressPublic: 'Есильский р-н, ул. Сыганак',
-      areaM2: new Prisma.Decimal('41.00'),
-      rooms: 1,
-      floor: 9,
-      floorsTotal: 16,
-    },
-    update: {},
+  const { asset, card } = await upsertFlat(prisma, {
+    cadastralNumber: DEMO_CADASTRAL.sold,
+    city: 'Астана',
+    addressFull: 'Астана, ул. Сыганак, д. 14, кв. 92',
+    addressPublic: 'Есильский р-н, ул. Сыганак',
+    areaM2: '41.00',
+    rooms: 1,
+    floor: 9,
+    floorsTotal: 16,
   });
   if ((await prisma.lot.count({ where: { assetId: asset.id } })) > 0) return;
 
@@ -57,6 +53,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
     const lot = await db.lot.create({
       data: {
         assetId: asset.id,
+        ...card,
         sellerUserId: sellerId,
         status: 'CLOSED',
         proposedBaseTenge: base,
@@ -68,6 +65,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         publishedAt: at(11),
         closedAt: at(1),
         sourceLang: 'ru',
+        visibleFields: publicFieldKeys('APARTMENT'),
         moderationChecklistJson: {},
         translations: {
           create: (Object.keys(TEXT) as Array<keyof typeof TEXT>).map((lang) => ({ lang, source: lang === 'ru', title: TEXT[lang][0], description: TEXT[lang][1] })),
@@ -183,5 +181,8 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
     });
     return lot.id;
   });
-  if (store) await seedLotPhotos(prisma, lotId, sellerId, store, ['#4f7fa3', '#8c6a2b', '#2f8f6f']);
+  if (store) {
+    await seedLotPhotos(prisma, lotId, sellerId, store, ['#4f7fa3', '#8c6a2b', '#2f8f6f']);
+    await seedLotDocs(prisma, lotId, sellerId, store, ['title_doc', 'encumbrance_cert']);
+  }
 }

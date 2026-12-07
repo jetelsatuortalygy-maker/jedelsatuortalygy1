@@ -8,10 +8,10 @@ export const common = {
     zh: 'Zhedel Satu Ortalygy',
   },
   tagline: {
-    ru: 'Онлайн-торги квартирами в Казахстане',
-    kk: 'Қазақстандағы пәтерлердің онлайн-саудасы',
-    en: 'Online apartment auctions in Kazakhstan',
-    zh: '哈萨克斯坦公寓在线拍卖',
+    ru: 'Онлайн-торги активами в Казахстане',
+    kk: 'Қазақстандағы активтердің онлайн-саудасы',
+    en: 'Online asset auctions in Kazakhstan',
+    zh: '哈萨克斯坦资产在线拍卖',
   },
   demoBanner: {
     ru: 'Демо-режим: деньги и SMS ненастоящие',
@@ -42,7 +42,7 @@ export const common = {
     zh: '买方零佣金（0%）',
   },
   nav: {
-    catalog: { ru: 'Каталог', kk: 'Каталог', en: 'Catalog', zh: '房源目录' },
+    catalog: { ru: 'Каталог', kk: 'Каталог', en: 'Catalog', zh: '拍品目录' },
     rules: { ru: 'Правила и помощь', kk: 'Ережелер мен көмек', en: 'Rules & help', zh: '规则与帮助' },
     login: { ru: 'Войти', kk: 'Кіру', en: 'Sign in', zh: '登录' },
     register: { ru: 'Регистрация', kk: 'Тіркелу', en: 'Sign up', zh: '注册' },
@@ -50,15 +50,15 @@ export const common = {
     wallet: { ru: 'Кошелёк', kk: 'Әмиян', en: 'Wallet', zh: '钱包' },
     participations: { ru: 'Мои участия', kk: 'Менің қатысуларым', en: 'My participations', zh: '我的参拍' },
     deals: { ru: 'Сделки', kk: 'Мәмілелер', en: 'Deals', zh: '交易' },
-    myLots: { ru: 'Мои квартиры', kk: 'Менің пәтерлерім', en: 'My flats', zh: '我的房源' },
+    myLots: { ru: 'Мои лоты', kk: 'Менің лоттарым', en: 'My lots', zh: '我的拍品' },
     logout: { ru: 'Выйти', kk: 'Шығу', en: 'Sign out', zh: '退出' },
   },
   home_: {
     title: {
-      ru: 'Квартиры с прозрачными торгами',
-      kk: 'Ашық саудасы бар пәтерлер',
-      en: 'Apartments with transparent auctions',
-      zh: '透明竞拍的公寓',
+      ru: 'Прозрачные онлайн-торги',
+      kk: 'Ашық онлайн-сауда',
+      en: 'Transparent online auctions',
+      zh: '透明的在线拍卖',
     },
     subtitle: {
       ru: 'Стартовая цена — 53% от базовой. Шаг +3%. Таймер 50 секунд после каждой ставки.',

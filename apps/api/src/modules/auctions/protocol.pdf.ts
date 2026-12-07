@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import PDFDocument from 'pdfkit';
 import { formatAlmaty, formatTenge, pseudonym } from '@jso/shared';
+import { translate } from '@jso/i18n';
 import type { ProtocolJson } from './auction.engine';
 
 const FONT_DIR = resolve(__dirname, '../../../assets/fonts');
@@ -27,7 +28,10 @@ export function renderProtocolPdf(p: ProtocolJson, operatorName: string): Promis
       doc.moveDown(0.35);
     };
     row('Лот', p.lotTitle);
-    row('Адрес (без номера квартиры)', `${p.city}, ${p.addressPublic}`);
+    row('Вид актива', translate('ru', `assets.category.${p.category ?? 'APARTMENT'}.one`));
+    if (p.facts) row('Характеристики', p.facts);
+    const place = [p.city, p.addressPublic].filter((x) => x && x.trim()).join(', ');
+    if (place) row('Место (без точного адреса)', place);
     row('Номер лота', p.lotId);
     row('Версия карточки / правил', `${p.cardVersion} / ${p.rulesVersion}`);
     row('Начало торгов', formatAlmaty(p.startedAt ?? p.startsAt, true));

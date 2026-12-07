@@ -42,7 +42,7 @@ describe('stage 7: security, payouts, disputes, sanctions', () => {
     await flushRedis(ctx);
     ctx.get(SanctionsService).invalidateIpCache();
     ids = await seedDemo(ctx);
-    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { cadastralNumber: DEMO_CADASTRAL.published } } } });
+    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { registryKey: DEMO_CADASTRAL.published } } } });
     auctionId = a.id;
     lotId = a.lotId;
     const startsAt = new Date(ctx.clock.now().getTime() + 1000);

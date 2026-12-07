@@ -6,7 +6,8 @@ import { Alert, Badge, Button, Card, CodeInput, Field, Modal, Money, PageTitle, 
 import { api } from '../../lib/api';
 import type { DealView } from '../../lib/types';
 import { Countdown } from '../lots/parts';
-import { dealTone } from './DealsPage';
+import { formalizationKind } from '@jso/shared';
+import { dealStatusKey, dealTone } from './DealsPage';
 import { DisputeCard } from './DisputeCard';
 
 const fmtTenge = (n: number) => `${new Intl.NumberFormat('ru-RU').format(n)} ₸`;
@@ -111,6 +112,7 @@ export function DealPage() {
   if (!d) return <Spinner />;
 
   const seller = d.role === 'SELLER';
+  const kind = formalizationKind(d.category);
   const awaiting = d.status === 'AWAITING_SELLER' || d.status === 'SELLER_SILENT';
   const reload = async () => {
     await qc.invalidateQueries({ queryKey: ['deal', id] });
@@ -149,7 +151,7 @@ export function DealPage() {
         actions={
           <Badge tone={dealTone(d.status)}>
             <span data-testid="deal-status" data-status={d.status}>
-              {t(`deal.status.${d.status}`)}
+              {t(dealStatusKey(d.status, d.category))}
             </span>
           </Badge>
         }
@@ -238,7 +240,7 @@ export function DealPage() {
             </Row>
           )}
           {d.status === 'NOTARY_PENDING' && d.notaryDeadlineAt && (
-            <Row label={t('deal.page.notaryLeft')}>
+            <Row label={t(`deal.step.left.${kind}`)}>
               <Countdown to={d.notaryDeadlineAt} className="font-semibold" />
             </Row>
           )}
@@ -285,18 +287,18 @@ export function DealPage() {
         {(d.status === 'NOTARY_PENDING' || d.status === 'COMPLETION_PENDING' || d.status === 'BUYER_DEFAULT_REVIEW') && (
           <Card>
             <div data-testid="deal-meeting">
-              <h2 className="mb-1 font-semibold">{t('deal.page.meetingTitle')}</h2>
+              <h2 className="mb-1 font-semibold">{t(`deal.step.meeting.${kind}`)}</h2>
               {d.meeting ? (
                 <>
                   <Row label={t('deal.page.meetingAt')}>{formatDateTime(d.meeting.at)}</Row>
-                  <Row label={t('deal.page.meetingNotary')}>{d.meeting.notary}</Row>
+                  <Row label={t(`deal.step.place.${kind}`)}>{d.meeting.notary}</Row>
                   <Row label={t('deal.page.meetingAddress')}>{d.meeting.address}</Row>
                   {d.meeting.note && <Row label={t('deal.page.meetingNote')}>{d.meeting.note}</Row>}
                 </>
               ) : (
                 <p className="text-sm text-slate-600">{t('deal.page.meetingNone')}</p>
               )}
-              <p className="mt-2 text-xs text-slate-500">{t('deal.page.notaryHint')}</p>
+              <p className="mt-2 text-xs text-slate-500">{t(`deal.step.hint.${kind}`)}</p>
               {!seller && d.status === 'NOTARY_PENDING' && (
                 <div className="mt-3">
                   <Button variant="secondary" size="sm" onClick={() => setRefuseOpen(true)} data-testid="deal-buyer-refuse">

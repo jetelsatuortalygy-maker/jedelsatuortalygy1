@@ -67,10 +67,20 @@ export async function adminDemoLogin(page: Page, key = 'owner') {
   await expect(page.getByTestId('admin-logout')).toBeVisible();
 }
 
-/** On the admin lot card: fill the checklist and translations, approve 30 000 000 and publish. */
-export async function publishOpenLot(page: Page) {
+export interface PublishOptions {
+  /** Checklist items of the asset kind: 7 for a flat, 5 for a car. */
+  checklistItems?: number;
+  baseTenge?: string;
+  /** Expected start price (53%) and deposit (10% of it) as shown, with spaces. */
+  start?: string;
+  deposit?: string;
+}
+
+/** On the admin lot card: fill the checklist and translations, approve the base price (30 000 000) and publish. */
+export async function publishOpenLot(page: Page, o: PublishOptions = {}) {
+  const { checklistItems = 7, baseTenge = '30000000', start = '15 900 000', deposit = '1 590 000' } = o;
   const boxes = page.getByTestId('checklist').locator('input[type=checkbox]');
-  await expect(boxes).toHaveCount(7);
+  await expect(boxes).toHaveCount(checklistItems);
   for (const box of await boxes.all()) await box.check();
   await page.getByTestId('save-checklist').click();
   await expect(page.getByText('Чек-лист сохранён')).toBeVisible();
@@ -78,33 +88,52 @@ export async function publishOpenLot(page: Page) {
     await page.getByTestId(`tr-title-${l}`).locator('xpath=..').getByRole('button').click();
   await page.getByTestId('save-translations').click();
   await expect(page.getByText('Сохранено')).toBeVisible();
-  await page.getByTestId('approved-base').fill('30000000');
-  await expect(page.getByTestId('computed')).toContainText('15 900 000');
-  await expect(page.getByTestId('computed')).toContainText('1 590 000');
+  await page.getByTestId('approved-base').fill(baseTenge);
+  await expect(page.getByTestId('computed')).toContainText(start);
+  await expect(page.getByTestId('computed')).toContainText(deposit);
   await page.getByTestId('publish').click();
   await expect(page.getByText('Опубликовано')).toBeVisible();
 }
 
-export async function adminPublish(page: Page, lotId: string) {
+export async function adminPublish(page: Page, lotId: string, o: PublishOptions = {}) {
   await page.goto(`${ADMIN}/moderation`);
   await page.locator(`a[href="/lots/${lotId}"]`).click();
-  await publishOpenLot(page);
+  await publishOpenLot(page, o);
 }
 
 const JPEG = Buffer.from(
   '/9j/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAYACADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCWAspoAAAAAD//2Q==',
   'base64',
 );
-const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
-const rnd = () => String(100 + Math.floor(Math.random() * 900));
+export const PDF = Buffer.from('%PDF-1.4\n%%EOF\n');
+export const rnd = () => String(100 + Math.floor(Math.random() * 900));
 
-/** Seller (already signed in) fills a flat card with a photo and a document and sends it to moderation. */
+/** On the card page of a saved lot: adds a photo. */
+export async function addPhoto(page: Page) {
+  await page
+    .getByTestId('add-photo')
+    .setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: JPEG });
+  await expect(page.getByTestId('lot-photos').locator('img')).toHaveCount(1);
+}
+
+/** On the card page of a saved lot: uploads a PDF into the document slot of the given type. */
+export async function uploadDoc(page: Page, type: string, name = `${type}.pdf`) {
+  await page.getByTestId(`upload-${type}`).setInputFiles({ name, mimeType: 'application/pdf', buffer: PDF });
+  await expect(page.getByTestId(`doc-${type}`)).toContainText(name);
+}
+
+/** Seller (already signed in) fills a flat card with a photo and the required documents and sends it to moderation. */
 export async function createAndSubmit(page: Page, title: string) {
   await page.goto('/cabinet/lots/new');
-  await page.getByTestId('lot-cadastralNumber').fill(`20:316:${rnd()}:${rnd()}`);
+  await page.getByTestId('pick-APARTMENT').click();
+  await expect(page.getByTestId('lot-kind')).toContainText('Квартира');
+  await page.getByTestId('attr-cadastralNumber').fill(`20:316:${rnd()}:${rnd()}`);
+  await page.getByTestId('attr-areaM2').fill('58,3');
+  await page.getByTestId('attr-rooms').fill('2');
+  await page.getByTestId('attr-floor').fill('5');
+  await page.getByTestId('attr-floorsTotal').fill('9');
   await page.getByTestId('lot-addressFull').fill('Алматы, ул. Сатпаева 30, кв. 12');
   await page.getByTestId('lot-addressPublic').fill('Бостандыкский р-н, ул. Сатпаева');
-  await page.getByTestId('lot-areaM2').fill('58,3');
   await page.getByTestId('lot-proposedBaseTenge').fill('30000000');
   await expect(page.getByText('15 900 000')).toBeVisible(); // start-price hint
   await page.getByTestId('lot-title').fill(title);
@@ -113,14 +142,11 @@ export async function createAndSubmit(page: Page, title: string) {
     .fill('Светлая квартира с ремонтом, рядом школа и парк. Все документы готовы.');
   await page.getByTestId('lot-save').click();
   await expect(page).toHaveURL(/\/cabinet\/lots\/[0-9a-f-]{36}$/);
-  await page
-    .getByTestId('add-photo')
-    .setInputFiles({ name: 'room.jpg', mimeType: 'image/jpeg', buffer: JPEG });
-  await expect(page.getByTestId('lot-photos').locator('img')).toHaveCount(1);
-  await page
-    .getByTestId('add-ownership')
-    .setInputFiles({ name: 'pravo.pdf', mimeType: 'application/pdf', buffer: PDF });
-  await expect(page.getByTestId('lot-docs')).toContainText('pravo.pdf');
+  await addPhoto(page);
+  await expect(page.getByTestId('submit-missing')).toBeVisible(); // the required documents are not there yet
+  await uploadDoc(page, 'title_doc', 'pravo.pdf');
+  await uploadDoc(page, 'encumbrance_cert', 'spravka.pdf');
+  await expect(page.getByTestId('submit-ready')).toBeVisible();
   await page.getByTestId('lot-submit').click();
   await expect(page.getByText('На модерации').first()).toBeVisible();
   return page.url().split('/').pop()!;

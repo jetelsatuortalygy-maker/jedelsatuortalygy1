@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import type { BackupOffer, Deal, Lot, LotTranslation } from '@prisma/client';
+import type { BackupOffer, Deal, Lot, LotTranslation, Prisma } from '@prisma/client';
 import {
   backupOfferDeadline,
   backupOfferMachine,
@@ -38,6 +38,7 @@ import { ClockService } from '../../common/clock/clock.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { SettingsService } from '../../common/settings/settings.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { personSubject, sellerSubject } from '../sanctions/subjects';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService, titleOf } from '../wallet/participation.service';
 import { RefundsService } from '../wallet/refunds.service';
@@ -241,7 +242,7 @@ export class DealService implements OnModuleInit {
     const to: DealStatus = kind === 'SELLER_REFUSAL' ? 'SELLER_REFUSED' : 'SELLER_BANNED_SILENCE';
     this.move(deal, to);
 
-    const subject = await this.sellerSubject(db, deal);
+    const subject = await sellerSubject(db, deal);
     const dedupeKey = `${kind}:${deal.id}`;
     await db.incident.createMany({
       data: [{ type: kind, dealId: deal.id, subjectType: subject.type, subjectHash: subject.hash, actorUserId: actor?.userId ?? null, dedupeKey, evidenceJson: { lotId: deal.lotId, auctionId: deal.auctionId, priceTenge: deal.priceTenge.toString(), at: now.toISOString() } }],
@@ -256,7 +257,7 @@ export class DealService implements OnModuleInit {
     const deadlines = await this.settings.get('deadlines', db);
     const endsAt = quarantineEnd(now, deadlines);
     await db.quarantine.createMany({
-      data: [{ assetId: asset.id, cadastralNumber: asset.cadastralNumber, incidentId: incident.id, reason: kind, startsAt: now, endsAt }],
+      data: [{ assetId: asset.id, registryKey: asset.registryKey, incidentId: incident.id, reason: kind, startsAt: now, endsAt }],
       skipDuplicates: true,
     });
 
@@ -285,21 +286,6 @@ export class DealService implements OnModuleInit {
     await this.notifications.notify(db, { userId: deal.buyerUserId, type: 'DEAL_SELLER_REFUSED', vars: v, lotId: deal.lotId, dealId: deal.id, dedupeKey: `deal-seller-failed:${deal.id}`, sms: true });
     await this.notifications.notify(db, { userId: deal.sellerUserId, type: 'DEAL_SELLER_BANNED', vars: { ...v, until: formatAlmaty(endsAt) }, lotId: deal.lotId, dealId: deal.id, dedupeKey: `deal-seller-banned:${deal.id}`, sms: true });
     return updated;
-  }
-
-  private async sellerSubject(db: Db, deal: Deal): Promise<{ type: 'IIN' | 'BIN' | 'EDS'; hash: string }> {
-    if (deal.sellerOrgId) {
-      const org = await db.organization.findUniqueOrThrow({ where: { id: deal.sellerOrgId } });
-      return { type: 'BIN', hash: org.binHash };
-    }
-    return this.personSubject(db, deal.sellerUserId);
-  }
-
-  private async personSubject(db: Db, userId: string): Promise<{ type: 'IIN' | 'EDS'; hash: string }> {
-    const person = await db.personProfile.findUniqueOrThrow({ where: { userId } });
-    if (person.iinHash) return { type: 'IIN', hash: person.iinHash };
-    if (person.certSubjectHash) return { type: 'EDS', hash: person.certSubjectHash };
-    throw new DomainError('INTERNAL', 500, { reason: 'SUBJECT_UNKNOWN' });
   }
 
   private async orgMemberIds(db: Db, orgId: string): Promise<string[]> {
@@ -645,7 +631,7 @@ export class DealService implements OnModuleInit {
     // Ban of the buyer: the person, or the company they bid for.
     const subject = part.actingOrgId
       ? { type: 'BIN' as const, hash: (await db.organization.findUniqueOrThrow({ where: { id: part.actingOrgId } })).binHash }
-      : await this.personSubject(db, deal.buyerUserId);
+      : await personSubject(db, deal.buyerUserId);
     const dedupeKey = `BUYER_DEFAULT:${deal.id}`;
     await db.incident.createMany({
       data: [{ type: 'BUYER_DEFAULT', dealId: deal.id, subjectType: subject.type, subjectHash: subject.hash, actorUserId: d.approvedBy, dedupeKey, evidenceJson: { percent: d.percent, reason: d.reason, reviewReason: deal.reviewReason, approvalId: d.approvalId } }],
@@ -871,6 +857,12 @@ export class DealService implements OnModuleInit {
     const next = await db.lot.create({
       data: {
         assetId: lot.assetId,
+        // The new sale cycle starts with the same card (a copy: later edits never touch the closed lot).
+        category: lot.category,
+        city: lot.city,
+        addressFull: lot.addressFull,
+        addressPublic: lot.addressPublic,
+        attrs: lot.attrs as Prisma.InputJsonValue,
         sellerUserId: lot.sellerUserId,
         sellerOrgId: lot.sellerOrgId,
         status: 'SUBMITTED',

@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Badge, Button, Card, Money, PageTitle } from '@jso/ui';
-import { formatAlmaty } from '@jso/shared';
+import { AssetKind, Badge, Button, CategorySelect, Card, Money, PageTitle } from '@jso/ui';
+import { formatAlmaty, type AssetCategory } from '@jso/shared';
 import { api } from '../../lib/api';
 
 interface CalRow {
@@ -14,6 +14,7 @@ interface CalRow {
   firstBidDeadlineAt: string;
   startPriceTenge: number;
   title: string;
+  category: AssetCategory;
   city: string;
 }
 
@@ -28,9 +29,11 @@ export function CalendarPage() {
     return d;
   });
   const to = new Date(from.getTime() + 7 * DAY);
+  const [category, setCategory] = useState<AssetCategory | ''>('');
   const q = useQuery({
-    queryKey: ['admin', 'calendar', from.toISOString()],
-    queryFn: () => api.get<CalRow[]>(`/admin/calendar?from=${from.toISOString()}&to=${to.toISOString()}`),
+    queryKey: ['admin', 'calendar', from.toISOString(), category],
+    queryFn: () =>
+      api.get<CalRow[]>(`/admin/calendar?from=${from.toISOString()}&to=${to.toISOString()}${category ? `&category=${category}` : ''}`),
   });
   const days = new Map<string, CalRow[]>();
   for (const r of q.data ?? []) {
@@ -53,9 +56,10 @@ export function CalendarPage() {
       >
         {t('admin.menu.calendar')}
       </PageTitle>
-      <p className="text-sm text-slate-500">
-        {t('lots.admin.week', { from: formatAlmaty(from).slice(0, 10) })}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-slate-500">{t('lots.admin.week', { from: formatAlmaty(from).slice(0, 10) })}</p>
+        <CategorySelect className="max-w-xs" value={category} onChange={setCategory} />
+      </div>
       {days.size === 0 && <Card>{t('lots.admin.calendarEmpty')}</Card>}
       {[...days.entries()].map(([day, rows]) => (
         <Card key={day}>
@@ -70,6 +74,7 @@ export function CalendarPage() {
                 <Link to={`/lots/${r.lotId}`} className="min-w-0 flex-1 truncate text-brand-700">
                   {r.title} · {r.city}
                 </Link>
+                <AssetKind category={r.category} className="text-xs text-slate-600" />
                 <Money tenge={r.startPriceTenge} />
                 <Badge>{t(`lots.auctionStatus.${r.status}`)}</Badge>
               </li>

@@ -35,7 +35,7 @@ describe('stage 6: deal', () => {
     await resetDb(ctx);
     await flushRedis(ctx);
     ids = await seedDemo(ctx);
-    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { cadastralNumber: DEMO_CADASTRAL.published } } } });
+    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { registryKey: DEMO_CADASTRAL.published } } } });
     auctionId = a.id;
     lotId = a.lotId;
     const startsAt = new Date(ctx.clock.now().getTime() + 1000);
@@ -346,7 +346,7 @@ describe('stage 6: deal', () => {
     await seller.get('/api/v1/me').expect(401);
     ctx.clock.advance(61_000);
     expect((await agentFor(ctx).post('/api/v1/auth/code', { identifier: SELLER[0] }).expect(403)).body.code).toBe('ACCOUNT_BANNED');
-    const asset = await ctx.prisma.asset.findFirstOrThrow({ where: { cadastralNumber: DEMO_CADASTRAL.published } });
+    const asset = await ctx.prisma.asset.findFirstOrThrow({ where: { registryKey: DEMO_CADASTRAL.published } });
     const q = await ctx.prisma.quarantine.findFirstOrThrow({ where: { assetId: asset.id, reason: 'SELLER_REFUSAL' } });
     expect(q.status).toBe('ACTIVE');
     expect(await ctx.prisma.notification.count({ where: { type: 'DEAL_SELLER_REFUSED', userId: ids.buyer3 } })).toBe(1);
@@ -489,6 +489,8 @@ describe('stage 6: deal', () => {
     expect(relisted).toHaveLength(1);
     expect(relisted[0]).toMatchObject({ status: 'SUBMITTED', assetId: old.assetId, sellerUserId: ids.seller, proposedBaseTenge: old.approvedBaseTenge });
     expect(relisted[0]!.translations.length).toBeGreaterThan(0);
+    // The new sale cycle starts with a copy of the card (S101).
+    expect(relisted[0]).toMatchObject({ category: old.category, city: old.city, addressFull: old.addressFull, addressPublic: old.addressPublic, attrs: old.attrs });
     // It is in the moderation queue again.
     const queue = (await a1.get('/api/v1/admin/moderation').expect(200)).body as Array<{ id: string }>;
     expect(queue.map((l) => l.id)).toContain(relisted[0]!.id);
