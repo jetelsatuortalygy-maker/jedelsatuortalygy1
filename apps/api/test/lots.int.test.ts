@@ -67,7 +67,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     return r.body.id as string;
   }
 
-  async function readyLot(a: Agent, card: { category: string } & Record<string, unknown> = CARD, checkSteps = true) {
+  async function readyLot(a: Agent, card: { category: string } & Record<string, unknown> = CARD, checkSteps = true, payFee = true) {
     const lot = await a.post('/api/v1/seller/lots', card).expect(201);
     expect(lot.body.status).toBe('DRAFT');
     if (checkSteps)
@@ -102,7 +102,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
             details: { amountTiyn: Number(listingFeeAmountTiyn(card.category as AssetCategory, DEFAULT_LISTING_FEE)), status: 'NONE' },
           }),
         );
-    await payListingFee(a, lot.body.id);
+    if (payFee) await payListingFee(a, lot.body.id);
     return lot.body.id as string;
   }
 
@@ -285,8 +285,8 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     ).toBe(1);
     const ok = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired));
     await s.post(`/api/v1/seller/lots/${ok}/submit`).expect(200);
-    // re-listing reuses the same asset; a second active lot for the same flat is refused
-    const dup = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired));
+    // re-listing reuses the same asset; a second active lot for the same flat is refused (before the entry fee is asked for)
+    const dup = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired), false, false);
     await s
       .post(`/api/v1/seller/lots/${dup}/submit`)
       .expect(409)
