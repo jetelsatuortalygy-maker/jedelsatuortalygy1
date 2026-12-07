@@ -246,15 +246,22 @@ model IdentityVerification {
 }
 
 model Organization {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  binEnc          Bytes    @map("bin_enc")
-  binHash         String   @unique @map("bin_hash")
-  name            String
-  status          String   @default("ACTIVE") // ACTIVE | INACTIVE
-  directorIinHash String?  @map("director_iin_hash")
-  directorName    String?  @map("director_name")
-  verifiedAt      DateTime @map("verified_at") @db.Timestamptz(3)
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  binEnc           Bytes     @map("bin_enc")
+  binHash          String    @unique @map("bin_hash")
+  name             String
+  status           String    @default("ACTIVE") // ACTIVE | INACTIVE
+  directorIinHash  String?   @map("director_iin_hash")
+  directorName     String?   @map("director_name")
+  verifiedAt       DateTime  @map("verified_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Stage 12 (docs/08 §4): COMPANY | BANK. A bank is marked by an administrator after checking its licence.
+  kind             String    @default("COMPANY")
+  bankLicenseNo    String?   @map("bank_license_no")
+  bankAccreditedAt DateTime? @map("bank_accredited_at") @db.Timestamptz(3)
+  bankAccreditedBy String?   @map("bank_accredited_by") @db.Uuid
+  /// Reason written by the administrator at accreditation.
+  bankNote         String?   @map("bank_note")
 
   members OrganizationMember[]
 
@@ -436,6 +443,8 @@ model Lot {
   sellerUserId            String           @map("seller_user_id") @db.Uuid
   seller                  User             @relation(fields: [sellerUserId], references: [id])
   sellerOrgId             String?          @map("seller_org_id") @db.Uuid
+  /// Basis of the sale (docs/08 §4): OWNER | PLEDGE | BANK_OWNED; the bank bases only for a bank organization.
+  saleBasis               String           @default("OWNER") @map("sale_basis")
   status                  String           @default("DRAFT") // DRAFT | SUBMITTED | NEEDS_CHANGES | APPROVED | PUBLISHED | CLOSED | REJECTED | WITHDRAWN
   proposedBaseTenge       BigInt           @map("proposed_base_tenge")
   approvedBaseTenge       BigInt?          @map("approved_base_tenge")
