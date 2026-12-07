@@ -10,6 +10,7 @@ import { seedDemoLots, type StoreFn } from './demo-lots';
 import { DEMO_TOTP_SECRET } from './demo-accounts';
 import { seedDemoWallet } from './demo-wallet';
 import { seedDemoDeal } from './demo-deal';
+import { seedDemoAssets } from './demo-assets';
 import { S3Storage } from '../providers/storage/storage.s3';
 
 const mimeOf = (key: string): string =>
@@ -44,6 +45,7 @@ export async function seedAll(prisma: PrismaClient): Promise<Record<string, stri
   await seedDemoLots(prisma, ids, store);
   await seedDemoWallet(prisma, ids, store);
   await seedDemoDeal(prisma, ids, crypto, store);
+  await seedDemoAssets(prisma, ids, store);
   if (env.NODE_ENV !== 'test') {
     console.warn(`Demo admins: TOTP secret ${DEMO_TOTP_SECRET} (or code 000000 in demo mode). SMS code for demo accounts: 000000.`);
   }
