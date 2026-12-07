@@ -29,7 +29,7 @@
 | `LAND` | Земельный участок | кадастровый номер | да |
 | `VEHICLE` | Автомобиль | VIN (17 знаков, латиница и цифры, без I/O/Q, в верхнем регистре) | да |
 | `LLP_SHARE` | Доля в ТОО | `БИН компании` + `:` + 16 знаков HMAC субъекта-продавца | нет |
-| `BUSINESS` | Готовый бизнес | БИН (или ИИН ИП) бизнеса | нет |
+| `BUSINESS` | Готовый бизнес | БИН бизнеса (ТОО и др.); у ИП — `IE:` + 16 знаков HMAC субъекта-продавца (один бизнес ИП на субъекта; ИИН не хранится) | нет |
 | `SECURITIES` | Ценные бумаги | `ISIN` (или БИН эмитента, если ISIN нет) + `:` + 16 знаков HMAC субъекта-продавца | нет |
 | `DEBT` | Долг (право требования) | 16 знаков HMAC субъекта-продавца + `:` + номер договора (нормализованный) | нет |
 
@@ -50,7 +50,7 @@
 | `LAND` | 🔒`cadastralNumber`, `areaSotka` (decimal, сотки), `purpose` (IZHS / LPH / AGRICULTURAL / COMMERCIAL / INDUSTRIAL / GARDEN / OTHER), `ownershipType` (PRIVATE / LEASE), `hasUtilities`? (bool) |
 | `VEHICLE` | 🔒`vin`, 🔒`plateNumber`?, `make`, `model`, `year`, `mileageKm`, `fuel` (PETROL / DIESEL / GAS / HYBRID / ELECTRIC), `transmission` (AUTO / MANUAL), `engineVolumeL`?, `bodyType`? (SEDAN / SUV / HATCHBACK / WAGON / MINIVAN / PICKUP / TRUCK / BUS / OTHER), `color`?, `customsCleared` (bool) |
 | `LLP_SHARE` | 🔒`companyBin`, `companyName`, `activity` (text), `sharePercent` (0.01–100), `charterCapitalTenge`?, `foundedYear`?, `employees`?, `revenueLastYearTenge`? |
-| `BUSINESS` | 🔒`businessBin`, `businessName`, `legalForm` (LLP / IE / OTHER), `industry` (text), `foundedYear`?, `employees`?, `revenueLastYearTenge`?, `profitLastYearTenge`?, `premises` (OWNED / RENTED / NONE), `includesRealEstate` (bool) |
+| `BUSINESS` | `businessName`, `legalForm` (LLP / IE / OTHER), 🔒`businessBin` (БИН, 12 цифр с проверкой; обязателен для LLP и OTHER, **не заполняется для IE** — `FIELD_NOT_ALLOWED`: ИП определяется по проверенному профилю продавца), `industry` (text), `foundedYear`?, `employees`?, `revenueLastYearTenge`?, `profitLastYearTenge`?, `premises` (OWNED / RENTED / NONE), `includesRealEstate` (bool) |
 | `SECURITIES` | `securityType` (COMMON_SHARE / PREFERRED_SHARE / BOND / FUND_UNIT / OTHER), `issuerName`, 🔒`issuerBin`, `isin`?, `quantity` (int), `nominalTenge`?, `sharePercentOfIssuer`?, 🔒`custodian` (где учитываются бумаги) |
 | `DEBT` | `debtKind` (LOAN / RECEIVABLE / COURT_AWARD / OTHER), `debtorKind` (PERSON / COMPANY), 🔒`debtorName`, 🔒`debtorBin`? (только для компании), 🔒`contractNumber`, `principalTenge`, `totalClaimTenge`, `overdueSince` (date), `hasCollateral` (bool), `collateralDescription`?, `hasCourtDecision` (bool) |
 
