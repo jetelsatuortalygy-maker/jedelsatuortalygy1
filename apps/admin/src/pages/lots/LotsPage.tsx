@@ -63,7 +63,16 @@ export function LotsPage() {
             <Td className="whitespace-nowrap">
               <AssetKind category={l.category} />
             </Td>
-            <Td>{l.sellerName}</Td>
+            <Td>
+              {l.sellerName}
+              {l.bank && (
+                <div className="mt-1">
+                  <Badge tone="blue" icon="landmark">
+                    {l.bank}
+                  </Badge>
+                </div>
+              )}
+            </Td>
             <Td>
               <Badge tone={lotTone(l.status)}>{t(`lots.lotStatus.${l.status}`)}</Badge>
               {l.withdrawRequestedAt && l.status === 'PUBLISHED' && (

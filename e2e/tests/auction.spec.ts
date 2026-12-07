@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, adminDemoLogin, adminPublish, buyerPage, createAndSubmit, goToPayment, siteDemoLogin } from './helpers';
+import { ADMIN, adminDemoLogin, adminPublish, buyerPage, createAndSubmit, goToPayment, siteDemoLogin, useMvpAuctionSettings } from './helpers';
 
 const START = '15 900 000';
 const SECOND = '16 377 000';
@@ -16,6 +16,9 @@ async function placeBid(p: Page, amount: string) {
 }
 
 test.describe('stage 5: auction', () => {
+  // An MVP auction: no descent, applications until the start, one admitted is enough (stage 11 adds them).
+  useMvpAuctionSettings();
+
   test('§21.2: three buyers, 15 900 000 → 16 377 000 → 16 868 310, pause and resume, the third wins; AT17–AT20 on the screen', async ({ page, browser }) => {
     test.setTimeout(300_000);
     const title = `Квартира торги ${Date.now()}`;
@@ -33,7 +36,7 @@ test.describe('stage 5: auction', () => {
       await b.getByTestId('demo-pay-success').click();
       await expect(b.getByTestId('admitted-name')).toBeVisible();
       await b.getByTestId('to-auction').click();
-      await expect(b.getByTestId('auction-price')).toContainText(START);
+      await expect(b.getByTestId('dutch-price')).toContainText(START); // before the session: the start price
       buyers.push(b);
     }
     const [b1, b2, b3] = buyers as [Page, Page, Page];
@@ -148,7 +151,7 @@ test.describe('stage 5: auction', () => {
     await page.goto('/cabinet/participations');
     await page.getByTestId('my-participations').locator('a').first().click();
     await page.goto(page.url().replace(/\/participate.*$/, '/auction'));
-    await expect(page.getByTestId('auction-price')).toBeVisible();
+    await expect(page.getByTestId('auction-price').or(page.getByTestId('dutch-panel'))).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });

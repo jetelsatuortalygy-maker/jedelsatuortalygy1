@@ -101,6 +101,12 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000),
         endsAt,
         finishedAt: endsAt,
+        // Held without the descent (as before stage 11): applications stopped at the start, one admitted buyer.
+        basePriceTenge: base,
+        startPriceBp: DEFAULT_PRICING.startPriceBp,
+        admissionClosesAt: startsAt,
+        quorumMin: 1,
+        admittedAtClose: 1,
         startPriceTenge: price,
         currentPriceTenge: price,
         bidsCount: 1,

@@ -1,6 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { ListingFee, Lot, LotTranslation, Payment } from '@prisma/client';
 import {
+  AUCTION_FINAL,
+  DEAL_CLOSED,
   LISTING_FEE_ACTIVE,
   LISTING_FEE_OK,
   LOT_EDITABLE,
@@ -53,6 +55,10 @@ export interface FeePaymentResult {
 
 /** Statuses after which the lot has no sale cycle left. */
 const LOT_FINISHED: readonly string[] = ['CLOSED', 'REJECTED', 'WITHDRAWN'];
+/** An administrator may return a PAID fee of a lot in these statuses: nothing waits for it (S146). */
+const ADMIN_REFUNDABLE_LOT: readonly string[] = ['DRAFT', 'NEEDS_CHANGES', 'REJECTED'];
+/** …and of a closed or withdrawn lot whose auction is over and that has no open deal. */
+const ADMIN_REFUNDABLE_CLOSED: readonly string[] = ['CLOSED', 'WITHDRAWN'];
 
 /**
  * The seller's entry fee (docs/08 §2, guide stage 10). Paid by card before moderation and frozen on the seller's
@@ -102,11 +108,14 @@ export class ListingFeeService {
   }
 
   /**
-   * Stage 12 hook: a bank (an organization of kind BANK) does not pay the fee when `listingFee.exemptBanks` is on.
-   * Organizations have no kind yet, so nobody is a bank.
+   * A bank does not pay the fee (docs/08 §4, A25; `listingFee.exemptBanks`): the lot is listed on behalf of an
+   * organization of kind BANK. Decided when the lot is sent (the fee is WAIVED with reason BANK then): a later revocation
+   * of the bank status does not touch lots already sent (guide stage 12 §8).
    */
-  async isExemptBank(_db: Db, _lot: Pick<Lot, 'sellerUserId' | 'sellerOrgId'>): Promise<boolean> {
-    return false;
+  async isExemptBank(db: Db, lot: Pick<Lot, 'sellerUserId' | 'sellerOrgId'>): Promise<boolean> {
+    if (!lot.sellerOrgId) return false;
+    const org = await db.organization.findUnique({ where: { id: lot.sellerOrgId }, select: { kind: true } });
+    return org?.kind === 'BANK';
   }
 
   async requirement(db: Db, lot: Pick<Lot, 'category' | 'sellerUserId' | 'sellerOrgId'>): Promise<FeeRequirement> {
@@ -127,6 +136,7 @@ export class ListingFeeService {
     const refund = row ? await db.refund.findFirst({ where: { listingFeeId: row.id }, orderBy: { createdAt: 'desc' } }) : null;
     const carriedFrom = row?.carriedFromId ? await db.listingFee.findUnique({ where: { id: row.carriedFromId }, select: { lotId: true } }) : null;
     const editable = LOT_EDITABLE.includes(lot.status as LotStatus);
+    const adminRefundable = status === 'PAID' && (await this.adminRefundAllowed(db, lot));
     return {
       id: row?.id ?? null,
       /** The lot needs a fee (paid, being paid or to be paid); false when waived or not required by the settings. */
@@ -135,7 +145,10 @@ export class ListingFeeService {
       status,
       payable: open && editable && req.waiveReason === null,
       refundable: status === 'PAID' && editable,
-      waiveReason: row?.status === 'WAIVED' ? row.waiveReason : null,
+      /** An administrator may return it («Вернуть взнос продавца»): PAID and no auction depends on it (S146). */
+      adminRefundable,
+      // Waived: why. Not sent yet: why it will be waived (BANK — «Банки взнос не платят», DISABLED), else null.
+      waiveReason: row?.status === 'WAIVED' ? row.waiveReason : open ? req.waiveReason : null,
       paidAt: row?.paidAt ?? null,
       settledAt: row?.settledAt ?? null,
       settleReason: row?.settleReason ?? null,
@@ -384,6 +397,42 @@ export class ListingFeeService {
       if (!fee || fee.status !== 'PAID' || !LOT_EDITABLE.includes(lot.status as LotStatus))
         throw new DomainError('LISTING_FEE_NOT_REFUNDABLE', 409, { status: fee?.status ?? 'NONE', lotStatus: lot.status });
       await this.refund(db, lot, fee, 'SELLER_REQUEST', { ...actor, actorUserId: userId });
+      return this.view(db, lot);
+    });
+  }
+
+  /**
+   * No auction depends on the lot's fee: a draft, returned for changes, rejected, or closed/withdrawn with the auction
+   * over and no open deal. The caller checks that the fee is PAID.
+   */
+  private async adminRefundAllowed(db: Db, lot: Pick<Lot, 'id' | 'status'>): Promise<boolean> {
+    if (ADMIN_REFUNDABLE_LOT.includes(lot.status)) return true;
+    if (!ADMIN_REFUNDABLE_CLOSED.includes(lot.status)) return false;
+    const auction = await db.auction.findUnique({ where: { lotId: lot.id }, select: { status: true } });
+    if (auction && !(AUCTION_FINAL as readonly string[]).includes(auction.status)) return false;
+    return (await db.deal.count({ where: { lotId: lot.id, status: { notIn: [...DEAL_CLOSED] } } })) === 0;
+  }
+
+  /**
+   * «Вернуть взнос продавца» by an administrator (S146): a PAID fee of a lot no auction depends on goes back to the
+   * same card by the seller's own refund path — e.g. when the seller was banned and can no longer sign in to take it
+   * back. One administrator is enough: the money returns to its owner's card. A mandatory reason goes to the audit.
+   */
+  async adminRefund(adminId: string, lotId: string, reason: string, ip: string) {
+    return this.tx.run(async (db) => {
+      const { lot, fee } = await this.lock(db, lotId);
+      if (!fee || fee.status !== 'PAID' || !(await this.adminRefundAllowed(db, lot)))
+        throw new DomainError('LISTING_FEE_NOT_REFUNDABLE', 409, { status: fee?.status ?? 'NONE', lotStatus: lot.status });
+      await this.refund(db, lot, fee, 'ADMIN_REFUND', { actorUserId: adminId, ip });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: 'LISTING_FEE_ADMIN_REFUND',
+        targetType: 'lot',
+        targetId: lot.id,
+        reason,
+        ip,
+        data: { listingFeeId: fee.id, amountTiyn: fee.amountTiyn.toString(), lotStatus: lot.status },
+      });
       return this.view(db, lot);
     });
   }

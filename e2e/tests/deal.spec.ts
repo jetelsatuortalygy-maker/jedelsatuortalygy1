@@ -1,9 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, API, dealStatus, finishedAuction } from './helpers';
+import { ADMIN, API, dealStatus, finishedAuction, useMvpAuctionSettings } from './helpers';
 
 const T = { timeout: 20_000 };
 
 test.describe('stage 6: deal', () => {
+  // MVP-style auctions in this file: no descent, applications until the start, quorum 1 (stage 11 defaults are back after it).
+  useMvpAuctionSettings();
+
   test('§21.2 steps 5–6: silent seller is frozen, agrees, notary, both confirm, admin completes, fee is taken (AT04, AT05, AT10)', async ({ page, browser }) => {
     test.setTimeout(360_000);
     const title = `Квартира сделка ${Date.now()}`;

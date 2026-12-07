@@ -23,6 +23,8 @@ import {
   translationsSchema,
   updateLotSchema,
   withdrawLotSchema,
+  adminSaleBasisSchema,
+  moderationQueueQuerySchema,
   ASSET_CATEGORIES,
   LOT_STATUSES,
 } from '@jso/shared';
@@ -126,6 +128,20 @@ export class SellerLotsController {
   }
 }
 
+/** The seller's cabinet on behalf of an organization (stage 12): the portfolio summary of «Мои лоты». */
+@ApiTags('seller')
+@Controller('api/v1/me/seller')
+@Auth()
+export class SellerPortfolioController {
+  constructor(private readonly lots: LotsService) {}
+
+  /** Only while acting for an organization (a bank sees it on the site); a person gets ORG_NOT_MEMBER (403). */
+  @Get('portfolio')
+  portfolio(@CurrentAuth() a: AuthContext) {
+    return this.lots.portfolio(a.userId, a.actingSubject);
+  }
+}
+
 @ApiTags('admin')
 @Controller('api/v1/admin')
 @AdminAuth()
@@ -134,7 +150,7 @@ export class AdminLotsController {
 
   @Get('moderation')
   queue(@Query() q: unknown) {
-    return this.lots.queue(z.object({ category: z.enum(ASSET_CATEGORIES).optional() }).parse(q));
+    return this.lots.queue(moderationQueueQuerySchema.parse(q));
   }
 
   @Get('lots')
@@ -145,6 +161,7 @@ export class AdminLotsController {
           status: z.enum(LOT_STATUSES).optional(),
           city: z.string().trim().max(80).optional(),
           category: z.enum(ASSET_CATEGORIES).optional(),
+          bankOnly: moderationQueueQuerySchema.shape.bankOnly,
         })
         .parse(q),
     );
@@ -168,6 +185,18 @@ export class AdminLotsController {
       z.object({ items: z.record(z.boolean()) }).parse(body).items,
       c.ip,
     );
+  }
+
+  /** The basis of the sale of a lot in moderation or published (guide stage 12 §8); a published card gets a new version. */
+  @Put('lots/:id/sale-basis')
+  saleBasis(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
+    const dto = adminSaleBasisSchema.parse(body);
+    return this.lots.setSaleBasis(a.userId, id, dto.saleBasis, dto.reason, c.ip);
   }
 
   @Put('lots/:id/translations')

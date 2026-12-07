@@ -1,12 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import type { BackupOffer, Deal, ListingFee } from '@prisma/client';
-import { dealFee, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type AssetCategory, type DealStatus } from '@jso/shared';
+import { dealFee, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type AssetCategory, type DealStatus, type SaleBasis } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { ClockService } from '../../common/clock/clock.service';
 import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { titleOf } from '../wallet/participation.service';
-import { categoryOf } from '../lots/lot-views';
+import { categoryOf, saleBasisOf } from '../lots/lot-views';
+import { bankNames } from '../organizations/bank';
 import { DealService, type DealRole } from './deal.service';
 
 interface Contact {
@@ -27,10 +28,19 @@ export class DealQuery {
 
   private async lotInfo(lotIds: string[], lang: string) {
     const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true } });
+    const banks = await bankNames(this.prisma, lots.map((l) => l.sellerOrgId));
     return new Map(
       lots.map((l) => [
         l.id,
-        { title: titleOf(l.translations, lang), category: categoryOf(l), city: l.city, addressPublic: l.addressPublic, feeBp: l.feePercentBp },
+        {
+          title: titleOf(l.translations, lang),
+          category: categoryOf(l),
+          city: l.city,
+          addressPublic: l.addressPublic,
+          feeBp: l.feePercentBp,
+          saleBasis: saleBasisOf(l),
+          bank: l.sellerOrgId ? (banks.get(l.sellerOrgId) ?? null) : null,
+        },
       ]),
     );
   }
@@ -80,7 +90,10 @@ export class DealQuery {
     };
   }
 
-  private base(d: Deal, info: { title: string; category: AssetCategory; city: string; addressPublic: string; feeBp: number } | undefined) {
+  private base(
+    d: Deal,
+    info: { title: string; category: AssetCategory; city: string; addressPublic: string; feeBp: number; saleBasis: SaleBasis; bank: string | null } | undefined,
+  ) {
     return {
       id: d.id,
       lotId: d.lotId,
@@ -90,6 +103,9 @@ export class DealQuery {
       category: info?.category ?? 'APARTMENT',
       city: info?.city ?? '',
       addressPublic: info?.addressPublic ?? '',
+      /** Stage 12: the basis of the sale and the bank selling the lot (its name is public; null for other sellers). */
+      saleBasis: info?.saleBasis ?? 'OWNER',
+      sellerBank: info?.bank ?? null,
       priceTenge: d.priceTenge,
       attemptNo: d.attemptNo,
       status: d.status,

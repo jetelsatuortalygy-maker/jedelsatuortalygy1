@@ -250,6 +250,16 @@ export function DealCardPage() {
       >
         {t('deal.admin.cardTitle')}: {d.lotTitle}
       </PageTitle>
+      {(d.sellerBank || (d.saleBasis && d.saleBasis !== 'OWNER')) && (
+        <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="deal-bank">
+          {d.sellerBank && (
+            <Badge tone="blue" icon="landmark">
+              {t('bank.admin.sellerBank', { name: d.sellerBank })}
+            </Badge>
+          )}
+          {d.saleBasis && d.saleBasis !== 'OWNER' && <span className="text-slate-600">{t('bank.deal.basis')}: {t(`bank.basis.${d.saleBasis}.title`)}</span>}
+        </p>
+      )}
       {err && <Alert tone="red">{err}</Alert>}
       {d.tasks.length > 0 && (
         <div data-testid="deal-card-tasks">

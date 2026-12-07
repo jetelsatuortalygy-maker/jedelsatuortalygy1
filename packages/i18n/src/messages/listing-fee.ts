@@ -165,8 +165,18 @@ export const fee = {
     LOT_CLOSED: { ru: 'лот уже закрыт', kk: 'лот жабылған', en: 'lot already closed', zh: '拍品已关闭' },
     ACCOUNT_BANNED: { ru: 'аккаунт заблокирован', kk: 'аккаунт бұғатталған', en: 'account banned', zh: '账户已封禁' },
     WAIVED: { ru: 'освобождён', kk: 'босатылды', en: 'exempted', zh: '已免除' },
+    ADMIN_REFUND: { ru: 'возвращён администратором', kk: 'әкімші қайтарды', en: 'returned by an admin', zh: '管理员已退还' },
   },
   admin: {
+    refund: { ru: 'Вернуть взнос продавца', kk: 'Сатушыға жарнаны қайтару', en: 'Return the entry fee to the seller', zh: '向卖方退还入场费' },
+    refundReason: { ru: 'Причина возврата', kk: 'Қайтару себебі', en: 'Reason for the refund', zh: '退还原因' },
+    refundHint: {
+      ru: 'Деньги вернутся на карту, с которой платил продавец. Можно, пока от взноса не зависят торги: черновик, на доработке, отклонён, закрыт или снят без торгов и без открытой сделки. Причина попадёт в журнал действий.',
+      kk: 'Ақша сатушы төлеген картаға қайтарылады. Жарнаға сауда тәуелді болмағанда ғана: жоба, пысықтауда, қабылданбаған, саудасыз және ашық мәмілесіз жабылған немесе алынған. Себеп әрекеттер журналына жазылады.',
+      en: 'The money goes back to the card the seller paid with. Possible while no auction depends on the fee: a draft, returned for changes, rejected, or closed or withdrawn with no running auction and no open deal. The reason goes to the audit log.',
+      zh: '款项将退回卖方付款所用的银行卡。仅当没有拍卖依赖该入场费时可操作：草稿、退回修改、被拒，或已关闭/撤回且无进行中的拍卖和未结交易。原因将记入审计日志。',
+    },
+    refundDone: { ru: 'Взнос возвращается продавцу', kk: 'Жарна сатушыға қайтарылып жатыр', en: 'The fee is being returned to the seller', zh: '入场费正在退还卖方' },
     waive: { ru: 'Освободить от взноса', kk: 'Жарнадан босату', en: 'Waive the fee', zh: '免除入场费' },
     waiveReason: { ru: 'Причина освобождения', kk: 'Босату себебі', en: 'Reason for the waiver', zh: '免除原因' },
     waiveHint: {

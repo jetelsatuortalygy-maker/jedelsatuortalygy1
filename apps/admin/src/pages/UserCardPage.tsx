@@ -29,6 +29,7 @@ interface UserCard {
     role: string;
     status: string;
     validUntil: string | null;
+    kind?: 'COMPANY' | 'BANK';
   }>;
   consents: Array<{ type: string; version: number; lang: string; acceptedAt: string }>;
   sessions: Array<{
@@ -185,7 +186,15 @@ export function UserCardPage() {
               {u.organizations.map((o) => (
                 <li key={o.memberId} className="flex justify-between gap-2">
                   <span>
-                    {o.name} · {t(`auth.status.role.${o.role}`)}
+                    <Link className="text-brand-700" to={`/organizations/${o.orgId}`}>
+                      {o.name}
+                    </Link>{' '}
+                    · {t(`auth.status.role.${o.role}`)}
+                    {o.kind === 'BANK' && (
+                      <Badge tone="blue" icon="landmark" className="ml-1">
+                        {t('bank.term')}
+                      </Badge>
+                    )}
                   </span>
                   <span className="flex items-center gap-2">
                     <Badge>{t(`auth.status.member.${o.status}`)}</Badge>

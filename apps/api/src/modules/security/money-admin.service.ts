@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import type { Approval } from '@prisma/client';
-import { adjustmentPostings, formatTiyn } from '@jso/shared';
+import { AUCTION_UPCOMING, adjustmentPostings, formatTiyn } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
@@ -9,6 +9,11 @@ import { NotificationService } from '../notifications/notification.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { ParticipationService } from '../wallet/participation.service';
 import { ApprovalsService } from './approvals.service';
+import { OutboxService } from '../../common/outbox/outbox.service';
+import { enqueueAdmissionsChanged } from '../auctions/auction.snapshot';
+
+/** Before the live session: applications open, the descent, or the quorum collected and the session ahead. */
+const BEFORE_SESSION: readonly string[] = AUCTION_UPCOMING;
 
 /**
  * Manual money actions of the admins (docs/06 §4): a correction of a balance and a forced return of a deposit.
@@ -24,6 +29,7 @@ export class MoneyAdminService implements OnModuleInit {
     private readonly ledger: LedgerService,
     private readonly participations: ParticipationService,
     private readonly approvals: ApprovalsService,
+    private readonly outbox: OutboxService,
   ) {}
 
   onModuleInit(): void {
@@ -102,14 +108,17 @@ export class MoneyAdminService implements OnModuleInit {
   // ───────── forced return of a deposit ─────────
 
   /**
-   * Only a deposit that no step of a deal depends on can be returned by hand: a participant before the start
-   * of the auction, or the held second place while no offer is in front of them. The winner's deposit follows
-   * the deal and its own rules.
+   * Only a deposit that no step of a deal depends on can be returned by hand: a participant before the live session
+   * (applications open, the descent, or the quorum collected) who is not the leader by a price fixed on the descent,
+   * or the held second place while no offer is in front of them. The winner's deposit follows the deal and its own
+   * rules. The auction row is locked first (lock order: auction → participation → accounts).
    */
   private async assertRefundable(db: Db, participationId: string) {
-    const p = await db.participation.findUnique({ where: { id: participationId }, include: { auction: true } });
-    if (!p) throw new DomainError('NOT_FOUND', 404);
-    const waiting = p.status === 'ADMITTED' && p.auction.status === 'SCHEDULED';
+    const head = await db.participation.findUnique({ where: { id: participationId }, select: { auctionId: true } });
+    if (!head) throw new DomainError('NOT_FOUND', 404);
+    await db.$queryRaw`SELECT id FROM auctions WHERE id = ${head.auctionId}::uuid FOR UPDATE`;
+    const p = await db.participation.findUniqueOrThrow({ where: { id: participationId }, include: { auction: true } });
+    const waiting = p.status === 'ADMITTED' && BEFORE_SESSION.includes(p.auction.status) && p.auction.leaderParticipationId !== p.id;
     const offer = await db.backupOffer.findFirst({ where: { participationId, status: 'SENT' }, select: { id: true } });
     const held = p.status === 'HELD_RUNNER_UP' && !offer;
     if (!waiting && !held) throw new DomainError('REFUND_OVERRIDE_NOT_ALLOWED', 409, { status: p.status, auctionStatus: p.auction.status });
@@ -134,6 +143,7 @@ export class MoneyAdminService implements OnModuleInit {
   private async applyRefund(db: Db, approval: Approval, adminId: string, ip: string) {
     const p = await this.assertRefundable(db, approval.refId as string);
     await this.participations.refundParticipation(db, p.id, 'ADMIN_OVERRIDE', { actorUserId: adminId, ip });
+    await enqueueAdmissionsChanged(this.outbox, db, p.auctionId, `refund-forced:${p.id}`);
     await this.audit.record(db, {
       actorUserId: adminId,
       action: 'REFUND_FORCED',
@@ -149,7 +159,7 @@ export class MoneyAdminService implements OnModuleInit {
   /** Deposits an admin may ask to return by hand, for the picker in the admin panel. */
   async refundable() {
     const rows = await this.prisma.participation.findMany({
-      where: { OR: [{ status: 'HELD_RUNNER_UP' }, { status: 'ADMITTED', auction: { status: 'SCHEDULED' } }] },
+      where: { OR: [{ status: 'HELD_RUNNER_UP' }, { status: 'ADMITTED', auction: { status: { in: [...BEFORE_SESSION] } } }] },
       include: { user: { include: { person: { select: { fullName: true } } } }, auction: { include: { lot: { include: { translations: true } } } } },
       orderBy: { createdAt: 'desc' },
       take: 200,

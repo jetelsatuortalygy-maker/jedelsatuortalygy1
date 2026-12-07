@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, AssetFacts, AssetPlaceholder, Icon, Money, Spinner, currentLang } from '@jso/ui';
+import { Alert, AssetFacts, AssetPlaceholder, Icon, Money, Spinner, currentLang, useAuctionLive } from '@jso/ui';
 import { formatAlmaty, formatTenge } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard } from '../../lib/types';
-import { AuctionBadge, Countdown } from './parts';
+import { AuctionBadge, BankMark, Countdown } from './parts';
 import { NotFoundPage } from '../NotFoundPage';
+import { DutchPanel, isPreSession } from '../auction/DutchPanel';
 
 interface Rules {
   pricing: { startPriceBp: number; bidStepBp: number; depositBp: number };
@@ -24,10 +25,14 @@ export function LotPage() {
   });
   const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<Rules>('/rules') });
   const [photo, setPhoto] = useState(0);
+  // The descent price, «Заявок X из Y» and the phase change live (sockets); the card itself is static.
+  const liveAuction = useAuctionLive(api, lot.data?.auction?.id, currentLang());
   if (lot.isLoading) return <Spinner className="mx-auto mt-10 h-8 w-8" />;
   if (!lot.data) return <NotFoundPage />;
   const l = lot.data;
-  const a = l.auction;
+  const snap = liveAuction.snapshot;
+  const a = l.auction && snap ? { ...l.auction, status: snap.status } : l.auction;
+  const preSession = !!snap && isPreSession(snap.status);
   const pct = (bp: number) => String(bp / 100).replace('.', ',');
   const place = [l.city, l.addressPublic].filter(Boolean).join(', ');
   const live = a && ['WAIT_FIRST_BID', 'ACTIVE', 'PAUSED'].includes(a.status);
@@ -47,6 +52,7 @@ export function LotPage() {
         <span className="font-medium text-seal" data-testid="lot-kind">{t(`assets.category.${l.category}.one`)}</span>
         {place && ` · ${place}`}
       </p>
+      <BankMark lot={l} className="mt-2" />
       {l.status === 'WITHDRAWN' && (
         <div className="mt-4">
           <Alert tone="red">{t('lots.page.withdrawn')}</Alert>
@@ -96,12 +102,17 @@ export function LotPage() {
           </section>
         </div>
         <aside className="lg:sticky lg:top-24 lg:self-start">
+          {preSession && snap && (
+            <div className="mb-4">
+              <DutchPanel s={snap} skewMs={liveAuction.skewMs} apply={liveAuction.apply} depositTiyn={l.depositTiyn} lotOpen={l.status === 'PUBLISHED'} />
+            </div>
+          )}
           <section aria-labelledby="terms-h" className="rounded-xl bg-white p-5 shadow-line md:p-7">
             <h2 id="terms-h" className="text-h4 text-ink">
               {t('lots.page.conditions')}
             </h2>
             <div className="mt-4">
-              <div className="text-sm text-ink-2">{t('lots.card.startPrice')}</div>
+              <div className="text-sm text-ink-2">{t(a?.dutch ? 'dutch.minPrice' : 'lots.card.startPrice')}</div>
               <Money tenge={l.startPriceTenge} className="block text-[32px] font-semibold leading-10 tracking-[-0.02em] text-ink md:text-display" />
               {rules.data && (
                 <div className="mt-1 text-[13px] leading-[18px] text-ink-3">
@@ -118,6 +129,12 @@ export function LotPage() {
               </div>
               {a && (
                 <>
+                  {a.admissionClosesAt && (
+                    <div>
+                      <dt>{t('dutch.admin.admissionCloses')}</dt>
+                      <dd data-testid="lot-admission-closes">{formatAlmaty(a.admissionClosesAt)}</dd>
+                    </div>
+                  )}
                   <div>
                     <dt>{t('lots.page.start')}</dt>
                     <dd data-testid="lot-starts">
@@ -132,13 +149,13 @@ export function LotPage() {
                 </>
               )}
             </dl>
-            {a?.status === 'SCHEDULED' && (
+            {a?.status === 'SCHEDULED' && !preSession && (
               <div role="timer" className="mt-5 rounded-xl bg-paper px-4 py-3">
                 <div className="text-xs font-medium text-ink-3">{t('lots.card.startsIn')}</div>
                 <Countdown to={a.startsAt} className="tnum mt-0.5 block text-2xl font-semibold leading-8 text-ink" />
               </div>
             )}
-            {a?.status === 'SCHEDULED' && l.status === 'PUBLISHED' && (
+            {a?.status === 'SCHEDULED' && l.status === 'PUBLISHED' && !preSession && (
               <Link
                 to={`/lots/${l.id}/participate`}
                 className="mt-5 flex min-h-btn-lg items-center justify-center rounded-md bg-seal px-6 text-base font-semibold text-white hover:bg-seal-hover"
@@ -170,7 +187,7 @@ export function LotPage() {
                     pct: pct(rules.data.pricing.startPriceBp),
                     base: formatTenge(BigInt(l.approvedBaseTenge)),
                   }),
-                  t('lots.page.depositNote'),
+                  a?.dutch ? t('dutch.depositNote', { amount: formatTenge(BigInt(l.startPriceTenge)) }) : t('lots.page.depositNote'),
                   t('lots.page.stepNote', {
                     pct: pct(rules.data.pricing.bidStepBp),
                     sec: rules.data.deadlines.bidTimerSeconds,

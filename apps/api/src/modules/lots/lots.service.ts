@@ -1,25 +1,30 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
-  ASSET_DOCS,
   ASSET_RULES,
   AUCTION_WITHDRAWABLE,
+  DEAL_CLOSED,
   LOT_ACTIVE,
   LOT_EDITABLE,
+  LOT_STATUSES,
+  PORTFOLIO_BASE_STATUSES,
   assetAttrsSchema,
   assetRegistryKey,
   createLotSchema,
   effectiveSelfAdvertising,
   feeBp,
   formatAlmaty,
+  lotDocAllowed,
+  lotDocs,
   lotMachine,
   missingDocTypes,
   publicFieldKeys,
-  requiredDocTypes,
+  requiredDocTypesOf,
   type AssetCategory,
   type AuctionStatus,
   type CreateLotInput,
   type LotStatus,
+  type SellerPortfolio,
   type UpdateLotInput,
 } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
@@ -32,7 +37,8 @@ import { SanctionsService } from '../sanctions/sanctions.service';
 import { sellerSubject } from '../sanctions/subjects';
 import { FilesService } from '../files/files.service';
 import { ListingFeeService } from '../wallet/listing-fee.service';
-import { attrsOf, auctionOf, cardOf, categoryOf, fileRefs, pickTranslation, type LotWithAll } from './lot-views';
+import { assertSaleBasisAllowed, orgKindOf } from '../organizations/bank';
+import { attrsOf, auctionOf, cardOf, categoryOf, fileRefs, pickTranslation, saleBasisOf, type LotWithAll } from './lot-views';
 
 export const LOT_INCLUDE = { asset: true, translations: true, auction: true } satisfies Prisma.LotInclude;
 
@@ -133,12 +139,15 @@ export class LotsService {
     await this.guards.assertSellerNotBanned({ sellerUserId: userId, sellerOrgId });
     const pricing = await this.settings.get('pricing');
     const lot = await this.tx.run(async (db) => {
+      // PLEDGE / BANK_OWNED only on behalf of a bank (docs/08 §4), checked here whatever the client shows.
+      await assertSaleBasisAllowed(db, dto.saleBasis, sellerOrgId);
       const key = await this.registryKey(db, dto, { sellerUserId: userId, sellerOrgId });
       const asset = await this.findOrCreateAsset(db, dto.category, key);
       const created = await db.lot.create({
         data: {
           assetId: asset.id,
           category: dto.category,
+          saleBasis: dto.saleBasis,
           ...lotCardData(dto),
           sellerUserId: userId,
           sellerOrgId,
@@ -161,7 +170,7 @@ export class LotsService {
         targetType: 'lot',
         targetId: created.id,
         ip,
-        data: { assetId: asset.id, category: dto.category },
+        data: { assetId: asset.id, category: dto.category, saleBasis: dto.saleBasis },
       });
       return created;
     });
@@ -187,8 +196,11 @@ export class LotsService {
         if (v === null || v === '') delete attrs[k];
         else attrs[k] = v;
       }
+      const saleBasis = dto.saleBasis ?? saleBasisOf(lot);
+      if (saleBasis !== lot.saleBasis) await assertSaleBasisAllowed(db, saleBasis, lot.sellerOrgId);
       const card = createLotSchema.parse({
         category,
+        saleBasis,
         city: dto.city ?? lot.city,
         addressPublic: dto.addressPublic ?? lot.addressPublic,
         addressFull: dto.addressFull ?? lot.addressFull,
@@ -210,6 +222,7 @@ export class LotsService {
           data: {
             assetId: asset.id,
             ...lotCardData(card),
+            saleBasis: card.saleBasis,
             proposedBaseTenge: card.proposedBaseTenge,
             selfAdvertising,
             feePercentBp: feeBp(selfAdvertising, pricing),
@@ -278,8 +291,9 @@ export class LotsService {
       let docType: string | null = null;
       if (file.kind !== 'PHOTO') {
         docType = input.docType ?? (file.kind === 'OTHER' ? 'other' : null);
-        if (!docType || !ASSET_DOCS[category].some((d) => d.type === docType))
-          throw new DomainError('INVALID_DOC_TYPE', 400, { category, docType: input.docType ?? null });
+        // The category's types plus those of the sale basis (pledge agreement, balance certificate…).
+        if (!docType || !lotDocAllowed(category, saleBasisOf(lot), docType))
+          throw new DomainError('INVALID_DOC_TYPE', 400, { category, saleBasis: saleBasisOf(lot), docType: input.docType ?? null });
       }
       const photos = await db.file.count({ where: { lotId, kind: 'PHOTO', status: 'READY' } });
       if (file.kind === 'PHOTO' && photos >= MAX_PHOTOS)
@@ -345,6 +359,9 @@ export class LotsService {
         throw e;
       }
       const category = categoryOf(lot);
+      const saleBasis = saleBasisOf(lot);
+      // A bank basis needs the organization to be a bank still (the revocation keeps open bank lots from it anyway).
+      await assertSaleBasisAllowed(db, saleBasis, lot.sellerOrgId);
       const attrs = assetAttrsSchema(category).safeParse(attrsOf(lot));
       if (!attrs.success)
         throw new DomainError('VALIDATION_FAILED', 400, {
@@ -355,7 +372,7 @@ export class LotsService {
         db.file.findMany({ where: { lotId, kind: { not: 'PHOTO' }, status: 'READY' }, select: { docType: true } }),
       ]);
       if (ASSET_RULES[category].photosRequired && photos === 0) throw new DomainError('LOT_PHOTOS_REQUIRED', 400);
-      const missing = missingDocTypes(requiredDocTypes(category), docs.map((d) => d.docType));
+      const missing = missingDocTypes(requiredDocTypesOf(category, saleBasis), docs.map((d) => d.docType));
       if (missing.length) throw new DomainError('LOT_DOCUMENTS_REQUIRED', 400, { missing });
       // Another lot of the same asset is in moderation or on sale: said before the fee is asked for.
       const busy = await db.lot.count({ where: { assetId: lot.assetId, id: { not: lot.id }, status: { in: [...LOT_ACTIVE] } } });
@@ -423,6 +440,8 @@ export class LotsService {
       status: l.status,
       title: pickTranslation(l.translations, l.sourceLang).title,
       category: categoryOf(l),
+      saleBasis: saleBasisOf(l),
+      sellerOrgId: l.sellerOrgId,
       city: l.city,
       attrs: attrsOf(l),
       proposedBaseTenge: l.proposedBaseTenge,
@@ -459,7 +478,10 @@ export class LotsService {
       publishedAt: lot.publishedAt,
       auction: auctionOf(lot.auction),
       /** Required document types still without a file (the «Отправить» button explains them). */
-      missingDocs: missingDocTypes(requiredDocTypes(categoryOf(lot)), files.map((f) => f.docType)),
+      missingDocs: missingDocTypes(requiredDocTypesOf(categoryOf(lot), saleBasisOf(lot)), files.map((f) => f.docType)),
+      /** Every document type of the lot: the category's and the sale basis's (stage 12). */
+      docTypes: lotDocs(categoryOf(lot), saleBasisOf(lot)),
+      sellerOrgId: lot.sellerOrgId,
       /** The seller's entry fee (docs/08 §2): paid before moderation. */
       listingFee: await this.fees.view(this.prisma, lot),
       files: await fileRefs(files, (f, preview) =>
@@ -468,12 +490,44 @@ export class LotsService {
     };
   }
 
+  /**
+   * «Мои лоты» on behalf of an organization (docs/08 §4): lots of the organization by status, the sum of the base prices
+   * of the lots in moderation or on sale, the sum of completed sales and the deals still open. Every active member of
+   * the organization sees the same figures (sums and counts only; the lots themselves stay with their creators).
+   */
+  async portfolio(userId: string, actingSubject: string): Promise<SellerPortfolio & { organization: { id: string; name: string; kind: 'COMPANY' | 'BANK' } }> {
+    const orgId = await this.sellerOrg(userId, actingSubject);
+    if (!orgId) throw new DomainError('ORG_NOT_MEMBER', 403, { reason: 'ACTING_AS_PERSON' });
+    const org = await this.prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
+    const [byStatus, base, sold, open] = await Promise.all([
+      this.prisma.lot.groupBy({ by: ['status'], where: { sellerOrgId: orgId }, _count: { _all: true } }),
+      this.prisma.lot.findMany({
+        where: { sellerOrgId: orgId, status: { in: [...PORTFOLIO_BASE_STATUSES] } },
+        select: { approvedBaseTenge: true, proposedBaseTenge: true },
+      }),
+      this.prisma.deal.aggregate({ where: { sellerOrgId: orgId, status: 'COMPLETED' }, _sum: { priceTenge: true }, _count: { _all: true } }),
+      this.prisma.deal.count({ where: { sellerOrgId: orgId, status: { notIn: [...DEAL_CLOSED] } } }),
+    ]);
+    const counts = Object.fromEntries(LOT_STATUSES.map((s) => [s, 0])) as Record<LotStatus, number>;
+    for (const r of byStatus) if ((LOT_STATUSES as readonly string[]).includes(r.status)) counts[r.status as LotStatus] = r._count._all;
+    return {
+      organization: { id: org.id, name: org.name, kind: orgKindOf(org.kind) },
+      byStatus: counts,
+      baseTotalTenge: base.reduce((sum, l) => sum + (l.approvedBaseTenge ?? l.proposedBaseTenge), 0n),
+      soldTotalTenge: sold._sum.priceTenge ?? 0n,
+      soldCount: sold._count._all,
+      dealsOpen: open,
+    };
+  }
+
   /** Text for notifications: category, city and start time (rendered in each user's language by the client). */
-  static announceVars(lot: LotWithAll): { category: AssetCategory; city: string; when: string } {
+  static announceVars(lot: LotWithAll): { category: AssetCategory; city: string; when: string; until: string; dutch: boolean } {
     return {
       category: categoryOf(lot),
       city: lot.city,
       when: lot.auction ? formatAlmaty(lot.auction.startsAt) : '',
+      until: lot.auction ? formatAlmaty(lot.auction.admissionClosesAt) : '',
+      dutch: !!lot.auction?.dutchStartsAt,
     };
   }
 }

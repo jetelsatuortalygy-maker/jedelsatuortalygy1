@@ -141,7 +141,8 @@ export function ParticipationsPage() {
       {q.data?.length === 0 && <Card>{t('wallet.parts.empty')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="my-participations">
         {(q.data ?? []).map((p) => (
-          <Link key={p.id} to={p.pseudonymNo && p.auctionStatus !== 'SCHEDULED' ? `/lots/${p.lotId}/auction` : `/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400">
+          // An admitted buyer goes to the auction screen: on the descent that is where the price is fixed (stage 11).
+          <Link key={p.id} to={p.pseudonymNo ? `/lots/${p.lotId}/auction` : `/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400" data-testid="my-participation">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 font-medium">{p.lotTitle}</div>
               <Badge tone={partTone(p.status)}>{t(`wallet.participationStatus.${p.status}`)}</Badge>
@@ -149,6 +150,9 @@ export function ParticipationsPage() {
             <div className="mt-1 text-sm text-slate-600">
               {t('wallet.parts.colAuction')}: {formatDateTime(p.startsAt)} · {t(`lots.auctionStatus.${p.auctionStatus}`)}
             </div>
+            {(p.auctionStatus === 'SCHEDULED' || p.auctionStatus === 'DUTCH') && (
+              <div className="mt-0.5 text-xs text-slate-500">{t('dutch.admissionUntil', { when: formatDateTime(p.admissionClosesAt) })}</div>
+            )}
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span>
                 {t('wallet.parts.colDeposit')}: <Money tiyn={p.depositTiyn} className="font-semibold" />

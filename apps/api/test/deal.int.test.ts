@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { adminLogin, agentFor, drain, flushRedis, lastCode, loginAs, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
+import { adminLogin, agentFor, drain, flushRedis, lastCode, loginAs, resetDb, seedDemo, createTestApp, type Agent, type TestCtx, mvpAuction } from './helpers';
 import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 import { AuctionEngine } from '../src/modules/auctions/auction.engine';
 import { DealService } from '../src/modules/deals/deal.service';
@@ -43,8 +43,8 @@ describe('stage 6: deal', () => {
     const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { registryKey: DEMO_CADASTRAL.published } } } });
     auctionId = a.id;
     lotId = a.lotId;
-    const startsAt = new Date(ctx.clock.now().getTime() + 1000);
-    await ctx.prisma.auction.update({ where: { id: auctionId }, data: { startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000) } });
+    // MVP scenario of this file (guide §9): no descent, applications stop at the start, quorum 1.
+    await mvpAuction(ctx, auctionId);
   });
 
   const deals = () => ctx.get(DealService);

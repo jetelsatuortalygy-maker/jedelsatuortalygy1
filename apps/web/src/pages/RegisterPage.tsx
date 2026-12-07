@@ -36,6 +36,8 @@ export function RegisterPage() {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>('type');
   const [token, setToken] = useState<string | null>(null);
+  // Stage 12: a bank employee signs up as a person, then adds the bank in the cabinet (the form opens by itself).
+  const [asBank, setAsBank] = useState(false);
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-semibold">{t('auth.register.title')}</h1>
@@ -64,7 +66,14 @@ export function RegisterPage() {
         {t(`auth.register.steps.${step}`)}
       </p>
       <Card>
-        {step === 'type' && <TypeStep onPerson={() => setStep('iin')} />}
+        {step === 'type' && (
+          <TypeStep
+            onPerson={(bank) => {
+              setAsBank(bank);
+              setStep('iin');
+            }}
+          />
+        )}
         {step === 'iin' && (
           <IinStep
             onBack={() => setStep('type')}
@@ -77,7 +86,7 @@ export function RegisterPage() {
         {step === 'check' && token && (
           <CheckStep token={token} onVerified={() => setStep('phone')} onRestart={() => setStep('iin')} />
         )}
-        {step === 'phone' && token && <PhoneStep token={token} />}
+        {step === 'phone' && token && <PhoneStep token={token} asBank={asBank} />}
       </Card>
       <p className="text-center text-sm text-slate-600">
         {t('auth.login.haveAccount')}{' '}
@@ -89,9 +98,10 @@ export function RegisterPage() {
   );
 }
 
-function TypeStep({ onPerson }: { onPerson: () => void }) {
+function TypeStep({ onPerson }: { onPerson: (asBank: boolean) => void }) {
   const { t } = useTranslation();
   const nav = useNavigate();
+  const [bankOpen, setBankOpen] = useState(false);
   const opt = (title: string, hint: string, onClick: () => void, testId: string) => (
     <button
       onClick={onClick}
@@ -104,12 +114,26 @@ function TypeStep({ onPerson }: { onPerson: () => void }) {
   );
   return (
     <div className="space-y-3">
-      {opt(t('auth.register.person'), t('auth.register.personHint'), onPerson, 'reg-type-person')}
+      {opt(t('auth.register.person'), t('auth.register.personHint'), () => onPerson(false), 'reg-type-person')}
       {opt(
         t('auth.register.foreigner'),
         t('auth.register.foreignerHint'),
         () => nav('/login?tab=eds'),
         'reg-type-foreigner',
+      )}
+      {opt(t('bank.register.title'), t('bank.register.hint'), () => setBankOpen((v) => !v), 'reg-type-bank')}
+      {bankOpen && (
+        <div className="rounded-lg border border-brand-200 bg-brand-50 p-4" data-testid="reg-bank-path">
+          <div className="text-sm font-medium">{t('bank.register.stepsTitle')}</div>
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-slate-700">
+            {(['step1', 'step2', 'step3', 'step4'] as const).map((k) => (
+              <li key={k}>{t(`bank.register.${k}`)}</li>
+            ))}
+          </ol>
+          <Button className="mt-3 w-full" onClick={() => onPerson(true)} data-testid="reg-bank-start">
+            {t('bank.register.start')}
+          </Button>
+        </div>
       )}
       <p className="text-xs text-slate-500">{t('auth.register.company')}</p>
     </div>
@@ -236,7 +260,7 @@ function CheckStep({
   );
 }
 
-function PhoneStep({ token }: { token: string }) {
+function PhoneStep({ token, asBank }: { token: string; asBank: boolean }) {
   const { t } = useTranslation();
   const errText = useErrorText();
   const nav = useNavigate();
@@ -275,7 +299,7 @@ function PhoneStep({ token }: { token: string }) {
         fingerprint: deviceId(),
       });
       setMe(me);
-      nav('/cabinet', { replace: true });
+      nav(asBank ? '/cabinet?addBank=1' : '/cabinet', { replace: true });
     } catch (x) {
       setErr(errText(x));
       setCode('');

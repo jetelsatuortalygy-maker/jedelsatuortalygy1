@@ -79,7 +79,7 @@ export function DemoPanel({
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end" data-testid="demo-panel">
+    <div className="fixed bottom-[calc(1rem+var(--jso-bottom-bar,0px))] right-4 z-40 flex flex-col items-end md:bottom-4" data-testid="demo-panel">
       {open && (
         <div className="mb-3 flex max-h-[70vh] w-[min(92vw,400px)] animate-jso-in flex-col overflow-hidden rounded-2xl bg-white shadow-float">
           <div className="flex items-center justify-between bg-demo px-4 py-2.5 shadow-[inset_0_-1px_0_#E5C54B]">

@@ -1,5 +1,5 @@
 import type { Asset, Auction, File, Lot, LotTranslation } from '@prisma/client';
-import { LANGS, isAssetCategory, publicAttrs, type AssetCategory, type Lang } from '@jso/shared';
+import { LANGS, isAssetCategory, isSaleBasis, publicAttrs, type AssetCategory, type Lang, type SaleBasis } from '@jso/shared';
 
 export type LotWithAll = Lot & { asset: Asset; translations: LotTranslation[]; auction: Auction | null };
 
@@ -20,7 +20,7 @@ export function translationsComplete(translations: LotTranslation[]): boolean {
 }
 
 /** The card of a lot (its sale cycle): category, place and attributes. The asset row holds only the identity. */
-export type LotCard = Pick<Lot, 'category' | 'city' | 'addressPublic' | 'addressFull' | 'attrs'>;
+export type LotCard = Pick<Lot, 'category' | 'city' | 'addressPublic' | 'addressFull' | 'attrs' | 'saleBasis'>;
 
 /** Attributes as stored (a jsonb object written only through `assetAttrsSchema`). */
 export function attrsOf(lot: Pick<Lot, 'attrs'>): Record<string, unknown> {
@@ -32,10 +32,16 @@ export function categoryOf(lot: Pick<Lot, 'category'>): AssetCategory {
   return isAssetCategory(lot.category) ? lot.category : 'APARTMENT';
 }
 
+/** Basis of the sale (stage 12): OWNER, PLEDGE or BANK_OWNED. */
+export function saleBasisOf(lot: Pick<Lot, 'saleBasis'>): SaleBasis {
+  return isSaleBasis(lot.saleBasis) ? lot.saleBasis : 'OWNER';
+}
+
 /** The whole card for its seller and for administrators: category, place and every attribute (private ones too). */
 export function cardOf(lot: LotCard) {
   return {
     category: categoryOf(lot),
+    saleBasis: saleBasisOf(lot),
     city: lot.city,
     addressPublic: lot.addressPublic,
     addressFull: lot.addressFull,
@@ -52,13 +58,19 @@ export function publicCardOf(lot: LotCard & Pick<Lot, 'visibleFields'>) {
   const category = categoryOf(lot);
   return {
     category,
+    /** Public: «Залоговое имущество» / «Имущество на балансе банка» on the card (docs/08 §4). */
+    saleBasis: saleBasisOf(lot),
     city: shown.has('city') && lot.city ? lot.city : null,
     addressPublic: shown.has('addressPublic') && lot.addressPublic ? lot.addressPublic : null,
     attrs: publicAttrs(category, attrsOf(lot), lot.visibleFields),
   };
 }
 
-export function auctionOf(a: Auction | null) {
+/**
+ * The auction as cards, lists and the catalog show it. `dutch` carries what the client needs to compute the price
+ * of the descent with `dutchPriceAt` from `@jso/shared`; `admittedCount` is given by the caller (counted, never stored).
+ */
+export function auctionOf(a: Auction | null, admittedCount?: number) {
   if (!a) return null;
   return {
     id: a.id,
@@ -66,10 +78,16 @@ export function auctionOf(a: Auction | null) {
     startsAt: a.startsAt,
     firstBidDeadlineAt: a.firstBidDeadlineAt,
     endsAt: a.endsAt,
+    basePriceTenge: a.basePriceTenge,
     startPriceTenge: a.startPriceTenge,
     currentPriceTenge: a.currentPriceTenge,
     bidsCount: a.bidsCount,
     cancelReason: a.cancelReason,
+    admissionClosesAt: a.admissionClosesAt,
+    dutch: a.dutchStartsAt && a.dutchSteps ? { startsAt: a.dutchStartsAt, closesAt: a.admissionClosesAt, steps: a.dutchSteps, startPriceBp: a.startPriceBp } : null,
+    dutchFixed: a.dutchFixedAt && a.currentPriceTenge !== null ? { priceTenge: a.currentPriceTenge, at: a.dutchFixedAt } : null,
+    quorumMin: a.quorumMin,
+    admittedCount: admittedCount ?? a.admittedAtClose ?? null,
   };
 }
 

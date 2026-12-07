@@ -32,6 +32,9 @@ export function renderProtocolPdf(p: ProtocolJson, operatorName: string): Promis
     if (p.facts) row('Характеристики', p.facts);
     const place = [p.city, p.addressPublic].filter((x) => x && x.trim()).join(', ');
     if (place) row('Место (без точного адреса)', place);
+    // Stage 12 (docs/08 §4): the basis of the sale and the bank selling the lot; absent in older protocols.
+    if (p.saleBasis && p.saleBasis !== 'OWNER') row('Основание продажи', translate('ru', `bank.basis.${p.saleBasis}.title`));
+    if (p.sellerBank) row('Продавец — банк', p.sellerBank);
     row('Номер лота', p.lotId);
     row('Версия карточки / правил', `${p.cardVersion} / ${p.rulesVersion}`);
     row('Начало торгов', formatAlmaty(p.startedAt ?? p.startsAt, true));
@@ -40,12 +43,33 @@ export function renderProtocolPdf(p: ProtocolJson, operatorName: string): Promis
     row('Итоговая цена', formatTenge(BigInt(p.finalPriceTenge)));
     row('Шаг / таймер', `+${p.bidStepBp / 100}% / ${p.timerSeconds} с`);
     row('Допущено участников', String(p.participants));
+    if (p.quorumMin !== undefined) row('Кворум / допущено на стоп заявок', `${p.quorumMin} / ${p.admittedAtClose ?? p.participants}`);
     row('Победитель', pseudonym(p.winnerNo));
     row('Второе место', p.runnerUpNo ? pseudonym(p.runnerUpNo) : '—');
 
+    // Stage 11 (docs/08 §3.6): the descent before the live session. Older protocols have no such block.
+    if (p.dutch !== undefined) {
+      doc.moveDown(0.8).font('bold').fontSize(12).text('Спуск цены', 50);
+      doc.moveDown(0.4);
+      if (p.dutch === null) {
+        row('Спуск', 'не проводился (торги без спуска)');
+      } else {
+        if (p.basePriceTenge !== undefined) row('Базовая цена (начало спуска)', formatTenge(BigInt(p.basePriceTenge)));
+        row('Минимальная цена спуска', formatTenge(BigInt(p.startPriceTenge)));
+        row('Ступеней снижения', String(p.dutch.steps));
+        row('Спуск', `${formatAlmaty(p.dutch.startsAt, true)} — ${formatAlmaty(p.dutch.closesAt, true)}`);
+        row(
+          'Фиксация цены',
+          p.dutch.fixedPriceTenge !== null && p.dutch.fixedByNo !== null && p.dutch.fixedAt
+            ? `${formatTenge(BigInt(p.dutch.fixedPriceTenge))} — ${pseudonym(p.dutch.fixedByNo)}, ${formatAlmaty(p.dutch.fixedAt, true)}`
+            : 'никто не зафиксировал цену',
+        );
+      }
+    }
+
     doc.moveDown(0.8).font('bold').fontSize(12).text('Принятые ставки', 50);
     doc.moveDown(0.4);
-    const cols = [50, 90, 250, 400];
+    const cols = [50, 80, 190, 300, 420];
     const line = (cells: string[], bold = false) => {
       if (doc.y > 760) doc.addPage();
       const y = doc.y;
@@ -53,8 +77,10 @@ export function renderProtocolPdf(p: ProtocolJson, operatorName: string): Promis
       cells.forEach((c, i) => doc.text(c, cols[i]!, y, { width: (cols[i + 1] ?? 545) - cols[i]! - 5 }));
       doc.moveDown(0.3);
     };
-    line(['№', 'Участник', 'Сумма', 'Время (Алматы)'], true);
-    for (const b of p.bids) line([String(b.seq), pseudonym(b.pseudonymNo), formatTenge(BigInt(b.amountTenge)), formatAlmaty(b.acceptedAt, true)]);
+    line(['№', 'Участник', 'Сумма', 'Вид', 'Время (Алматы)'], true);
+    for (const b of p.bids) {
+      line([String(b.seq), pseudonym(b.pseudonymNo), formatTenge(BigInt(b.amountTenge)), b.kind === 'DUTCH' ? 'Фиксация на спуске' : 'Ставка', formatAlmaty(b.acceptedAt, true)]);
+    }
 
     doc.moveDown(1).font('regular').fontSize(8).fillColor('#555');
     doc.text('Время указано по Алматы (UTC+5). Имена участников обезличены. Документ сформирован автоматически платформой.', 50, doc.y, { width: 495 });
