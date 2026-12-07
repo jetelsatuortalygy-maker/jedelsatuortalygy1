@@ -12,6 +12,9 @@ interface CalRow {
   status: string;
   startsAt: string;
   firstBidDeadlineAt: string;
+  admissionClosesAt: string;
+  dutchStartsAt: string | null;
+  quorumMin: number;
   startPriceTenge: number;
   title: string;
   category: AssetCategory;
@@ -77,6 +80,10 @@ export function CalendarPage() {
                 <AssetKind category={r.category} className="text-xs text-slate-600" />
                 <Money tenge={r.startPriceTenge} />
                 <Badge>{t(`lots.auctionStatus.${r.status}`)}</Badge>
+                <span className="w-full text-xs text-slate-500" data-testid="calendar-schedule">
+                  {r.dutchStartsAt && <>{t('dutch.admin.dutchStart')}: {formatAlmaty(r.dutchStartsAt)} · </>}
+                  {t('dutch.admin.stop')}: {formatAlmaty(r.admissionClosesAt)} · {t('dutch.admin.quorumOnly', { min: r.quorumMin })}
+                </span>
               </li>
             ))}
           </ul>

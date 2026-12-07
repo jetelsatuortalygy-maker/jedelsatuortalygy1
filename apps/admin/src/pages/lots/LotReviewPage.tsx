@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { ASSET_ICON, Alert, AssetFacts, Badge, Button, Card, Field, Icon, Input, Modal, PageTitle, Textarea, formatDateTime, newIdempotencyKey, useErrorText } from '@jso/ui';
 import {
   ASSET_DOCS,
+  AUCTION_ADMISSION_OPEN,
+  AUCTION_WITHDRAWABLE,
   LANGS,
   almatyInputToDate,
   dateToAlmatyInput,
@@ -12,7 +14,9 @@ import {
   formatAlmaty,
   formatTenge,
   formatTiyn,
+  publicationSchedule,
   startPrice,
+  type AuctionStatus,
 } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useReasonDialog } from '../../lib/useReason';
@@ -171,7 +175,7 @@ export function LotReviewPage() {
       <Translations lot={l} onSaved={set} />
       {inModeration && <Publish lot={l} onSaved={set} />}
       <RelationsCard kind="lots" id={l.id} />
-      {l.auction && <Admissions lotId={l.id} />}
+      {l.auction && <Admissions lotId={l.id} quorum={{ admitted: l.auction.admittedCount, min: l.auction.quorumMin, open: AUCTION_ADMISSION_OPEN.includes(l.auction.status as AuctionStatus) }} />}
       <Card>
         <div className="flex flex-wrap gap-2">
           {inModeration && (
@@ -201,7 +205,8 @@ export function LotReviewPage() {
           )}
           {l.status === 'PUBLISHED' &&
             l.auction &&
-            ['SCHEDULED', 'WAIT_FIRST_BID', 'PAUSED'].includes(l.auction.status) && (
+            l.auction.bidsCount === 0 &&
+            AUCTION_WITHDRAWABLE.includes(l.auction.status as AuctionStatus) && (
               <Button
                 variant="danger"
                 data-testid="withdraw"
@@ -211,9 +216,14 @@ export function LotReviewPage() {
               </Button>
             )}
           {l.auction && (
-            <span className="self-center text-sm text-slate-600">
+            <span className="self-center text-sm text-slate-600" data-testid="review-auction">
               {t(`lots.auctionStatus.${l.auction.status}`)} · {formatAlmaty(l.auction.startsAt)} ·{' '}
               {formatTenge(BigInt(l.auction.startPriceTenge))}
+              <span className="block text-xs">
+                {t('dutch.admin.stop')}: {formatAlmaty(l.auction.admissionClosesAt)}
+                {l.auction.dutch && ` · ${t('dutch.admin.dutchStart')}: ${formatAlmaty(l.auction.dutch.startsAt)}`}
+                {l.auction.dutchFixed && ` · ${t('dutch.admin.fixed')}: ${formatTenge(BigInt(l.auction.dutchFixed.priceTenge))}`}
+              </span>
             </span>
           )}
         </div>
@@ -500,28 +510,59 @@ function Translations({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) 
   );
 }
 
+/** How often the descent price drops: «каждые 19 мин» / «каждые 2,5 с». */
+function everyText(t: (k: string, o?: Record<string, unknown>) => string, ms: number): string {
+  if (ms >= 60_000) return t('dutch.admin.minutes', { n: Math.round(ms / 60_000) });
+  return t('dutch.admin.seconds', { n: String(Math.round(ms / 100) / 10).replace('.', ',') });
+}
+
+/**
+ * Price and the schedule (docs/08 §3.1): base price, the live session and its first-bid window, the stop of
+ * applications (by default `admissionStopHours` before the session) and the descent (on by default, from the moment
+ * of publication). The preview is computed with the same `publicationSchedule` the server checks the form with.
+ */
 function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => void }) {
   const { t } = useTranslation();
   const errText = useErrorText();
+  const defaults = lot.auctionDefaults;
   const tomorrow = new Date(Date.now() + 86_400_000);
   tomorrow.setUTCHours(10, 0, 0, 0); // 15:00 Almaty
+  const stopBefore = (start: Date) => new Date(start.getTime() - defaults.admissionStopHours * 3_600_000);
   const [base, setBase] = useState(String(lot.proposedBaseTenge));
   const selfAdsEnabled = lot.pricing.selfAdsEnabled;
   const [selfAds, setSelfAds] = useState(selfAdsEnabled && lot.selfAdvertising);
   const feeOk = feeSettled(lot.listingFee);
   const [startsAt, setStartsAt] = useState(dateToAlmatyInput(tomorrow));
   const [deadline, setDeadline] = useState(dateToAlmatyInput(new Date(tomorrow.getTime() + 30 * 60_000)));
+  const [closes, setCloses] = useState(dateToAlmatyInput(stopBefore(tomorrow)));
+  const [closesTouched, setClosesTouched] = useState(false);
+  const [dutchOn, setDutchOn] = useState(defaults.dutchEnabled);
+  const [dutchNow, setDutchNow] = useState(true);
+  const [dutchAt, setDutchAt] = useState(dateToAlmatyInput(new Date()));
   const [fields, setFields] = useState<string[]>(lot.visibleFields);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const baseN = /^\d+$/.test(base) && Number(base) > 0 ? BigInt(base) : null;
   const p = { ...lot.pricing, bidStepBp: 300 };
   const start = baseN ? startPrice(baseN, p) : null;
+
+  const s = almatyInputToDate(startsAt);
+  const d = almatyInputToDate(deadline);
+  const c = almatyInputToDate(closes);
+  const ds = dutchNow ? undefined : (almatyInputToDate(dutchAt) ?? undefined);
+  const now = new Date();
+  const sched = s && d && c ? publicationSchedule({ startsAt: s, firstBidDeadlineAt: d, admissionClosesAt: c, dutch: { enabled: dutchOn, startsAt: ds } }, now, defaults) : null;
+
+  function changeStart(v: string) {
+    setStartsAt(v);
+    const ns = almatyInputToDate(v);
+    // The stop of applications follows the session until the admin sets it by hand.
+    if (ns && !closesTouched) setCloses(dateToAlmatyInput(stopBefore(ns)));
+  }
+
   async function publish() {
     setErr(null);
-    const s = almatyInputToDate(startsAt);
-    const d = almatyInputToDate(deadline);
-    if (!s || !d) return setErr(t('errors.INVALID_SCHEDULE'));
+    if (!s || !d || !c || (!dutchNow && !ds)) return setErr(t('errors.INVALID_SCHEDULE'));
     setBusy(true);
     try {
       onSaved(
@@ -530,6 +571,8 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
           selfAdvertising: selfAds,
           startsAt: s.toISOString(),
           firstBidDeadlineAt: d.toISOString(),
+          admissionClosesAt: c.toISOString(),
+          dutch: { enabled: dutchOn, ...(ds ? { startsAt: ds.toISOString() } : {}) },
           visibleFields: fields,
         }),
       );
@@ -554,11 +597,11 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
             data-testid="approved-base"
           />
         </Field>
-        <Field label={t('lots.admin.startsAt')}>
+        <Field label={t('dutch.admin.sessionStart')}>
           <Input
             type="datetime-local"
             value={startsAt}
-            onChange={(e) => setStartsAt(e.target.value)}
+            onChange={(e) => changeStart(e.target.value)}
             data-testid="starts-at"
           />
         </Field>
@@ -570,6 +613,38 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
             data-testid="first-bid-deadline"
           />
         </Field>
+        <Field label={t('dutch.admin.admissionCloses')} hint={t('dutch.admin.admissionClosesHint', { hours: defaults.admissionStopHours })}>
+          <Input
+            type="datetime-local"
+            value={closes}
+            onChange={(e) => {
+              setCloses(e.target.value);
+              setClosesTouched(true);
+            }}
+            data-testid="admission-closes"
+          />
+        </Field>
+        <div className="md:col-span-2">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" className="h-4 w-4" checked={dutchOn} onChange={(e) => setDutchOn(e.target.checked)} data-testid="dutch-enabled" />
+            {t('dutch.admin.dutchToggle')}
+          </label>
+          {dutchOn && (
+            <div className="mt-2 flex flex-wrap items-end gap-3">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="dutch-start" checked={dutchNow} onChange={() => setDutchNow(true)} data-testid="dutch-start-now" />
+                {t('dutch.admin.dutchStartNow')}
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="dutch-start" checked={!dutchNow} onChange={() => setDutchNow(false)} data-testid="dutch-start-at-choice" />
+                {t('dutch.admin.dutchStart')}
+              </label>
+              {!dutchNow && (
+                <Input type="datetime-local" className="max-w-[16rem]" value={dutchAt} onChange={(e) => setDutchAt(e.target.value)} data-testid="dutch-start-at" />
+              )}
+            </div>
+          )}
+        </div>
       </div>
       {selfAdsEnabled ? (
         <label className="mt-3 flex items-center gap-2 text-sm">
@@ -594,6 +669,21 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
             deposit: formatTiyn(deposit(start, p)),
             fee: (selfAds ? lot.pricing.feeSelfAdsBp : lot.pricing.feeBp) / 100,
           })}
+        </p>
+      )}
+      {start !== null && baseN !== null && sched && (
+        <p className={sched.ok ? 'mt-2 rounded-lg bg-paper p-2 text-sm text-ink-2' : 'mt-2 rounded-lg bg-bad-bg p-2 text-sm text-bad'} data-testid="schedule-preview">
+          {!sched.ok
+            ? t('errors.INVALID_SCHEDULE')
+            : sched.dutchStartsAt && sched.dutchSteps
+              ? t('dutch.admin.preview', {
+                  base: formatTenge(baseN),
+                  start: formatTenge(start),
+                  levels: sched.dutchSteps + 1,
+                  every: everyText(t, (sched.admissionClosesAt.getTime() - sched.dutchStartsAt.getTime()) / (sched.dutchSteps + 1)),
+                  quorum: defaults.quorumMin,
+                })
+              : t('dutch.admin.previewOff', { start: formatTenge(start), quorum: defaults.quorumMin })}
         </p>
       )}
       <fieldset className="mt-3">

@@ -7,16 +7,26 @@ import { api } from '../../lib/api';
 import { admissionTone, type AdminAdmissionRow } from './types';
 
 /** «Допуски» on the lot card: who applied, under which name they will bid, when and on what basis they were admitted. */
-export function Admissions({ lotId }: { lotId: string }) {
+export function Admissions({ lotId, quorum }: { lotId: string; quorum?: { admitted: number | null; min: number; open: boolean } }) {
   const { t } = useTranslation();
   const q = useQuery({
     queryKey: ['admin', 'lot', lotId, 'participations'],
     queryFn: () => api.get<AdminAdmissionRow[]>(`/admin/lots/${lotId}/participations`),
     refetchInterval: 5000,
   });
+  // While applications are open the counter follows the list (refreshed every 5 s); afterwards — as fixed at the stop.
+  const admitted = !quorum ? null : quorum.open && q.data ? q.data.filter((p) => p.status === 'ADMITTED').length : quorum.admitted;
   return (
     <Card>
-      <h2 className="mb-2 font-semibold">{t('wallet.admin.admissions.title')}</h2>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="font-semibold">{t('wallet.admin.admissions.title')}</h2>
+        {/* Stage 11: admitted buyers against the quorum counted at the stop of applications (docs/08 §3.3). */}
+        {quorum && admitted !== null && (
+          <Badge tone={admitted >= quorum.min ? 'green' : 'yellow'}>
+            <span data-testid="admissions-quorum">{t('dutch.admin.quorumVs', { n: admitted, min: quorum.min })}</span>
+          </Badge>
+        )}
+      </div>
       {q.data?.length === 0 ? (
         <p className="text-sm text-slate-500">{t('wallet.admin.admissions.empty')}</p>
       ) : (

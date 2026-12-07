@@ -1,13 +1,22 @@
-import type { AssetCategory } from '@jso/shared';
+import type { AssetCategory, AuctionSettings } from '@jso/shared';
 
 export interface AdminAuction {
   id: string;
   status: string;
+  /** Start of the live session. */
   startsAt: string;
   firstBidDeadlineAt: string;
+  basePriceTenge: number;
   startPriceTenge: number;
+  currentPriceTenge: number | null;
   bidsCount: number;
   cancelReason: string | null;
+  /** Stage 11 (docs/08 §3): the stop of applications, the descent, the quorum. */
+  admissionClosesAt: string;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutchFixed: { priceTenge: number; at: string } | null;
+  quorumMin: number;
+  admittedCount: number | null;
 }
 
 export interface AdminLot {
@@ -47,6 +56,8 @@ export interface AdminLot {
   /** `selfAdsEnabled`: the 2% choice is available only while the owner keeps it on (docs/08 §2.4). */
   pricing: { startPriceBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number; selfAdsEnabled: boolean };
   listingFee: AdminListingFee;
+  /** Defaults of the publication form (`platform_settings.auction`). */
+  auctionDefaults: AuctionSettings;
   auction: AdminAuction | null;
   files: Array<{ id: string; kind: string; docType: string | null; name: string; mime: string; url: string; previewUrl: string | null }>;
 }

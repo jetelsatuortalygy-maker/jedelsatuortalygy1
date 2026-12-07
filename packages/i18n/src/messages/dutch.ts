@@ -160,6 +160,7 @@ export const dutch = {
       zh: '降价已重新开始：报名截止{{close}}，现场竞价{{start}}',
     },
     closeBookDone: { ru: 'Приём заявок закрыт: {{status}}', kk: 'Өтінім қабылдау жабылды: {{status}}', en: 'Applications closed: {{status}}', zh: '报名已截止：{{status}}' },
+    quorumOnly: { ru: 'Кворум {{min}}', kk: 'Кворум {{min}}', en: 'Quorum {{min}}', zh: '法定人数{{min}}' },
     quorumVs: { ru: 'Допущено {{n}} из {{min}} (кворум)', kk: 'Жіберілгені: {{min}} ішінен {{n}} (кворум)', en: 'Admitted {{n}} of {{min}} (quorum)', zh: '已准入{{n}}/{{min}}（法定人数）' },
     settingsTitle: { ru: 'Спуск цены и кворум', kk: 'Бағаның төмендеуі және кворум', en: 'Price descent and quorum', zh: '降价与法定人数' },
     settingsHint: {

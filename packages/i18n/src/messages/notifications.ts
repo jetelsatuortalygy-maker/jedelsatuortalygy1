@@ -351,10 +351,10 @@ export const notifications = {
   AUCTION_NO_QUORUM_SELLER: {
     title: { ru: 'Торги отменены: нет кворума', kk: 'Сауда болмайды: кворум жоқ', en: 'Auction cancelled: no quorum', zh: '拍卖取消：未达法定人数' },
     body: {
-      ru: 'Лот «{{title}}»: подано заявок — {{admitted}} из {{quorum}} необходимых, торги не проводятся. Оплаченный взнос за размещение возвращается полностью.',
-      kk: '«{{title}}» лоты: қажетті {{quorum}} өтінімнің {{admitted}} өтінімі ғана берілді, сауда өткізілмейді. Төленген орналастыру жарнасы толық қайтарылады.',
-      en: 'Lot “{{title}}”: {{admitted}} applications of the {{quorum}} required, so the auction is not held. A paid listing fee is returned in full.',
-      zh: '拍品“{{title}}”：仅有{{admitted}}份报名，需要{{quorum}}份，拍卖不举行。已缴纳的上架费将全额退还。',
+      ru: 'Лот «{{title}}»: подано заявок — {{admitted}} из {{quorum}} необходимых, торги не проводятся. Оплаченный взнос продавца возвращается полностью.',
+      kk: '«{{title}}» лоты: қажетті {{quorum}} өтінімнің {{admitted}} өтінімі ғана берілді, сауда өткізілмейді. Төленген сатушы жарнасы толық қайтарылады.',
+      en: 'Lot “{{title}}”: {{admitted}} applications of the {{quorum}} required, so the auction is not held. A paid seller entry fee is returned in full.',
+      zh: '拍品“{{title}}”：仅有{{admitted}}份报名，需要{{quorum}}份，拍卖不举行。已缴纳的卖方入场费将全额退还。',
     },
   },
   AUCTION_STARTED_FIXED: {
@@ -773,10 +773,10 @@ export const sms = {
     zh: 'JSO：拍品“{{title}}”拍卖取消——未达法定人数（{{admitted}}/{{quorum}}）。保证金将退回银行卡。',
   },
   AUCTION_NO_QUORUM_SELLER: {
-    ru: 'JSO: торги по лоту «{{title}}» отменены — нет кворума ({{admitted}} из {{quorum}}). Взнос за размещение возвращается.',
-    kk: 'JSO: «{{title}}» лоты бойынша сауда болмайды — кворум жоқ ({{admitted}}/{{quorum}}). Орналастыру жарнасы қайтарылады.',
-    en: 'JSO: the auction for “{{title}}” is cancelled — no quorum ({{admitted}} of {{quorum}}). Your listing fee is being returned.',
-    zh: 'JSO：拍品“{{title}}”拍卖取消——未达法定人数（{{admitted}}/{{quorum}}）。上架费将退还。',
+    ru: 'JSO: торги по лоту «{{title}}» отменены — нет кворума ({{admitted}} из {{quorum}}). Взнос продавца возвращается.',
+    kk: 'JSO: «{{title}}» лоты бойынша сауда болмайды — кворум жоқ ({{admitted}}/{{quorum}}). Сатушы жарнасы қайтарылады.',
+    en: 'JSO: the auction for “{{title}}” is cancelled — no quorum ({{admitted}} of {{quorum}}). Your seller entry fee is being returned.',
+    zh: 'JSO：拍品“{{title}}”拍卖取消——未达法定人数（{{admitted}}/{{quorum}}）。卖方入场费将退还。',
   },
   AUCTION_WON: {
     ru: 'JSO: вы победили в торгах по лоту «{{title}}», цена {{price}}. Ждите ответа продавца.',

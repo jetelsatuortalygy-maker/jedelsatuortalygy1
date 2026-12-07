@@ -6,6 +6,7 @@ import { type AssetCategory, type ChecklistItem } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useIsOwner } from '../../lib/auth';
 import { ListingFeeSettings } from './ListingFeeSettings';
+import { AuctionSettingsCard } from './AuctionSettingsCard';
 
 interface Settings {
   moderation: { value: { slaHours: number; checklists: Record<AssetCategory, ChecklistItem[]> }; version: number };
@@ -60,6 +61,7 @@ export function ChecklistsPage() {
     <div className="space-y-3">
       <PageTitle>{t('admin.menu.settings')}</PageTitle>
       <ListingFeeSettings />
+      <AuctionSettingsCard />
       <Card>
         <h2 className="text-h4 text-ink">{t('assets.settings.checklistsTitle')}</h2>
         <p className="mt-1 text-sm text-slate-600">{t('assets.settings.checklistsHint')}</p>

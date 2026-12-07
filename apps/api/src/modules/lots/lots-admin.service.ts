@@ -138,7 +138,7 @@ export class LotsAdminService implements OnModuleInit {
 
   async view(adminId: string, id: string) {
     const lot = await this.lot(id);
-    const [files, seller, org, quarantine, mod, pricing] = await Promise.all([
+    const [files, seller, org, quarantine, mod, pricing, auctionDefaults] = await Promise.all([
       this.prisma.file.findMany({
         where: { lotId: id, status: 'READY' },
         orderBy: [{ kind: 'asc' }, { sortOrder: 'asc' }],
@@ -154,6 +154,7 @@ export class LotsAdminService implements OnModuleInit {
       }),
       this.settings.get('moderation'),
       this.settings.get('pricing'),
+      this.settings.get('auction'),
     ]);
     const previousLots = await this.prisma.lot.count({
       where: { assetId: lot.assetId, id: { not: lot.id } },
@@ -212,7 +213,10 @@ export class LotsAdminService implements OnModuleInit {
       },
       /** The seller's entry fee (docs/08 §2). */
       listingFee: await this.fees.view(this.prisma, lot),
-      auction: auctionOf(lot.auction),
+      /** Defaults of the publication form (docs/08 §3): quorum, descent steps, the stop of applications. */
+      auctionDefaults,
+      /** «Допущено X из Y»: counted while applications are open, as fixed at the stop afterwards. */
+      auction: lot.auction ? auctionOf(lot.auction, await admittedCountOf(this.prisma, lot.auction)) : null,
       files: await fileRefs(files, (f, preview) =>
         this.files.url(f.id, adminId, true, preview).then((r) => r.url),
       ),

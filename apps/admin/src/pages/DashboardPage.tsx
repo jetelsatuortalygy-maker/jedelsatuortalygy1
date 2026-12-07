@@ -29,7 +29,7 @@ export function DashboardPage() {
   const meta = useMeta(api);
   const moderation = useCount<unknown[]>('moderation', '/admin/moderation', (r) => r.length);
   const live = useCount<{ items: Array<{ status: string }> }>('monitor', '/admin/auctions/monitor', (r) =>
-    r.items.filter((x) => x.status === 'ACTIVE' || x.status === 'WAIT_FIRST_BID' || x.status === 'PAUSED').length,
+    r.items.filter((x) => ['DUTCH', 'ACTIVE', 'WAIT_FIRST_BID', 'PAUSED'].includes(x.status)).length,
   );
   const deals = useCount<{ deals: unknown[] }>('deals', `/admin/deals?lang=${currentLang()}`, (r) => r.deals.length);
   const approvals = useCount<unknown[]>('approvals', '/admin/approvals?status=PENDING', (r) => r.length);
