@@ -16,7 +16,7 @@ const TEXT = {
  */
 export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, string>, store?: StoreFn): Promise<void> {
   if (!ids.seller || !ids.buyer1) return;
-  const asset = await upsertFlat(prisma, {
+  const { asset, card } = await upsertFlat(prisma, {
     cadastralNumber: DEMO_CADASTRAL.published,
     city: 'Алматы',
     addressFull: 'Алматы, мкр. Самал-2, д. 33, кв. 48',
@@ -36,6 +36,7 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
   const lot = await prisma.lot.create({
     data: {
       assetId: asset.id,
+      ...card,
       sellerUserId: ids.seller,
       status: 'PUBLISHED',
       proposedBaseTenge: base,

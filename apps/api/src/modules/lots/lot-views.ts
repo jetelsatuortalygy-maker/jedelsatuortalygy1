@@ -19,24 +19,27 @@ export function translationsComplete(translations: LotTranslation[]): boolean {
   );
 }
 
+/** The card of a lot (its sale cycle): category, place and attributes. The asset row holds only the identity. */
+export type LotCard = Pick<Lot, 'category' | 'city' | 'addressPublic' | 'addressFull' | 'attrs'>;
+
 /** Attributes as stored (a jsonb object written only through `assetAttrsSchema`). */
-export function attrsOf(asset: Asset): Record<string, unknown> {
-  const a = asset.attrs;
+export function attrsOf(lot: Pick<Lot, 'attrs'>): Record<string, unknown> {
+  const a = lot.attrs;
   return a && typeof a === 'object' && !Array.isArray(a) ? (a as Record<string, unknown>) : {};
 }
 
-export function categoryOf(asset: Asset): AssetCategory {
-  return isAssetCategory(asset.category) ? asset.category : 'APARTMENT';
+export function categoryOf(lot: Pick<Lot, 'category'>): AssetCategory {
+  return isAssetCategory(lot.category) ? lot.category : 'APARTMENT';
 }
 
 /** The whole card for its seller and for administrators: category, place and every attribute (private ones too). */
-export function cardOf(asset: Asset) {
+export function cardOf(lot: LotCard) {
   return {
-    category: categoryOf(asset),
-    city: asset.city,
-    addressPublic: asset.addressPublic,
-    addressFull: asset.addressFull,
-    attrs: attrsOf(asset),
+    category: categoryOf(lot),
+    city: lot.city,
+    addressPublic: lot.addressPublic,
+    addressFull: lot.addressFull,
+    attrs: attrsOf(lot),
   };
 }
 
@@ -44,14 +47,14 @@ export function cardOf(asset: Asset) {
  * The public card: private attributes and the ones the administrator hid are absent; city and public address are
  * `null` when hidden or empty (shares, securities and debts have no address).
  */
-export function publicCardOf(asset: Asset, visibleFields: readonly string[]) {
-  const shown = new Set(visibleFields);
-  const category = categoryOf(asset);
+export function publicCardOf(lot: LotCard & Pick<Lot, 'visibleFields'>) {
+  const shown = new Set(lot.visibleFields);
+  const category = categoryOf(lot);
   return {
     category,
-    city: shown.has('city') && asset.city ? asset.city : null,
-    addressPublic: shown.has('addressPublic') && asset.addressPublic ? asset.addressPublic : null,
-    attrs: publicAttrs(category, attrsOf(asset), visibleFields),
+    city: shown.has('city') && lot.city ? lot.city : null,
+    addressPublic: shown.has('addressPublic') && lot.addressPublic ? lot.addressPublic : null,
+    attrs: publicAttrs(category, attrsOf(lot), lot.visibleFields),
   };
 }
 

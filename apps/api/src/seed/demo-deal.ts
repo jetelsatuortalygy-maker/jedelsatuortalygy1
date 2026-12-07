@@ -23,7 +23,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
   const buyerId = ids.foreigner;
   const adminId = ids.admin1;
   if (!sellerId || !buyerId || !adminId) return;
-  const asset = await upsertFlat(prisma, {
+  const { asset, card } = await upsertFlat(prisma, {
     cadastralNumber: DEMO_CADASTRAL.sold,
     city: 'Астана',
     addressFull: 'Астана, ул. Сыганак, д. 14, кв. 92',
@@ -53,6 +53,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
     const lot = await db.lot.create({
       data: {
         assetId: asset.id,
+        ...card,
         sellerUserId: sellerId,
         status: 'CLOSED',
         proposedBaseTenge: base,

@@ -194,18 +194,15 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
   it('AT16: an admission is valid only for its own auction; another user’s participation cannot be paid', async () => {
     // A second published lot with its own auction.
     const src = await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lotId }, include: { translations: true, auction: true } });
-    const asset = await ctx.prisma.asset.create({
+    const asset = await ctx.prisma.asset.create({ data: { category: 'APARTMENT', registryKey: '20:316:555:001' } });
+    const lot2 = await ctx.prisma.lot.create({
       data: {
-        registryKey: '20:316:555:001',
+        assetId: asset.id,
+        category: 'APARTMENT',
         city: 'Астана',
         addressFull: 'Астана, ул. Кабанбай батыра 1, кв. 2',
         addressPublic: 'Есиль',
         attrs: { cadastralNumber: '20:316:555:001', areaM2: '50.00', rooms: 2, floor: 2, floorsTotal: 9 },
-      },
-    });
-    const lot2 = await ctx.prisma.lot.create({
-      data: {
-        assetId: asset.id,
         sellerUserId: src.sellerUserId,
         status: 'PUBLISHED',
         proposedBaseTenge: 20_000_000n,

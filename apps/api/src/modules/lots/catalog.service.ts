@@ -10,8 +10,8 @@ import { auctionOf, pickTranslation, publicCardOf } from './lot-views';
 const PAGE = 24;
 const PUBLIC_STATUSES = ['PUBLISHED', 'CLOSED'];
 
-/** One attribute filter as a Prisma jsonb path condition (`attrs->'year' >= 2018`, `attrs->>'make' ILIKE '%toy%'`). */
-function attrCondition(f: AttrFilter): Prisma.AssetWhereInput {
+/** One attribute filter on the lot's card as a Prisma jsonb path condition (`attrs->'year' >= 2018`, `ILIKE '%toy%'`). */
+function attrCondition(f: AttrFilter): Prisma.LotWhereInput {
   switch (f.op) {
     case 'gte':
       return { attrs: { path: [f.key], gte: f.value } };
@@ -49,7 +49,7 @@ export class CatalogService {
   }
 
   /** Filters shared by the list and the tab counters: public lots, auction status, start price, city. */
-  private baseWhere(q: CatalogQuery): { lot: Prisma.LotWhereInput; asset: Prisma.AssetWhereInput } {
+  private baseWhere(q: CatalogQuery): Prisma.LotWhereInput {
     const auction: Prisma.AuctionWhereInput = {
       ...(q.status === 'ALL'
         ? { status: { in: ['SCHEDULED', ...AUCTION_LIVE, 'FINISHED', 'UNSOLD'] } }
@@ -66,8 +66,9 @@ export class CatalogService {
         : {}),
     };
     return {
-      lot: { status: { in: PUBLIC_STATUSES }, auction },
-      asset: q.city ? { city: { equals: q.city, mode: 'insensitive' } } : {},
+      status: { in: PUBLIC_STATUSES },
+      auction,
+      ...(q.city ? { city: { equals: q.city, mode: 'insensitive' } } : {}),
     };
   }
 
@@ -81,12 +82,9 @@ export class CatalogService {
       filters = r.filters;
     }
     const where: Prisma.LotWhereInput = {
-      ...base.lot,
-      asset: {
-        ...base.asset,
-        ...(q.category ? { category: q.category } : {}),
-        ...(filters.length ? { AND: filters.map(attrCondition) } : {}),
-      },
+      ...base,
+      ...(q.category ? { category: q.category } : {}),
+      ...(filters.length ? { AND: filters.map(attrCondition) } : {}),
     };
     const [total, lots] = await Promise.all([
       this.prisma.lot.count({ where }),
@@ -102,7 +100,7 @@ export class CatalogService {
       lots.map(async (l) => ({
         id: l.id,
         title: pickTranslation(l.translations, q.lang).title,
-        ...publicCardOf(l.asset, l.visibleFields),
+        ...publicCardOf(l),
         startPriceTenge: l.startPriceTenge,
         depositTiyn: l.depositTiyn,
         auction: auctionOf(l.auction),
@@ -116,7 +114,7 @@ export class CatalogService {
   async categories(q: CatalogQuery): Promise<Array<{ category: AssetCategory; count: number }>> {
     const base = this.baseWhere(q);
     const counts = await Promise.all(
-      ASSET_CATEGORIES.map((category) => this.prisma.lot.count({ where: { ...base.lot, asset: { ...base.asset, category } } })),
+      ASSET_CATEGORIES.map((category) => this.prisma.lot.count({ where: { ...base, category } })),
     );
     return ASSET_CATEGORIES.map((category, i) => ({ category, count: counts[i] ?? 0 }));
   }
@@ -132,7 +130,7 @@ export class CatalogService {
       title: t.title,
       description: t.description,
       lang: t.lang,
-      ...publicCardOf(lot.asset, lot.visibleFields),
+      ...publicCardOf(lot),
       approvedBaseTenge: lot.approvedBaseTenge,
       startPriceTenge: lot.startPriceTenge,
       depositTiyn: lot.depositTiyn,

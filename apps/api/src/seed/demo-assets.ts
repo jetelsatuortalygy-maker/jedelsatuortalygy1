@@ -12,7 +12,7 @@ import {
 import { assetChecklistDefaults } from '@jso/i18n';
 import { sellerSubject } from '../modules/sanctions/subjects';
 import { admitDemoBuyers } from './demo-wallet';
-import { seedLotDocs, seedLotPhotos, upsertAsset, type StoreFn } from './demo-lots';
+import { lotCard, seedLotDocs, seedLotPhotos, upsertAsset, type StoreFn } from './demo-lots';
 
 type Texts = Record<Lang, readonly [title: string, description: string]>;
 
@@ -170,12 +170,7 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
       : null;
     const attrs = assetAttrsSchema(d.category).parse(d.attrs);
     const subject = await sellerSubject(prisma, { sellerUserId, sellerOrgId });
-    const asset = await upsertAsset(prisma, d.category, assetRegistryKey(d.category, attrs, subject.hash), {
-      city: d.city,
-      addressPublic: d.addressPublic,
-      addressFull: d.addressFull,
-      attrs: attrs as Prisma.InputJsonObject,
-    });
+    const asset = await upsertAsset(prisma, d.category, assetRegistryKey(d.category, attrs, subject.hash));
     if ((await prisma.lot.count({ where: { assetId: asset.id } })) > 0) continue;
 
     const published = d.status === 'PUBLISHED';
@@ -185,6 +180,7 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
     const lot = await prisma.lot.create({
       data: {
         assetId: asset.id,
+        ...lotCard({ category: d.category, city: d.city, addressPublic: d.addressPublic, addressFull: d.addressFull, attrs: attrs as Prisma.InputJsonObject }),
         sellerUserId,
         sellerOrgId,
         status: d.status,

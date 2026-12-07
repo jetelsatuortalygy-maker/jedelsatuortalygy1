@@ -402,32 +402,36 @@ model BlacklistedEntity {
 
 // ───────────────────────── Assets, lots, auctions (stages 3, 9) ─────────────────────────
 
-/// An asset of any category (docs/08 §1) with a stable id; re-listing (even from another account) reuses the same asset.
+/// The identity of an asset of any category (docs/08 §1): category + registry key, nothing else. Re-listing (even from
+/// another account) reuses the same asset; «one active lot per asset» and quarantine are bound to it.
 /// `registry_key` is computed by the server (`assetRegistryKey`): cadastral number, VIN, БИН or «object:seller» key.
+/// The card (city, addresses, attributes) lives on each lot: sellers of one key never see each other's data (S101).
 model Asset {
-  id            String       @id @default(uuid(7)) @db.Uuid
-  category      String       @default("APARTMENT") // ASSET_CATEGORIES in packages/shared/src/domain/assets.ts
-  registryKey   String       @map("registry_key")
-  city          String
-  addressFull   String       @default("") @map("address_full") // '' when not given (intangible assets)
-  addressPublic String       @default("") @map("address_public")
-  attrs         Json         @default("{}") // fields of the category, normalized by assetAttrsSchema
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
-  lots          Lot[]
-  quarantines   Quarantine[]
+  id          String       @id @default(uuid(7)) @db.Uuid
+  category    String       @default("APARTMENT") // ASSET_CATEGORIES in packages/shared/src/domain/assets.ts
+  registryKey String       @map("registry_key")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  lots        Lot[]
+  quarantines Quarantine[]
 
   @@unique([category, registryKey])
-  @@index([category])
-  @@index([attrs(ops: JsonbPathOps)], type: Gin, map: "assets_attrs_gin")
+  @@unique([id, category]) // target of lots(asset_id, category): a lot's copy of the category always matches
   @@map("assets")
 }
 
-/// One sale cycle of an asset. Status machine: packages/shared/src/domain/lot.ts.
+/// One sale cycle of an asset with its own card: what this seller describes and what was sold stays on the lot.
+/// Status machine: packages/shared/src/domain/lot.ts.
 model Lot {
   id                      String           @id @default(uuid(7)) @db.Uuid
   assetId                 String           @map("asset_id") @db.Uuid
-  asset                   Asset            @relation(fields: [assetId], references: [id])
+  /// Copy of the asset's category for the catalog; immutable (trigger) and equal to the asset's (composite FK).
+  category                String
+  asset                   Asset            @relation(fields: [assetId, category], references: [id, category])
+  city                    String
+  addressFull             String           @default("") @map("address_full") // '' when not given (intangible assets)
+  addressPublic           String           @default("") @map("address_public")
+  attrs                   Json // fields of the category, normalized by assetAttrsSchema
   sellerUserId            String           @map("seller_user_id") @db.Uuid
   seller                  User             @relation(fields: [sellerUserId], references: [id])
   sellerOrgId             String?          @map("seller_org_id") @db.Uuid
@@ -458,6 +462,8 @@ model Lot {
   @@index([status])
   @@index([sellerUserId])
   @@index([assetId])
+  @@index([category])
+  @@index([attrs(ops: JsonbPathOps)], type: Gin, map: "lots_attrs_gin")
   @@map("lots")
 }
 

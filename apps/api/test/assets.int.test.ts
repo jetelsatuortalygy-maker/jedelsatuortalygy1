@@ -3,6 +3,9 @@ import sharp from 'sharp';
 import { ASSET_CATEGORIES, ASSET_FIELDS, publicFieldKeys, requiredDocTypes, type AssetCategory } from '@jso/shared';
 import { adminLogin, agentFor, drain, flushRedis, loginAs, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
 import { renderProtocolPdf } from '../src/modules/auctions/protocol.pdf';
+import { CryptoService } from '../src/common/crypto/crypto.service';
+import { seedDemoDeal } from '../src/seed/demo-deal';
+import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 
 /** A valid card of each kind (docs/08 §1.2). Private values are unique strings to search for in public answers. */
 const CARDS: Record<AssetCategory, Record<string, unknown>> = {
@@ -78,6 +81,7 @@ const TEXTS = {
 describe('stage 9: asset categories end to end', () => {
   let ctx: TestCtx;
   let jpeg: Buffer;
+  let demoIds: Record<string, string>;
   beforeAll(async () => {
     ctx = await createTestApp();
     jpeg = await sharp({ create: { width: 64, height: 48, channels: 3, background: '#aa6633' } }).jpeg().toBuffer();
@@ -86,7 +90,7 @@ describe('stage 9: asset categories end to end', () => {
   beforeEach(async () => {
     await resetDb(ctx);
     await flushRedis(ctx);
-    await seedDemo(ctx);
+    demoIds = await seedDemo(ctx);
   });
 
   const seller = () => loginAs(ctx, '880808400000', '+77000000010');
@@ -259,7 +263,13 @@ describe('stage 9: asset categories end to end', () => {
     const s = await seller();
     const first = await submitted(s, card('VEHICLE'));
     // another car of the same seller is another asset
-    await submitted(s, withAttrs('VEHICLE', { vin: 'JTNB11HK503077777' }));
+    const second = await submitted(s, withAttrs('VEHICLE', { vin: 'JTNB11HK503077777' }));
+    // returned for changes it is still active: it cannot be moved onto a VIN that is already on sale
+    await (await admin()).post(`/api/v1/admin/lots/${second}/needs-changes`, { reason: 'Проверьте VIN' }).expect(200);
+    await s
+      .patch(`/api/v1/seller/lots/${second}`, { attrs: { vin: 'JTNB11HK503099999' } })
+      .expect(409)
+      .expect((r) => expect(r.body.code).toBe('ASSET_HAS_ACTIVE_LOT'));
     // the same VIN typed in lower case is the same car
     const dupId = (await s.post('/api/v1/seller/lots', withAttrs('VEHICLE', { vin: 'jtnb11hk503099999' })).expect(201)).body.id as string;
     await s.post(`/api/v1/seller/lots/${dupId}/files`, { fileId: await upload(s, 'PHOTO', jpeg, 'p.jpg') }).expect(201);
@@ -286,6 +296,122 @@ describe('stage 9: asset categories end to end', () => {
       .expect(409)
       .expect((r) => expect(r.body.code).toBe('ASSET_QUARANTINED'));
     expect(await ctx.prisma.auditEvent.count({ where: { action: 'LOT_SUBMIT_REFUSED_QUARANTINE', targetId: dupId } })).toBe(1);
+  });
+
+  /** Another seller's card on the same registry key: other place, other private values, other open values. */
+  const RIVAL: Partial<Record<AssetCategory, Record<string, unknown>>> = {
+    VEHICLE: {
+      city: 'Шымкент',
+      addressPublic: 'Абайский р-н',
+      attrs: { vin: 'jtnb11hk503099999', plateNumber: '555KZZ13', make: 'Toyota', model: 'Camry', year: 2019, mileageKm: 99000, fuel: 'HYBRID', transmission: 'AUTO', customsCleared: true },
+    },
+    APARTMENT: {
+      city: 'Алматы',
+      addressPublic: 'Медеуский р-н',
+      addressFull: 'Алматы, ул. Сатпаева 7, кв. 3',
+      attrs: { cadastralNumber: '20:316:100:901', areaM2: '88', rooms: 3, floor: 2, floorsTotal: 5 },
+    },
+  };
+
+  it.each(['VEHICLE', 'APARTMENT'] as const)(
+    '%s: a draft on another seller’s VIN or cadastral number shows only its own card; the published lot keeps its own (S101)',
+    async (category) => {
+      const a = await seller();
+      const b = await director();
+      const adm = await admin();
+      const own = CARDS[category];
+      const rival = RIVAL[category]!;
+      const ownAttrs = own.attrs as Record<string, unknown>;
+      const privateValues = (attrs: Record<string, unknown>, extra?: unknown) => [
+        ...ASSET_FIELDS[category].filter((f) => f.private && attrs[f.key] !== undefined).map((f) => String(attrs[f.key])),
+        ...(typeof extra === 'string' ? [extra] : []),
+      ];
+      const lotA = await submitted(a, card(category));
+      await publish(adm, lotA);
+      const publicBefore = (await agentFor(ctx).get(`/api/v1/lots/${lotA}`).expect(200)).body;
+
+      // Seller B knows the key and creates a draft with another card: B sees only what B entered.
+      const created = await b.post('/api/v1/seller/lots', card(category, rival)).expect(201);
+      const lotB = created.body.id as string;
+      for (const body of [created.body, (await b.get(`/api/v1/seller/lots/${lotB}`).expect(200)).body]) {
+        expect(body).toMatchObject({ category, city: rival.city, addressPublic: rival.addressPublic });
+        expect(body.addressFull).toBe(rival.addressFull ?? '');
+        if (category === 'VEHICLE') expect(body.attrs).toMatchObject({ plateNumber: '555KZZ13', mileageKm: 99000, year: 2019 });
+        else expect(body.attrs).toMatchObject({ areaM2: '88.00', rooms: 3, floor: 2 });
+        // not a single private value of seller A's card (the shared key itself is what B typed)
+        for (const v of privateValues(ownAttrs, own.addressFull).filter((x) => x !== ownAttrs.vin && x !== ownAttrs.cadastralNumber))
+          expect(JSON.stringify(body)).not.toContain(v);
+      }
+      const listB = (await b.get('/api/v1/seller/lots').expect(200)).body as Array<{ id: string; city: string }>;
+      expect(listB.find((l) => l.id === lotB)?.city).toBe(rival.city);
+      expect(JSON.stringify(listB)).not.toContain(lotA);
+
+      // B edits the draft: still only B's lot changes.
+      await b.patch(`/api/v1/seller/lots/${lotB}`, { city: 'Тараз', addressPublic: 'центр' }).expect(200);
+
+      // Seller A, the moderator and the public still see A's card.
+      const viewA = (await a.get(`/api/v1/seller/lots/${lotA}`).expect(200)).body;
+      expect(viewA).toMatchObject({ category, city: own.city, addressPublic: own.addressPublic, attrs: expect.objectContaining(ownAttrs.vin ? { plateNumber: '777AAA02', mileageKm: 60000 } : { areaM2: '61.20', rooms: 2 }) });
+      expect(viewA.addressFull).toBe(own.addressFull ?? '');
+      const admA = (await adm.get(`/api/v1/admin/lots/${lotA}`).expect(200)).body;
+      expect(admA).toMatchObject({ city: own.city, addressPublic: own.addressPublic, attrs: viewA.attrs });
+      const admB = (await adm.get(`/api/v1/admin/lots/${lotB}`).expect(200)).body;
+      expect(admB).toMatchObject({ city: 'Тараз', addressPublic: 'центр' });
+      expect(admB.assetId).toBe(admA.assetId); // one asset, two cards
+      expect((await agentFor(ctx).get(`/api/v1/lots/${lotA}`).expect(200)).body).toEqual(publicBefore);
+
+      // B cannot put the same asset on sale while A's lot is active.
+      if (category === 'VEHICLE' || category === 'APARTMENT')
+        await b.post(`/api/v1/seller/lots/${lotB}/files`, { fileId: await upload(b, 'PHOTO', jpeg, 'p.jpg') }).expect(201);
+      for (const docType of requiredDocTypes(category))
+        await b.post(`/api/v1/seller/lots/${lotB}/files`, { fileId: await upload(b, 'OWNERSHIP_DOC', pdf, `${docType}.pdf`), docType }).expect(201);
+      await b
+        .post(`/api/v1/seller/lots/${lotB}/submit`)
+        .expect(409)
+        .expect((r) => expect(r.body.code).toBe('ASSET_HAS_ACTIVE_LOT'));
+      expect((await agentFor(ctx).get(`/api/v1/lots/${lotA}`).expect(200)).body).toEqual(publicBefore);
+    },
+  );
+
+  it('a closed lot keeps the card that was sold when the same flat is listed again with another card (S101)', async () => {
+    await seedDemoDeal(ctx.prisma, demoIds, ctx.get(CryptoService));
+    const closed = await ctx.prisma.lot.findFirstOrThrow({ where: { asset: { registryKey: DEMO_CADASTRAL.sold }, status: 'CLOSED' } });
+    const adm = await admin();
+    const sold = (await adm.get(`/api/v1/admin/lots/${closed.id}`).expect(200)).body;
+    const soldPublic = (await agentFor(ctx).get(`/api/v1/lots/${closed.id}`).expect(200)).body;
+    const dealsBefore = (await adm.get('/api/v1/admin/deals').expect(200)).body.deals as Array<{ lotId: string; city: string; addressPublic: string }>;
+    expect(dealsBefore.find((d) => d.lotId === closed.id)).toMatchObject({ city: 'Астана', addressPublic: 'Есильский р-н, ул. Сыганак' });
+
+    // The new owner lists the flat with a renovated card, and it is published.
+    const s = await seller();
+    const next = await submitted(
+      s,
+      card('APARTMENT', {
+        city: 'Косшы',
+        addressPublic: 'р-н Сарыарка',
+        addressFull: 'ул. Сыганак 14, кв. 92 (после ремонта)',
+        attrs: { cadastralNumber: DEMO_CADASTRAL.sold, areaM2: '43', rooms: 2, floor: 9, floorsTotal: 16 },
+      }),
+    );
+    await publish(adm, next);
+    const fresh = await ctx.prisma.lot.findUniqueOrThrow({ where: { id: next } });
+    expect(fresh.assetId).toBe(closed.assetId);
+    expect(fresh).toMatchObject({ city: 'Косшы', attrs: expect.objectContaining({ areaM2: '43.00', rooms: 2 }) });
+
+    // The closed lot, its public page and its deal still show what was sold.
+    expect((await adm.get(`/api/v1/admin/lots/${closed.id}`).expect(200)).body).toMatchObject({
+      city: sold.city,
+      addressPublic: sold.addressPublic,
+      addressFull: sold.addressFull,
+      attrs: { cadastralNumber: DEMO_CADASTRAL.sold, areaM2: '41.00', rooms: 1, floor: 9, floorsTotal: 16 },
+    });
+    expect((await agentFor(ctx).get(`/api/v1/lots/${closed.id}`).expect(200)).body).toEqual(soldPublic);
+    const dealsAfter = (await adm.get('/api/v1/admin/deals').expect(200)).body.deals as Array<{ lotId: string }>;
+    expect(dealsAfter.find((d) => d.lotId === closed.id)).toEqual(dealsBefore.find((d) => d.lotId === closed.id));
+
+    // The kind of a lot never changes, in the database either.
+    await expect(ctx.prisma.lot.update({ where: { id: closed.id }, data: { category: 'COMMERCIAL' } })).rejects.toThrow();
+    expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id: closed.id } })).category).toBe('APARTMENT');
   });
 
   it('LLP share: two holders of one company can both sell; the same holder cannot list it twice', async () => {

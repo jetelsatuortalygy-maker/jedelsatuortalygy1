@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import type { BackupOffer, Deal, Lot, LotTranslation } from '@prisma/client';
+import type { BackupOffer, Deal, Lot, LotTranslation, Prisma } from '@prisma/client';
 import {
   backupOfferDeadline,
   backupOfferMachine,
@@ -857,6 +857,12 @@ export class DealService implements OnModuleInit {
     const next = await db.lot.create({
       data: {
         assetId: lot.assetId,
+        // The new sale cycle starts with the same card (a copy: later edits never touch the closed lot).
+        category: lot.category,
+        city: lot.city,
+        addressFull: lot.addressFull,
+        addressPublic: lot.addressPublic,
+        attrs: lot.attrs as Prisma.InputJsonValue,
         sellerUserId: lot.sellerUserId,
         sellerOrgId: lot.sellerOrgId,
         status: 'SUBMITTED',

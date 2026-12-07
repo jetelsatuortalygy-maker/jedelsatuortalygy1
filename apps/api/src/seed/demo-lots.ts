@@ -70,31 +70,33 @@ export async function seedLotDocs(prisma: PrismaClient, lotId: string, ownerUser
   }
 }
 
-/** One asset per (category, registry key); an existing one is left as it is (the seed is idempotent). */
-export function upsertAsset(
-  prisma: PrismaClient,
-  category: AssetCategory,
-  registryKey: string,
-  data: { city: string; addressFull?: string; addressPublic?: string; attrs: Prisma.InputJsonObject },
-) {
+/** One asset per (category, registry key) — identity only; an existing one is reused (the seed is idempotent). */
+export function upsertAsset(prisma: PrismaClient, category: AssetCategory, registryKey: string) {
   return prisma.asset.upsert({
     where: { category_registryKey: { category, registryKey } },
-    create: { category, registryKey, city: data.city, addressFull: data.addressFull ?? '', addressPublic: data.addressPublic ?? '', attrs: data.attrs },
+    create: { category, registryKey },
     update: {},
   });
 }
 
-/** A seeded flat: the MVP card, now in `attrs` (the registry key of real estate is the cadastral number). */
-export function upsertFlat(
+/** The card columns of a seeded lot: each lot carries its own card (S101). */
+export function lotCard(c: { category: AssetCategory; city: string; addressFull?: string; addressPublic?: string; attrs: Prisma.InputJsonObject }) {
+  return { category: c.category, city: c.city, addressFull: c.addressFull ?? '', addressPublic: c.addressPublic ?? '', attrs: c.attrs };
+}
+
+/** A seeded flat: its asset (the registry key of real estate is the cadastral number) and the MVP card for its lot. */
+export async function upsertFlat(
   prisma: PrismaClient,
   f: { cadastralNumber: string; city: string; addressFull: string; addressPublic: string; areaM2: string; rooms: number; floor: number; floorsTotal: number },
 ) {
-  return upsertAsset(prisma, 'APARTMENT', f.cadastralNumber, {
+  const card = lotCard({
+    category: 'APARTMENT',
     city: f.city,
     addressFull: f.addressFull,
     addressPublic: f.addressPublic,
     attrs: { cadastralNumber: f.cadastralNumber, areaM2: f.areaM2, rooms: f.rooms, floor: f.floor, floorsTotal: f.floorsTotal },
   });
+  return { asset: await upsertAsset(prisma, 'APARTMENT', f.cadastralNumber), card };
 }
 
 /** Idempotent demo data for stage 3. */
@@ -104,8 +106,8 @@ export async function seedDemoLots(prisma: PrismaClient, ids: Record<string, str
     upsertFlat(prisma, { cadastralNumber, city, addressFull: `${city}, ${addressPublic}, д. 10, кв. 15`, addressPublic, areaM2, rooms, floor, floorsTotal });
 
   // AT23: an active 6-month quarantine and one that already ended.
-  const q1 = await flat(DEMO_CADASTRAL.quarantined, 'Алматы', 'мкр. Самал-2', 3, '86.40', 7, 12);
-  const q2 = await flat(DEMO_CADASTRAL.quarantineExpired, 'Астана', 'пр. Мангилик Ел', 1, '41.00', 4, 16);
+  const { asset: q1 } = await flat(DEMO_CADASTRAL.quarantined, 'Алматы', 'мкр. Самал-2', 3, '86.40', 7, 12);
+  const { asset: q2 } = await flat(DEMO_CADASTRAL.quarantineExpired, 'Астана', 'пр. Мангилик Ел', 1, '41.00', 4, 16);
   if ((await prisma.quarantine.count({ where: { assetId: q1.id } })) === 0) {
     await prisma.quarantine.create({
       data: { assetId: q1.id, registryKey: q1.registryKey, reason: 'Демо: отказ продавца от сделки', startsAt: new Date(now - 30 * 86_400_000), endsAt: new Date(now + 150 * 86_400_000) },
@@ -118,11 +120,12 @@ export async function seedDemoLots(prisma: PrismaClient, ids: Record<string, str
   }
 
   // A flat from the demo seller waiting for moderation (the «Готово» flow of stage 3 starts here).
-  const a = await flat(DEMO_CADASTRAL.moderation, 'Алматы', 'Бостандыкский р-н, ул. Тимирязева', 2, '54.50', 5, 9);
+  const { asset: a, card } = await flat(DEMO_CADASTRAL.moderation, 'Алматы', 'Бостандыкский р-н, ул. Тимирязева', 2, '54.50', 5, 9);
   if ((await prisma.lot.count({ where: { assetId: a.id } })) > 0 || !ids.seller) return;
   const lot = await prisma.lot.create({
     data: {
       assetId: a.id,
+      ...card,
       sellerUserId: ids.seller,
       status: 'SUBMITTED',
       proposedBaseTenge: 30_000_000n,

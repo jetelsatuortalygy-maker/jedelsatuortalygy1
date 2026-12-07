@@ -489,6 +489,8 @@ describe('stage 6: deal', () => {
     expect(relisted).toHaveLength(1);
     expect(relisted[0]).toMatchObject({ status: 'SUBMITTED', assetId: old.assetId, sellerUserId: ids.seller, proposedBaseTenge: old.approvedBaseTenge });
     expect(relisted[0]!.translations.length).toBeGreaterThan(0);
+    // The new sale cycle starts with a copy of the card (S101).
+    expect(relisted[0]).toMatchObject({ category: old.category, city: old.city, addressFull: old.addressFull, addressPublic: old.addressPublic, attrs: old.attrs });
     // It is in the moderation queue again.
     const queue = (await a1.get('/api/v1/admin/moderation').expect(200)).body as Array<{ id: string }>;
     expect(queue.map((l) => l.id)).toContain(relisted[0]!.id);

@@ -26,11 +26,11 @@ export class DealQuery {
   ) {}
 
   private async lotInfo(lotIds: string[], lang: string) {
-    const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true, asset: true } });
+    const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true } });
     return new Map(
       lots.map((l) => [
         l.id,
-        { title: titleOf(l.translations, lang), category: categoryOf(l.asset), city: l.asset.city, addressPublic: l.asset.addressPublic, feeBp: l.feePercentBp },
+        { title: titleOf(l.translations, lang), category: categoryOf(l), city: l.city, addressPublic: l.addressPublic, feeBp: l.feePercentBp },
       ]),
     );
   }

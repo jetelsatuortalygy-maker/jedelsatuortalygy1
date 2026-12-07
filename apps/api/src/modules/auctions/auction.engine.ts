@@ -324,8 +324,8 @@ export class AuctionEngine {
       const number = protocolNumber(DateTime.fromJSDate(now, { zone: BUSINESS_TZ }).year, Number(seqRow[0]!.n));
       const winnerNo = bids.find((b) => b.participationId === winner.participationId)!.participation.pseudonymNo ?? 0;
       const runnerUpNo = runnerUp ? (bids.find((b) => b.participationId === runnerUp.participationId)!.participation.pseudonymNo ?? 0) : null;
-      const asset = await db.asset.findUniqueOrThrow({ where: { id: a.lot.assetId } });
-      const card = publicCardOf(asset, a.lot.visibleFields);
+      // The facts of this lot's own card (what was sold), never another lot's of the same asset.
+      const card = publicCardOf(a.lot);
       const protocol: ProtocolJson = {
         number,
         auctionId: a.id,
@@ -333,8 +333,8 @@ export class AuctionEngine {
         lotTitle: title,
         category: card.category,
         facts: assetSummary('ru', card.category, card.attrs).join(', '),
-        city: asset.city,
-        addressPublic: asset.addressPublic,
+        city: a.lot.city,
+        addressPublic: a.lot.addressPublic,
         rulesVersion: a.rulesVersion,
         cardVersion: a.lot.cardVersion,
         timerSeconds: r.timer,

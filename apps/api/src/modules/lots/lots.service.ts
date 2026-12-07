@@ -30,10 +30,18 @@ import { sellerSubject } from '../sanctions/subjects';
 import { FilesService } from '../files/files.service';
 import { attrsOf, auctionOf, cardOf, categoryOf, fileRefs, pickTranslation, type LotWithAll } from './lot-views';
 
-/** Lot statuses in which the asset counts as «already on sale» (the partial unique index `lots_one_active_per_asset`). */
-const ACTIVE_LOT_STATUSES = ['SUBMITTED', 'NEEDS_CHANGES', 'APPROVED', 'PUBLISHED'];
-
 export const LOT_INCLUDE = { asset: true, translations: true, auction: true } satisfies Prisma.LotInclude;
+
+/** Place and attributes of a lot from a checked card (`createLotSchema` output); the category is set once, at creation. */
+function lotCardData(card: Pick<CreateLotInput, 'city' | 'addressFull' | 'addressPublic' | 'attrs'>) {
+  return {
+    city: card.city,
+    addressFull: card.addressFull,
+    addressPublic: card.addressPublic,
+    attrs: card.attrs as Prisma.InputJsonObject,
+  };
+}
+
 const MAX_PHOTOS = 30;
 const ATTACHABLE = ['PHOTO', 'OWNERSHIP_DOC', 'OTHER'];
 
@@ -115,28 +123,13 @@ export class LotsService {
   }
 
   /**
-   * One asset per (category, registry key). Re-listing reuses it; its description is refreshed only while it has no
-   * active lot (otherwise the second lot is refused at submission with ASSET_HAS_ACTIVE_LOT).
+   * One asset per (category, registry key) — identity only. Re-listing (even from another account) reuses it; a second
+   * active lot is refused at submission with ASSET_HAS_ACTIVE_LOT. The card is never read from or written to the asset:
+   * each lot keeps its own, so knowing a cadastral number or VIN reveals nothing of another seller's lot (S101).
    */
-  private async findOrCreateAsset(
-    db: Db,
-    card: Pick<CreateLotInput, 'category' | 'city' | 'addressFull' | 'addressPublic' | 'attrs'>,
-    registryKey: string,
-  ) {
-    const data = {
-      city: card.city,
-      addressFull: card.addressFull,
-      addressPublic: card.addressPublic,
-      attrs: card.attrs as Prisma.InputJsonObject,
-    };
-    const existing = await db.asset.findUnique({
-      where: { category_registryKey: { category: card.category, registryKey } },
-    });
-    if (existing) {
-      const active = await db.lot.count({ where: { assetId: existing.id, status: { in: ACTIVE_LOT_STATUSES } } });
-      return active ? existing : db.asset.update({ where: { id: existing.id }, data });
-    }
-    return db.asset.create({ data: { category: card.category, registryKey, ...data } });
+  private async findOrCreateAsset(db: Db, category: AssetCategory, registryKey: string) {
+    const existing = await db.asset.findUnique({ where: { category_registryKey: { category, registryKey } } });
+    return existing ?? db.asset.create({ data: { category, registryKey } });
   }
 
   /** Registry key of the card: cadastral number, VIN, БИН… and, for shares, securities and debts, the seller. */
@@ -151,10 +144,12 @@ export class LotsService {
     const pricing = await this.settings.get('pricing');
     const lot = await this.tx.run(async (db) => {
       const key = await this.registryKey(db, dto, { sellerUserId: userId, sellerOrgId });
-      const asset = await this.findOrCreateAsset(db, dto, key);
+      const asset = await this.findOrCreateAsset(db, dto.category, key);
       const created = await db.lot.create({
         data: {
           assetId: asset.id,
+          category: dto.category,
+          ...lotCardData(dto),
           sellerUserId: userId,
           sellerOrgId,
           // Everything that is not private is shown until the moderator decides otherwise at publication.
@@ -192,20 +187,20 @@ export class LotsService {
       const lot = await this.ownLot(userId, lotId, db);
       if (!LOT_EDITABLE.includes(lot.status as LotStatus))
         throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
-      const category = categoryOf(lot.asset);
+      const category = categoryOf(lot);
       if (dto.category !== undefined && dto.category !== category)
         throw new DomainError('LOT_CATEGORY_IMMUTABLE', 409, { category });
       const text = pickTranslation(lot.translations, lot.sourceLang);
-      const attrs: Record<string, unknown> = { ...attrsOf(lot.asset) };
+      const attrs: Record<string, unknown> = { ...attrsOf(lot) };
       for (const [k, v] of Object.entries(dto.attrs ?? {})) {
         if (v === null || v === '') delete attrs[k];
         else attrs[k] = v;
       }
       const card = createLotSchema.parse({
         category,
-        city: dto.city ?? lot.asset.city,
-        addressPublic: dto.addressPublic ?? lot.asset.addressPublic,
-        addressFull: dto.addressFull ?? lot.asset.addressFull,
+        city: dto.city ?? lot.city,
+        addressPublic: dto.addressPublic ?? lot.addressPublic,
+        addressFull: dto.addressFull ?? lot.addressFull,
         attrs,
         proposedBaseTenge: dto.proposedBaseTenge ?? lot.proposedBaseTenge,
         selfAdvertising: dto.selfAdvertising ?? lot.selfAdvertising,
@@ -214,18 +209,27 @@ export class LotsService {
         description: dto.description ?? text.description,
       });
       const key = await this.registryKey(db, card, lot);
-      const asset = await this.findOrCreateAsset(db, card, key);
+      const asset = await this.findOrCreateAsset(db, category, key);
       const pricing = await this.settings.get('pricing', db);
       const selfAdvertising = dto.selfAdvertising ?? lot.selfAdvertising;
-      await db.lot.update({
-        where: { id: lot.id },
-        data: {
-          assetId: asset.id,
-          proposedBaseTenge: card.proposedBaseTenge,
-          selfAdvertising,
-          feePercentBp: selfAdvertising ? pricing.feeSelfAdsBp : pricing.feeBp,
-        },
-      });
+      // Only this lot's card changes; the category stays (the asset it may move to has the same one).
+      try {
+        await db.lot.update({
+          where: { id: lot.id },
+          data: {
+            assetId: asset.id,
+            ...lotCardData(card),
+            proposedBaseTenge: card.proposedBaseTenge,
+            selfAdvertising,
+            feePercentBp: selfAdvertising ? pricing.feeSelfAdsBp : pricing.feeBp,
+          },
+        });
+      } catch (e) {
+        // A card returned for changes (still active) moved onto an asset that is already on sale.
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
+          throw new DomainError('ASSET_HAS_ACTIVE_LOT', 409);
+        throw e;
+      }
       if (dto.title !== undefined || dto.description !== undefined || dto.sourceLang !== undefined) {
         const src = lot.translations.find((t) => t.source);
         const lang = dto.sourceLang ?? src?.lang ?? lot.sourceLang;
@@ -279,7 +283,7 @@ export class LotsService {
       )
         throw new DomainError('NOT_FOUND', 404);
       if (!ATTACHABLE.includes(file.kind)) throw new DomainError('FILE_TYPE_NOT_ALLOWED', 415);
-      const category = categoryOf(lot.asset);
+      const category = categoryOf(lot);
       let docType: string | null = null;
       if (file.kind !== 'PHOTO') {
         docType = input.docType ?? (file.kind === 'OTHER' ? 'other' : null);
@@ -347,8 +351,8 @@ export class LotsService {
         );
         throw e;
       }
-      const category = categoryOf(lot.asset);
-      const attrs = assetAttrsSchema(category).safeParse(attrsOf(lot.asset));
+      const category = categoryOf(lot);
+      const attrs = assetAttrsSchema(category).safeParse(attrsOf(lot));
       if (!attrs.success)
         throw new DomainError('VALIDATION_FAILED', 400, {
           issues: attrs.error.issues.map((i) => ({ path: ['attrs', ...i.path].join('.'), message: i.message })),
@@ -421,9 +425,9 @@ export class LotsService {
       id: l.id,
       status: l.status,
       title: pickTranslation(l.translations, l.sourceLang).title,
-      category: categoryOf(l.asset),
-      city: l.asset.city,
-      attrs: attrsOf(l.asset),
+      category: categoryOf(l),
+      city: l.city,
+      attrs: attrsOf(l),
       proposedBaseTenge: l.proposedBaseTenge,
       startPriceTenge: l.startPriceTenge,
       rejectionReason: l.rejectionReason,
@@ -442,7 +446,7 @@ export class LotsService {
     return {
       id: lot.id,
       status: lot.status,
-      ...cardOf(lot.asset),
+      ...cardOf(lot),
       proposedBaseTenge: lot.proposedBaseTenge,
       approvedBaseTenge: lot.approvedBaseTenge,
       startPriceTenge: lot.startPriceTenge,
@@ -458,7 +462,7 @@ export class LotsService {
       publishedAt: lot.publishedAt,
       auction: auctionOf(lot.auction),
       /** Required document types still without a file (the «Отправить» button explains them). */
-      missingDocs: missingDocTypes(requiredDocTypes(categoryOf(lot.asset)), files.map((f) => f.docType)),
+      missingDocs: missingDocTypes(requiredDocTypes(categoryOf(lot)), files.map((f) => f.docType)),
       files: await fileRefs(files, (f, preview) =>
         this.files.url(f.id, userId, false, preview).then((r) => r.url),
       ),
@@ -468,8 +472,8 @@ export class LotsService {
   /** Text for notifications: category, city and start time (rendered in each user's language by the client). */
   static announceVars(lot: LotWithAll): { category: AssetCategory; city: string; when: string } {
     return {
-      category: categoryOf(lot.asset),
-      city: lot.asset.city,
+      category: categoryOf(lot),
+      city: lot.city,
       when: lot.auction ? formatAlmaty(lot.auction.startsAt) : '',
     };
   }
