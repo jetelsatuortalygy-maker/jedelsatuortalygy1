@@ -436,6 +436,62 @@ describe('stage 9: asset categories end to end', () => {
     }
   });
 
+  it('business: a company’s business has a БИН; a sole proprietor’s has none and is keyed by the seller (no ИИН stored)', async () => {
+    const s = await seller();
+    const bad = (body: Record<string, unknown>, message: string) =>
+      s
+        .post('/api/v1/seller/lots', body)
+        .expect(400)
+        .expect((r) => expect(r.body.details.issues).toEqual(expect.arrayContaining([expect.objectContaining({ path: 'attrs.businessBin', message })])));
+    const ie = { businessBin: undefined, legalForm: 'IE', businessName: 'ИП «Тау кофе»' };
+    // a БИН is required for an LLP or another organisation and must not be a ИИН
+    await bad(withAttrs('BUSINESS', { businessBin: undefined }), 'FIELD_REQUIRED');
+    await bad(withAttrs('BUSINESS', { legalForm: 'OTHER', businessBin: '' }), 'FIELD_REQUIRED');
+    await bad(withAttrs('BUSINESS', { businessBin: '880808400000' }), 'INVALID_BIN');
+    // a sole proprietor sends no БИН: neither his ИИН nor any БИН is accepted
+    await bad(withAttrs('BUSINESS', { ...ie, businessBin: '880808400000' }), 'FIELD_NOT_ALLOWED');
+    await bad(withAttrs('BUSINESS', { ...ie, businessBin: '150540000403' }), 'FIELD_NOT_ALLOWED');
+
+    const llp = await submitted(s, card('BUSINESS'));
+    const ip = await submitted(s, withAttrs('BUSINESS', ie));
+    const rows = await ctx.prisma.lot.findMany({ where: { id: { in: [llp, ip] } }, include: { asset: true } });
+    const byId = Object.fromEntries(rows.map((l) => [l.id, l]));
+    expect(byId[llp]!.asset.registryKey).toBe('150540000403');
+    expect(byId[ip]!.asset.registryKey).toMatch(/^IE:[0-9a-f]{16}$/);
+    for (const l of rows) {
+      expect(JSON.stringify(l)).not.toContain('880808400000');
+    }
+    expect(byId[ip]!.attrs).not.toHaveProperty('businessBin');
+    const adm = await admin();
+    const view = (await adm.get(`/api/v1/admin/lots/${ip}`).expect(200)).body;
+    expect(view.attrs).toMatchObject({ legalForm: 'IE', businessName: 'ИП «Тау кофе»' });
+    expect(view.attrs).not.toHaveProperty('businessBin');
+
+    // one sole-proprietor business per seller subject; another seller's is another asset
+    const again = (await s.post('/api/v1/seller/lots', withAttrs('BUSINESS', { ...ie, businessName: 'ИП «Тау кофе» 2' })).expect(201)).body.id as string;
+    for (const docType of requiredDocTypes('BUSINESS'))
+      await s.post(`/api/v1/seller/lots/${again}/files`, { fileId: await upload(s, 'OWNERSHIP_DOC', pdf, `${docType}.pdf`), docType }).expect(201);
+    await s
+      .post(`/api/v1/seller/lots/${again}/submit`)
+      .expect(409)
+      .expect((r) => expect(r.body.code).toBe('ASSET_HAS_ACTIVE_LOT'));
+    const other = await submitted(await director(), withAttrs('BUSINESS', ie));
+    const otherLot = await ctx.prisma.lot.findUniqueOrThrow({ where: { id: other }, include: { asset: true } });
+    expect(otherLot.asset.registryKey).toMatch(/^IE:[0-9a-f]{16}$/);
+    expect(otherLot.assetId).not.toBe(byId[ip]!.assetId);
+    expect(otherLot.asset.registryKey).not.toContain('910707300003');
+
+    // a draft changes from LLP to IE: the БИН must be removed, then the lot moves to the seller's IE asset key
+    const draft = (await s.post('/api/v1/seller/lots', withAttrs('BUSINESS', { businessBin: '150540000245' })).expect(201)).body.id as string;
+    await s
+      .patch(`/api/v1/seller/lots/${draft}`, { attrs: { legalForm: 'IE' } })
+      .expect(400)
+      .expect((r) => expect(r.body.details.issues[0]).toMatchObject({ path: 'attrs.businessBin', message: 'FIELD_NOT_ALLOWED' }));
+    const moved = await s.patch(`/api/v1/seller/lots/${draft}`, { attrs: { legalForm: 'IE', businessBin: null } }).expect(200);
+    expect(moved.body.attrs).not.toHaveProperty('businessBin');
+    expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id: draft }, include: { asset: true } })).asset.registryKey).toBe(byId[ip]!.asset.registryKey);
+  });
+
   it('catalog: tabs with counters, filter by category and by attributes; admin lists filter by category', async () => {
     const s = await seller();
     const adm = await admin();

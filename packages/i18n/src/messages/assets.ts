@@ -128,7 +128,7 @@ export const assets = {
     foundedYear: { ru: 'Год основания', kk: 'Құрылған жылы', en: 'Year founded', zh: '成立年份' },
     employees: { ru: 'Сотрудников', kk: 'Қызметкерлер саны', en: 'Employees', zh: '员工人数' },
     revenueLastYearTenge: { ru: 'Выручка за прошлый год', kk: 'Өткен жылғы түсім', en: 'Revenue last year', zh: '上年营收' },
-    businessBin: { ru: 'БИН или ИИН ИП', kk: 'БСН немесе ЖК-нің ЖСН', en: 'BIN or sole proprietor’s IIN', zh: 'BIN或个体户IIN' },
+    businessBin: { ru: 'БИН организации', kk: 'Ұйымның БСН', en: 'Organisation’s BIN', zh: '企业BIN' },
     businessName: { ru: 'Название бизнеса', kk: 'Бизнестің атауы', en: 'Business name', zh: '企业名称' },
     legalForm: { ru: 'Организационная форма', kk: 'Ұйымдық-құқықтық нысаны', en: 'Legal form', zh: '组织形式' },
     industry: { ru: 'Отрасль', kk: 'Сала', en: 'Industry', zh: '行业' },
@@ -170,10 +170,10 @@ export const assets = {
       zh: '17位拉丁字母和数字，不含I、O、Q。仅管理员可见。',
     },
     businessBin: {
-      ru: 'БИН компании или ИИН индивидуального предпринимателя. Не публикуется.',
-      kk: 'Компанияның БСН немесе жеке кәсіпкердің ЖСН. Жарияланбайды.',
-      en: 'The company’s BIN or the sole proprietor’s IIN. Not published.',
-      zh: '公司BIN或个体工商户IIN，不公开。',
+      ru: 'БИН ТОО или другой организации, 12 цифр. Не публикуется.',
+      kk: 'ЖШС немесе басқа ұйымның БСН, 12 сан. Жарияланбайды.',
+      en: 'BIN of the LLP or other organisation, 12 digits. Not published.',
+      zh: 'LLP或其他机构的BIN，12位数字。不公开。',
     },
     isin: {
       ru: 'Международный код бумаги, если есть (например KZ1C00000876).',
@@ -280,6 +280,22 @@ export const assets = {
     debtorKind: {
       PERSON: { ru: 'Физическое лицо', kk: 'Жеке тұлға', en: 'Individual', zh: '自然人' },
       COMPANY: { ru: 'Компания', kk: 'Компания', en: 'Company', zh: '公司' },
+    },
+  },
+
+  /**
+   * A field that does not belong to the card with its current values (`AssetField.when`): the note shown in the form
+   * instead of the input, and the value shown on the admin card instead of the field.
+   */
+  inapplicable: {
+    businessBin: {
+      hint: {
+        ru: 'ИП определяется по проверенному профилю продавца — БИН и ИИН указывать не нужно.',
+        kk: 'ЖК сатушының тексерілген профилі бойынша анықталады — БСН мен ЖСН көрсетудің қажеті жоқ.',
+        en: 'A sole proprietorship is identified by the seller’s verified profile — no BIN or IIN is needed.',
+        zh: '个体工商户以卖方已验证的个人资料识别，无需填写BIN或IIN。',
+      },
+      value: { ru: 'ИП продавца', kk: 'Сатушының ЖК-сі', en: 'Seller’s sole proprietorship', zh: '卖方本人的个体工商户' },
     },
   },
 

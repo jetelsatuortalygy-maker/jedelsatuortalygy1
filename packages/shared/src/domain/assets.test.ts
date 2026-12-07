@@ -6,6 +6,7 @@ import {
   ASSET_RULES,
   CATALOG_FILTER_PARAMS,
   assetAttrsSchema,
+  assetFieldApplies,
   assetRegistryKey,
   attrFilters,
   catalogFilterParams,
@@ -63,7 +64,6 @@ const VALID: Record<AssetCategory, Record<string, unknown>> = {
     revenueLastYearTenge: 350_000_000,
   },
   BUSINESS: {
-    businessBin: IIN,
     businessName: 'Кофейня «Утро»',
     legalForm: 'IE',
     industry: 'Общепит',
@@ -110,10 +110,17 @@ describe('asset categories: declarations', () => {
     const docs = ASSET_DOCS[c].map((d) => d.type);
     expect(new Set(docs).size).toBe(docs.length);
     expect(docs).toContain('other');
-    for (const f of ASSET_FIELDS[c]) {
+    for (const [i, f] of ASSET_FIELDS[c].entries()) {
       if (f.type === 'enum') expect(f.options?.length).toBeGreaterThan(1);
       // a private field is never a summary or a filter
       if (f.private) expect(f.summary || f.filterable).toBeFalsy();
+      // a conditional field depends on an enum listed before it, by its real values
+      if (f.when) {
+        const dep = ASSET_FIELDS[c].findIndex((x) => x.key === f.when?.key);
+        expect(dep, `${c}.${f.key}`).toBeGreaterThanOrEqual(0);
+        expect(dep, `${c}.${f.key}`).toBeLessThan(i);
+        for (const v of f.when.in) expect(ASSET_FIELDS[c][dep]?.options).toContain(v);
+      }
     }
   });
 
@@ -196,7 +203,14 @@ describe('asset attributes: invalid cards', () => {
     ['LLP_SHARE', { sharePercent: '0' }, 'sharePercent:INVALID_VALUE'],
     ['LLP_SHARE', { sharePercent: '100.01' }, 'sharePercent:INVALID_VALUE'],
     ['LLP_SHARE', { charterCapitalTenge: '12.5' }, 'charterCapitalTenge:INVALID_VALUE'],
-    ['BUSINESS', { legalForm: 'LLP' }, 'businessBin:INVALID_BIN'],
+    ['BUSINESS', { legalForm: 'LLP' }, 'businessBin:FIELD_REQUIRED'],
+    ['BUSINESS', { legalForm: 'OTHER', businessBin: '' }, 'businessBin:FIELD_REQUIRED'],
+    // a БИН is required for a company and must not be a ИИН
+    ['BUSINESS', { legalForm: 'LLP', businessBin: IIN }, 'businessBin:INVALID_BIN'],
+    ['BUSINESS', { legalForm: 'OTHER', businessBin: '040140000019' }, 'businessBin:INVALID_BIN'],
+    // a sole proprietor has no БИН field at all: neither his ИИН nor a БИН is accepted
+    ['BUSINESS', { legalForm: 'IE', businessBin: IIN }, 'businessBin:FIELD_NOT_ALLOWED'],
+    ['BUSINESS', { legalForm: 'IE', businessBin: BIN }, 'businessBin:FIELD_NOT_ALLOWED'],
     ['BUSINESS', { revenueLastYearTenge: '-1' }, 'revenueLastYearTenge:INVALID_VALUE'],
     ['SECURITIES', { isin: 'KZ1C0000087' }, 'isin:INVALID_ISIN'],
     ['SECURITIES', { quantity: 0 }, 'quantity:INVALID_VALUE'],
@@ -212,8 +226,22 @@ describe('asset attributes: invalid cards', () => {
   it('a person debtor without БИН is fine', () => {
     expect(codes('DEBT', { ...VALID.DEBT, debtorKind: 'PERSON', debtorBin: '' })).toEqual([]);
   });
-  it('a business of a company has a БИН', () => {
+  it('a business of a company has a БИН; a sole proprietor’s has none (no ИИН is stored)', () => {
     expect(codes('BUSINESS', { ...VALID.BUSINESS, businessBin: BIN, legalForm: 'LLP' })).toEqual([]);
+    expect(codes('BUSINESS', { ...VALID.BUSINESS, businessBin: ` ${BIN2} `, legalForm: 'OTHER' })).toEqual([]);
+    const ie = parse('BUSINESS', { ...VALID.BUSINESS, businessBin: '' });
+    expect(ie.success && ie.data).not.toHaveProperty('businessBin');
+    expect(JSON.stringify(ie.success && ie.data)).not.toContain(IIN);
+    // without a legal form the БИН is not required yet (the legal form is), but its format is still checked
+    expect(codes('BUSINESS', { ...VALID.BUSINESS, legalForm: undefined })).toEqual(['legalForm:FIELD_REQUIRED']);
+    expect(codes('BUSINESS', { ...VALID.BUSINESS, legalForm: undefined, businessBin: IIN })).toEqual(['legalForm:FIELD_REQUIRED', 'businessBin:INVALID_BIN']);
+  });
+  it('a conditional field applies by the value it depends on', () => {
+    const bin = ASSET_FIELDS.BUSINESS.find((f) => f.key === 'businessBin')!;
+    expect(assetFieldApplies(bin, { legalForm: 'LLP' })).toBe(true);
+    expect(assetFieldApplies(bin, { legalForm: 'IE' })).toBe(false);
+    expect(assetFieldApplies(bin, { legalForm: '' })).toBeUndefined();
+    expect(assetFieldApplies(ASSET_FIELDS.BUSINESS[0]!, {})).toBe(true);
   });
 });
 
@@ -223,13 +251,20 @@ describe('asset registry key (docs/08 §1.1)', () => {
     if (!r.success) throw r.error;
     return assetRegistryKey(c, r.data, hash);
   };
-  it('real estate by cadastral number, vehicles by VIN, business by БИН/ИИН', () => {
+  it('real estate by cadastral number, vehicles by VIN, a company’s business by БИН', () => {
     expect(key('APARTMENT')).toBe('20:316:012:345');
     expect(key('COMMERCIAL')).toBe('20:316:200:010');
     expect(key('LAND')).toBe('03:044:155:077');
     expect(key('VEHICLE')).toBe('JTNB11HK003456789');
     expect(key('VEHICLE', HASH_B)).toBe('JTNB11HK003456789'); // a car is the same whoever sells it
-    expect(key('BUSINESS')).toBe(IIN);
+    expect(key('BUSINESS', HASH_A, { legalForm: 'LLP', businessBin: BIN })).toBe(BIN);
+    expect(key('BUSINESS', HASH_B, { legalForm: 'OTHER', businessBin: BIN })).toBe(BIN); // whoever sells it
+  });
+  it('a sole proprietor’s business is «IE:» + the seller’s 16 hex digits — never the ИИН', () => {
+    expect(key('BUSINESS')).toBe('IE:a1b2c3d4e5f60718');
+    expect(key('BUSINESS', HASH_B)).toBe('IE:ffeeddccbbaa9988');
+    expect(key('BUSINESS')).not.toContain(IIN);
+    expect(() => assetRegistryKey('BUSINESS', { legalForm: 'IE' }, IIN)).toThrow();
   });
   it('a share, securities and a debt are unique per object + seller (16 hex digits of the HMAC, no ИИН)', () => {
     expect(key('LLP_SHARE')).toBe(`${BIN}:a1b2c3d4e5f60718`);

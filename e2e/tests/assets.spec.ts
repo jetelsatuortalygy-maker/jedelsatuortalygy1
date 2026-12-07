@@ -112,6 +112,41 @@ test.describe('stage 9: asset kinds', () => {
     }
   });
 
+  test('a sole proprietor’s business: «ИП» hides the БИН field with a note; the admin card shows «ИП продавца»', async ({ page, browser }) => {
+    test.setTimeout(90_000);
+    const title = `Кофейня ИП e2e ${Date.now()}`;
+    await siteDemoLogin(page, 'sellerOrg');
+    await page.goto('/cabinet/lots/new');
+    await page.getByTestId('pick-BUSINESS').click();
+    await expect(page.getByTestId('attr-businessBin')).toBeVisible();
+    await page.getByTestId('attr-legalForm').selectOption('IE');
+    await expect(page.getByTestId('attr-businessBin')).toHaveCount(0);
+    await expect(page.getByTestId('attr-businessBin-na')).toContainText('проверенному профилю продавца');
+    await page.getByTestId('attr-businessName').fill('Кофейня «Тау»');
+    await page.getByTestId('attr-industry').fill('Общепит');
+    await page.getByTestId('attr-premises').selectOption('RENTED');
+    await page.getByTestId('lot-proposedBaseTenge').fill('15000000');
+    await page.getByTestId('lot-title').fill(title);
+    await page.getByTestId('lot-description').fill('Кофейня у парка: оборудование, бренд и договор аренды до 2028 года.');
+    await page.getByTestId('lot-save').click();
+    await expect(page).toHaveURL(/\/cabinet\/lots\/[0-9a-f-]{36}$/);
+    const lotId = page.url().split('/').pop()!;
+    await expect(page.getByTestId('attr-businessBin-na')).toBeVisible();
+    // An LLP brings the БИН field back.
+    await page.getByTestId('attr-legalForm').selectOption('LLP');
+    await expect(page.getByTestId('attr-businessBin')).toBeVisible();
+    await expect(page.getByTestId('attr-businessBin-na')).toHaveCount(0);
+
+    const ctx = await browser.newContext({ locale: 'ru-RU' });
+    const admin = await ctx.newPage();
+    await adminDemoLogin(admin, 'admin1');
+    await admin.goto(`${ADMIN}/lots/${lotId}`);
+    await expect(admin.getByTestId('review-kind')).toContainText('Готовый бизнес');
+    await expect(admin.getByTestId('fact-businessBin')).toContainText('ИП продавца');
+    await expect(admin.getByTestId('fact-legalForm')).toBeVisible();
+    await ctx.close();
+  });
+
   test('category tabs, the car form and an LLP share card fit a phone screen @mobile', async ({ page }) => {
     const noOverflow = async () =>
       expect(

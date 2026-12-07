@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidBin, isValidIin } from './iin';
+import { isValidBin } from './iin';
 
 /**
  * Asset categories (docs/08 §1). Every category is described declaratively: fields of the card (stored in
@@ -29,7 +29,7 @@ export const formalizationKind = (c: string): 'realEstate' | 'other' => (isRealE
 
 export type AssetFieldType = 'text' | 'int' | 'decimal' | 'money' | 'bool' | 'enum' | 'date' | 'year';
 /** Special text formats with their own normalization and error code. */
-export type AssetFieldFormat = 'cadastral' | 'vin' | 'plate' | 'bin' | 'binOrIin' | 'isin';
+export type AssetFieldFormat = 'cadastral' | 'vin' | 'plate' | 'bin' | 'isin';
 export type AssetUnit = 'm2' | 'sotka' | 'km' | 'l' | 'percent' | 'pcs';
 
 export interface AssetField {
@@ -52,6 +52,11 @@ export interface AssetField {
   /** Digits after the point of a `decimal` (stored as a fixed-point string). Default 2. */
   scale?: number;
   format?: AssetFieldFormat;
+  /**
+   * The field belongs to the card only when another field (listed earlier) has one of these values. Otherwise it must
+   * be absent (FIELD_NOT_ALLOWED) and the form hides it; `required` applies only when the field belongs.
+   */
+  when?: { key: string; in: readonly string[] };
 }
 
 const CADASTRAL = { key: 'cadastralNumber', type: 'text', required: true, private: true, format: 'cadastral', maxLength: 40 } as const;
@@ -129,9 +134,18 @@ export const ASSET_FIELDS: Record<AssetCategory, readonly AssetField[]> = {
     REVENUE,
   ],
   BUSINESS: [
-    { key: 'businessBin', type: 'text', required: true, private: true, format: 'binOrIin', maxLength: 12 },
     { key: 'businessName', type: 'text', required: true, maxLength: 200 },
     { key: 'legalForm', type: 'enum', required: true, options: ['LLP', 'IE', 'OTHER'] },
+    // A sole proprietor (IE) is identified by the verified seller profile: no БИН, and his ИИН is never stored here.
+    {
+      key: 'businessBin',
+      type: 'text',
+      required: true,
+      private: true,
+      format: 'bin',
+      maxLength: 12,
+      when: { key: 'legalForm', in: ['LLP', 'OTHER'] },
+    },
     { key: 'industry', type: 'text', required: true, maxLength: 200, summary: true },
     { ...FOUNDED, summary: true },
     EMPLOYEES,
@@ -264,6 +278,17 @@ export const ASSET_RULES: Record<AssetCategory, AssetRules> = {
 export const assetField = (category: AssetCategory, key: string): AssetField | undefined =>
   ASSET_FIELDS[category].find((f) => f.key === key);
 
+/**
+ * Whether a field belongs to a card with these values (`AssetField.when`): `true`/`false`, or `undefined` while the
+ * field it depends on is not chosen yet (the form shows the field; the schema checks only its format).
+ */
+export function assetFieldApplies(field: AssetField, values: Record<string, unknown>): boolean | undefined {
+  if (!field.when) return true;
+  const v = values[field.when.key];
+  if (typeof v !== 'string' || v === '') return undefined;
+  return field.when.in.includes(v);
+}
+
 /** Keys an administrator may show or hide on the public card: place + every open field of the category. */
 export function publicFieldKeys(category: AssetCategory): string[] {
   return ['city', 'addressPublic', ...ASSET_FIELDS[category].filter((f) => !f.private).map((f) => f.key)];
@@ -325,7 +350,6 @@ function formatCode(f: AssetField): string {
     case 'vin':
       return 'INVALID_VIN';
     case 'bin':
-    case 'binOrIin':
       return 'INVALID_BIN';
     case 'isin':
       return 'INVALID_ISIN';
@@ -351,12 +375,9 @@ function checkText(f: AssetField, raw: unknown): Check {
       return PLATE_RE.test(u) ? good(u) : bad('INVALID_VALUE');
     }
     case 'bin': {
+      // A БИН, never a ИИН (the 5th digit tells them apart).
       const d = v.replace(/\s+/g, '');
       return isValidBin(d) ? good(d) : bad('INVALID_BIN');
-    }
-    case 'binOrIin': {
-      const d = v.replace(/\s+/g, '');
-      return isValidBin(d) || isValidIin(d) ? good(d) : bad('INVALID_BIN');
     }
     case 'isin': {
       const u = v.toUpperCase().replace(/\s+/g, '');
@@ -443,9 +464,6 @@ function crossCheck(category: AssetCategory, a: Record<string, unknown>, ctx: z.
       issue('totalClaimTenge', 'INVALID_CLAIM');
     if (a.debtorBin !== undefined && a.debtorKind !== 'COMPANY') issue('debtorBin', 'DEBTOR_BIN_NOT_ALLOWED');
   }
-  // An individual entrepreneur is registered by ИИН; any other business has a БИН.
-  if (category === 'BUSINESS' && typeof a.businessBin === 'string' && isValidIin(a.businessBin) && a.legalForm !== 'IE')
-    issue('businessBin', 'INVALID_BIN');
 }
 
 function buildAttrsSchema(category: AssetCategory): z.ZodType<Record<string, unknown>, z.ZodTypeDef, unknown> {
@@ -462,8 +480,14 @@ function buildAttrsSchema(category: AssetCategory): z.ZodType<Record<string, unk
     const out: Record<string, unknown> = {};
     for (const f of fields) {
       const raw = src[f.key];
+      // `when` depends on a field listed earlier, so `out` already holds its normalized value.
+      const applies = assetFieldApplies(f, out);
+      if (applies === false) {
+        if (!isEmpty(raw)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [f.key], message: 'FIELD_NOT_ALLOWED' });
+        continue;
+      }
       if (isEmpty(raw)) {
-        if (f.required) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [f.key], message: 'FIELD_REQUIRED' });
+        if (f.required && applies) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [f.key], message: 'FIELD_REQUIRED' });
         continue;
       }
       const r = checkValue(f, raw);
@@ -492,7 +516,8 @@ export function assetAttrsSchema(category: AssetCategory): z.ZodType<Record<stri
 
 /**
  * The unique key of an asset (docs/08 §1.1), computed by the server only. Shares, securities and debts are unique
- * per «object + seller»: the first 16 hex digits of the seller subject's HMAC — never the ИИН itself.
+ * per «object + seller»: the first 16 hex digits of the seller subject's HMAC — never the ИИН itself. A sole
+ * proprietor's business (IE) is `IE:` + the seller's 16 hex digits (one IE business per seller subject).
  */
 export function assetRegistryKey(category: AssetCategory, attrs: Record<string, unknown>, sellerSubjectHash: string): string {
   const str = (k: string): string => {
@@ -512,7 +537,7 @@ export function assetRegistryKey(category: AssetCategory, attrs: Record<string, 
     case 'VEHICLE':
       return str('vin');
     case 'BUSINESS':
-      return str('businessBin');
+      return attrs.legalForm === 'IE' ? `IE:${seller()}` : str('businessBin');
     case 'LLP_SHARE':
       return `${str('companyBin')}:${seller()}`;
     case 'SECURITIES':

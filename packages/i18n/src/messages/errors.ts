@@ -568,6 +568,12 @@ export const errors = {
     en: 'A BIN is entered only for a company debtor.',
     zh: '仅公司债务人需填写BIN。',
   },
+  FIELD_NOT_ALLOWED: {
+    ru: 'Это поле не заполняется при выбранных значениях карточки — уберите его.',
+    kk: 'Карточкада таңдалған мәндер кезінде бұл өріс толтырылмайды — оны алып тастаңыз.',
+    en: 'This field does not apply to the values chosen on the card — leave it out.',
+    zh: '根据卡片中所选内容，此字段不适用，请删除。',
+  },
   ADDRESS_REQUIRED: {
     ru: 'Укажите адрес: для этого вида актива он обязателен.',
     kk: 'Мекенжайды көрсетіңіз: бұл актив түрі үшін ол міндетті.',

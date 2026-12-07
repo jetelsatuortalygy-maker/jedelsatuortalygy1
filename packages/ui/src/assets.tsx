@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ASSET_CATEGORIES, ASSET_FIELDS, type AssetCategory, type AssetField, type Lang } from '@jso/shared';
+import { ASSET_CATEGORIES, ASSET_FIELDS, assetFieldApplies, type AssetCategory, type AssetField, type Lang } from '@jso/shared';
 import { assetSummary, assetValueText } from '@jso/i18n';
 import { ApiError } from './api';
 import { Field, Input, Select } from './components';
@@ -56,12 +56,13 @@ export function attrsToValues(category: AssetCategory, attrs: Record<string, unk
 
 /**
  * Form values → `attrs` for the API. Integers are sent as numbers; everything else as entered (the server
- * normalizes and checks). On create empty values are left out; on edit they are sent as `null` (= remove).
+ * normalizes and checks). On create empty values — and fields that do not apply (a БИН for a sole proprietor) — are
+ * left out; on edit they are sent as `null` (= remove).
  */
 export function valuesToAttrs(category: AssetCategory, values: AttrValues, mode: 'create' | 'update'): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of ASSET_FIELDS[category]) {
-    const v = values[f.key];
+    const v = assetFieldApplies(f, values) === false ? '' : values[f.key];
     if (f.type === 'bool') {
       out[f.key] = v === true;
       continue;
@@ -120,7 +121,9 @@ export function AssetFieldsForm({
 }) {
   const { t, i18n } = useTranslation();
   const labelOf = useAssetFieldLabel();
-  const fields = ASSET_FIELDS[category];
+  const fields = ASSET_FIELDS[category].filter((f) => assetFieldApplies(f, values) !== false);
+  // Fields that do not apply to the chosen values are hidden; some leave a note in their place.
+  const notes = ASSET_FIELDS[category].filter((f) => assetFieldApplies(f, values) === false && i18n.exists(`assets.inapplicable.${f.key}.hint`));
   const bools = fields.filter((f) => f.type === 'bool');
   const errorOf = (f: AssetField) => {
     const code = errors[`attrs.${f.key}`];
@@ -191,6 +194,12 @@ export function AssetFieldsForm({
               </div>
             );
           })}
+        {notes.map((f) => (
+          <p key={f.key} className="flex items-start gap-2 rounded-sm bg-seal-tint px-3 py-2 text-sm text-ink-2 sm:col-span-2" data-testid={`attr-${f.key}-na`}>
+            <Icon name="info" size={16} className="mt-0.5 shrink-0 text-seal" />
+            {t(`assets.inapplicable.${f.key}.hint`)}
+          </p>
+        ))}
       </div>
       {bools.length > 0 && (
         <div className="space-y-2">
@@ -232,7 +241,12 @@ export function AssetFacts({
 }) {
   const { t, i18n } = useTranslation();
   const labelOf = useAssetFieldLabel();
-  const rows = ASSET_FIELDS[category].filter((f) => attrs[f.key] !== undefined && attrs[f.key] !== null && attrs[f.key] !== '');
+  const rows = ASSET_FIELDS[category].filter(
+    (f) =>
+      (attrs[f.key] !== undefined && attrs[f.key] !== null && attrs[f.key] !== '') ||
+      // the admin card says why a closed field is empty: «ИП продавца» instead of a БИН
+      (markPrivate && assetFieldApplies(f, attrs) === false && i18n.exists(`assets.inapplicable.${f.key}.value`)),
+  );
   return (
     <dl className="grid gap-x-8 sm:grid-cols-2" data-testid="asset-facts">
       {extra.map(([k, v], i) => (
@@ -253,7 +267,9 @@ export function AssetFacts({
               </span>
             )}
           </dt>
-          <dd className="min-w-0 break-words text-right font-medium text-ink">{assetValueText(lang(i18n.language), f, attrs[f.key])}</dd>
+          <dd className="min-w-0 break-words text-right font-medium text-ink">
+            {assetFieldApplies(f, attrs) === false ? t(`assets.inapplicable.${f.key}.value`) : assetValueText(lang(i18n.language), f, attrs[f.key])}
+          </dd>
         </div>
       ))}
     </dl>

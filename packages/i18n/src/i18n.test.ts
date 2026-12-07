@@ -33,6 +33,8 @@ describe('asset categories (stage 9)', () => {
         expect(hasKey(`assets.field.${f.key}`), f.key).toBe(true);
         if (f.unit) expect(hasKey(`assets.unit.${f.unit}`), f.unit).toBe(true);
         for (const o of f.options ?? []) expect(hasKey(`assets.enum.${f.key}.${o}`), `${f.key}.${o}`).toBe(true);
+        // a conditional field explains itself when it does not apply (form note, admin card value)
+        if (f.when) for (const k of ['hint', 'value']) expect(hasKey(`assets.inapplicable.${f.key}.${k}`), `${f.key}.${k}`).toBe(true);
       }
       for (const d of ASSET_DOCS[c]) expect(hasKey(`assets.doc.${d.type}`), d.type).toBe(true);
       expect(flattenKeys(resources.ru).some((k) => k.startsWith(`assets.checklist.${c}.`)), c).toBe(true);
