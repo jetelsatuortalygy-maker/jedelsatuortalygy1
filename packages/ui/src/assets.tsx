@@ -121,10 +121,9 @@ export function AssetFieldsForm({
 }) {
   const { t, i18n } = useTranslation();
   const labelOf = useAssetFieldLabel();
-  const fields = ASSET_FIELDS[category].filter((f) => assetFieldApplies(f, values) !== false);
-  // Fields that do not apply to the chosen values are hidden; some leave a note in their place.
-  const notes = ASSET_FIELDS[category].filter((f) => assetFieldApplies(f, values) === false && i18n.exists(`assets.inapplicable.${f.key}.hint`));
-  const bools = fields.filter((f) => f.type === 'bool');
+  // A field that does not apply to the chosen values (a БИН for a sole proprietor) is hidden; a note may take its place.
+  const applies = (f: AssetField) => assetFieldApplies(f, values) !== false;
+  const bools = ASSET_FIELDS[category].filter((f) => f.type === 'bool' && applies(f));
   const errorOf = (f: AssetField) => {
     const code = errors[`attrs.${f.key}`];
     return code ? (i18n.exists(`errors.${code}`) ? t(`errors.${code}`) : t('errors.VALIDATION_FAILED')) : undefined;
@@ -138,9 +137,20 @@ export function AssetFieldsForm({
   return (
     <div className="space-y-3" data-testid="asset-fields">
       <div className="grid gap-3 sm:grid-cols-2">
-        {fields
+        {ASSET_FIELDS[category]
           .filter((f) => f.type !== 'bool')
           .map((f) => {
+            if (!applies(f))
+              return i18n.exists(`assets.inapplicable.${f.key}.hint`) ? (
+                <p
+                  key={f.key}
+                  className="flex items-start gap-2 self-end rounded-sm bg-seal-tint px-3 py-2 text-sm text-ink-2"
+                  data-testid={`attr-${f.key}-na`}
+                >
+                  <Icon name="info" size={16} className="mt-0.5 shrink-0 text-seal" />
+                  {t(`assets.inapplicable.${f.key}.hint`)}
+                </p>
+              ) : null;
             const v = typeof values[f.key] === 'string' ? (values[f.key] as string) : '';
             const err = errorOf(f);
             const label = (
@@ -194,12 +204,6 @@ export function AssetFieldsForm({
               </div>
             );
           })}
-        {notes.map((f) => (
-          <p key={f.key} className="flex items-start gap-2 rounded-sm bg-seal-tint px-3 py-2 text-sm text-ink-2 sm:col-span-2" data-testid={`attr-${f.key}-na`}>
-            <Icon name="info" size={16} className="mt-0.5 shrink-0 text-seal" />
-            {t(`assets.inapplicable.${f.key}.hint`)}
-          </p>
-        ))}
       </div>
       {bools.length > 0 && (
         <div className="space-y-2">
