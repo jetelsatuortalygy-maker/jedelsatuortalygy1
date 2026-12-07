@@ -7,6 +7,7 @@ import {
   feeBp,
   lotMachine,
   missingDocTypes,
+  publicationSchedule,
   publicFieldKeys,
   requiredDocTypes,
   startPrice,
@@ -27,7 +28,7 @@ import { FilesService } from '../files/files.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService } from '../wallet/participation.service';
 import { ListingFeeService } from '../wallet/listing-fee.service';
-import { enqueueAuctionEvent, publicSnapshot } from '../auctions/auction.snapshot';
+import { admittedCountOf, enqueueAuctionEvent, publicSnapshot } from '../auctions/auction.snapshot';
 import { LOT_INCLUDE, LotGuards, LotsService } from './lots.service';
 import { auctionOf, attrsOf, cardOf, categoryOf, fileRefs, pickTranslation, translationsComplete } from './lot-views';
 
@@ -55,19 +56,22 @@ export class LotsAdminService implements OnModuleInit {
   onModuleInit(): void {
     // Mass announcement «торги назначены» to every user — one INSERT … SELECT, idempotent per lot and start time.
     this.registry.register('lot.announce', async (p) => {
-      const { lotId, startsAt, category, city, when } = p as {
+      const { lotId, startsAt, category, city, when, until, dutch } = p as {
         lotId: string;
         startsAt: string;
         /** Absent in events queued before stage 9 (apartments only). */
         category?: AssetCategory;
         city: string;
         when: string;
+        /** Stop of applications and whether the price goes down before the session; absent before stage 11. */
+        until?: string;
+        dutch?: boolean;
       };
       await this.tx.run((db) =>
         this.notifications.notifyAll(
           db,
-          'AUCTION_SCHEDULED',
-          { category: category ?? 'APARTMENT', city, when },
+          dutch ? 'AUCTION_SCHEDULED_DUTCH' : 'AUCTION_SCHEDULED',
+          { category: category ?? 'APARTMENT', city, when, until: until ?? when },
           `auction-scheduled:${lotId}:${startsAt}`,
           { lotId },
         ),
@@ -323,6 +327,8 @@ export class LotsAdminService implements OnModuleInit {
   /**
    * SUBMITTED → APPROVED → PUBLISHED in one transaction: approved base price, start price (53%), deposit (10%),
    * fee (5% or 2%), schedule and visible fields; creates the SCHEDULED auction and announces it to all users.
+   * The schedule (docs/08 §3.1): the stop of applications, the descent and the quorum are fixed in the auction row
+   * from `platform_settings.auction` — a later change of the settings does not touch it.
    */
   async publish(
     adminId: string,
@@ -333,6 +339,8 @@ export class LotsAdminService implements OnModuleInit {
       selfAdvertising?: boolean;
       startsAt: Date;
       firstBidDeadlineAt: Date;
+      admissionClosesAt?: Date;
+      dutch?: { enabled: boolean; startsAt?: Date };
       visibleFields: string[];
     },
     ip: string,
@@ -372,10 +380,13 @@ export class LotsAdminService implements OnModuleInit {
         throw e;
       }
       const { value: pricing, version: rulesVersion } = await this.settings.getWithVersion('pricing', db);
+      const auctionSettings = await this.settings.get('auction', db);
+      const now = this.clock.now();
+      const sched = publicationSchedule(dto, now, auctionSettings);
+      if (!sched.ok) throw new DomainError(sched.code, 400, { field: sched.field });
       const start = startPrice(dto.approvedBaseTenge, pricing);
       const dep = deposit(start, pricing);
       const selfAdvertising = effectiveSelfAdvertising(dto.selfAdvertising ?? lot.selfAdvertising, pricing);
-      const now = this.clock.now();
       await db.lot.update({ where: { id }, data: { status: 'APPROVED' } });
       lotMachine.assertTransition('APPROVED', 'PUBLISHED');
       await db.lot.update({
@@ -400,6 +411,12 @@ export class LotsAdminService implements OnModuleInit {
           startsAt: dto.startsAt,
           firstBidDeadlineAt: dto.firstBidDeadlineAt,
           startPriceTenge: start,
+          basePriceTenge: dto.approvedBaseTenge,
+          startPriceBp: pricing.startPriceBp,
+          admissionClosesAt: sched.admissionClosesAt,
+          dutchStartsAt: sched.dutchStartsAt,
+          dutchSteps: sched.dutchSteps,
+          quorumMin: auctionSettings.quorumMin,
           rulesVersion,
         },
       });
@@ -416,6 +433,10 @@ export class LotsAdminService implements OnModuleInit {
           auctionId: auction.id,
           startsAt: dto.startsAt.toISOString(),
           firstBidDeadlineAt: dto.firstBidDeadlineAt.toISOString(),
+          admissionClosesAt: sched.admissionClosesAt.toISOString(),
+          dutchStartsAt: sched.dutchStartsAt?.toISOString() ?? null,
+          dutchSteps: sched.dutchSteps,
+          quorumMin: auctionSettings.quorumMin,
           rulesVersion,
         },
       });
@@ -464,7 +485,12 @@ export class LotsAdminService implements OnModuleInit {
         });
         // Everybody watching the auction sees the withdrawal at once.
         const [pricing, deadlines] = await Promise.all([this.settings.get('pricing', db), this.settings.get('deadlines', db)]);
-        await enqueueAuctionEvent(this.outbox, db, 'AUCTION_WITHDRAWN', publicSnapshot(withdrawn, pricing, deadlines.bidTimerSeconds, this.clock.now()));
+        await enqueueAuctionEvent(
+          this.outbox,
+          db,
+          'AUCTION_WITHDRAWN',
+          publicSnapshot(withdrawn, pricing, deadlines.bidTimerSeconds, this.clock.now(), await admittedCountOf(db, a)),
+        );
         // Every deposit goes back to its card; unpaid applications are closed (docs/01 §4).
         await this.participations.refundAllForAuction(db, a.id, 'LOT_WITHDRAWN', { actorUserId: adminId, ip });
       }
@@ -511,6 +537,9 @@ export class LotsAdminService implements OnModuleInit {
       status: a.status,
       startsAt: a.startsAt,
       firstBidDeadlineAt: a.firstBidDeadlineAt,
+      admissionClosesAt: a.admissionClosesAt,
+      dutchStartsAt: a.dutchStartsAt,
+      quorumMin: a.quorumMin,
       startPriceTenge: a.startPriceTenge,
       title: pickTranslation(a.lot.translations, 'ru').title,
       category: categoryOf(a.lot),

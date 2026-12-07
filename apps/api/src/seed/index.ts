@@ -11,6 +11,7 @@ import { DEMO_TOTP_SECRET } from './demo-accounts';
 import { seedDemoWallet } from './demo-wallet';
 import { seedDemoDeal } from './demo-deal';
 import { seedDemoAssets } from './demo-assets';
+import { seedDemoDutch } from './demo-dutch';
 import { S3Storage } from '../providers/storage/storage.s3';
 
 const mimeOf = (key: string): string =>
@@ -44,6 +45,7 @@ export async function seedAll(prisma: PrismaClient): Promise<Record<string, stri
   const ids = await seedDemoUsers(prisma, crypto, { storePdf: (key, body) => store(key, body, 'PRIVATE') });
   await seedDemoLots(prisma, ids, store);
   await seedDemoWallet(prisma, ids, store);
+  await seedDemoDutch(prisma, ids);
   await seedDemoDeal(prisma, ids, crypto, store);
   await seedDemoAssets(prisma, ids, store);
   if (env.NODE_ENV !== 'test') {

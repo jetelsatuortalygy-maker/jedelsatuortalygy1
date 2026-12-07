@@ -469,11 +469,13 @@ export class LotsService {
   }
 
   /** Text for notifications: category, city and start time (rendered in each user's language by the client). */
-  static announceVars(lot: LotWithAll): { category: AssetCategory; city: string; when: string } {
+  static announceVars(lot: LotWithAll): { category: AssetCategory; city: string; when: string; until: string; dutch: boolean } {
     return {
       category: categoryOf(lot),
       city: lot.city,
       when: lot.auction ? formatAlmaty(lot.auction.startsAt) : '',
+      until: lot.auction ? formatAlmaty(lot.auction.admissionClosesAt) : '',
+      dutch: !!lot.auction?.dutchStartsAt,
     };
   }
 }

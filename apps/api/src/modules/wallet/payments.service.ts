@@ -15,6 +15,8 @@ import { PAYMENT_PROVIDER, WebhookSignatureError, type PaymentProvider, type Web
 import { ParticipationService, titleOf } from './participation.service';
 import { RefundsService } from './refunds.service';
 import { ListingFeeService } from './listing-fee.service';
+import { OutboxService } from '../../common/outbox/outbox.service';
+import { enqueueAdmissionsChanged } from '../auctions/auction.snapshot';
 
 export interface PaymentResult {
   status: 'PAID' | 'FAILED';
@@ -44,6 +46,7 @@ export class PaymentsService {
     private readonly participations: ParticipationService,
     private readonly refunds: RefundsService,
     private readonly fees: ListingFeeService,
+    private readonly outbox: OutboxService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -148,7 +151,9 @@ export class PaymentsService {
 
   /**
    * Applies a final payment result exactly once. PAID: the money is posted to the ledger and frozen under the
-   * participation; the buyer is admitted if admission is still open, otherwise the deposit goes straight back.
+   * participation; the buyer is admitted if applications are still open (status and «now» read under the auction
+   * lock, so an admission racing with the stop of applications either counts for the quorum or is refunded),
+   * otherwise the deposit goes straight back (S26).
    * Lock order: auction → payment → participation → accounts. An entry-fee payment goes to ListingFeeService
    * (lot → fee → payment → accounts).
    */
@@ -228,6 +233,7 @@ export class PaymentsService {
           lotId: a.lotId,
           dedupeKey: `admitted:${part.id}`,
         });
+        await enqueueAdmissionsChanged(this.outbox, db, auctionId, `admitted:${part.id}`);
         return;
       }
 

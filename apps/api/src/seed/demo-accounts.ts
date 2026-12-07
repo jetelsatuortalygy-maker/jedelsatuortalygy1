@@ -19,6 +19,9 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
   { key: 'buyer2', iin: '000101500001', phone: '+77000000022', roles: [], label: { ru: 'Покупатель 2', kk: 'Сатып алушы 2', en: 'Buyer 2', zh: '买方2' } },
   { key: 'buyer3', iin: '890101300012', phone: '+77000000023', roles: [], label: { ru: 'Покупатель 3', kk: 'Сатып алушы 3', en: 'Buyer 3', zh: '买方3' } },
   { key: 'buyer4', iin: '990101300013', phone: '+77000000024', roles: [], label: { ru: 'Покупатель 4 (новый)', kk: 'Сатып алушы 4 (жаңа)', en: 'Buyer 4 (new)', zh: '买方4（新）' } },
+  { key: 'buyer5', iin: '960606300013', phone: '+77000000025', roles: [], label: { ru: 'Покупатель 5', kk: 'Сатып алушы 5', en: 'Buyer 5', zh: '买方5' } },
+  { key: 'buyer6', iin: '970707300034', phone: '+77000000026', roles: [], label: { ru: 'Покупатель 6', kk: 'Сатып алушы 6', en: 'Buyer 6', zh: '买方6' } },
+  { key: 'buyer7', iin: '980808300055', phone: '+77000000027', roles: [], label: { ru: 'Покупатель 7', kk: 'Сатып алушы 7', en: 'Buyer 7', zh: '买方7' } },
   { key: 'foreigner', cert: 'DEMO-NONRES-001', phone: '+77000000030', roles: [], label: { ru: 'Иностранец (ЭЦП)', kk: 'Шетелдік (ЭЦҚ)', en: 'Foreigner (digital signature)', zh: '外国人（电子签名）' } },
   { key: 'banned', iin: '800101300958', phone: '+77000000040', roles: [], label: { ru: 'Забаненный', kk: 'Бұғатталған', en: 'Banned', zh: '已封禁' } },
 ];

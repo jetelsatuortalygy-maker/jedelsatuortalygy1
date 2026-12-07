@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
+  DEFAULT_AUCTION_SETTINGS,
   DEFAULT_PRICING,
   assetAttrsSchema,
   assetRegistryKey,
@@ -32,6 +33,8 @@ interface DemoAsset {
   status: 'DRAFT' | 'SUBMITTED' | 'PUBLISHED';
   /** Hours from the seed to the start of the auction (published lots). */
   startsInHours?: number;
+  /** Hours from the seed to the start of the price descent (negative — it is already going). */
+  dutchInHours?: number;
   buyers?: readonly string[];
   docs: readonly string[];
   photos?: { colors: string[]; label: string };
@@ -63,6 +66,8 @@ const DEMO_ASSETS: DemoAsset[] = [
     baseTenge: 12_000_000n,
     status: 'PUBLISHED',
     startsInHours: 48,
+    // Two admitted of the five needed: «закрыть приём заявок сейчас» shows the cancelled auction (no quorum).
+    dutchInHours: -2,
     buyers: ['buyer1', 'buyer2'],
     docs: ['vehicle_registration', 'no_pledge_cert'],
     photos: { colors: ['#3d5a80', '#98c1d9', '#293241'], label: 'Автомобиль' },
@@ -106,6 +111,7 @@ const DEMO_ASSETS: DemoAsset[] = [
     baseTenge: 60_000_000n,
     status: 'PUBLISHED',
     startsInHours: 72,
+    dutchInHours: 12,
     docs: ['charter', 'registration_cert', 'participants_waiver', 'financials'],
     texts: {
       ru: ['Доля 30% в логистической компании', 'Компания работает с 2015 года: склад класса А 6 000 м², 42 сотрудника, выручка за прошлый год 850 млн ₸. Остальные участники отказались от преимущественного права.'],
@@ -149,6 +155,7 @@ const DEMO_ASSETS: DemoAsset[] = [
     baseTenge: 18_000_000n,
     status: 'PUBLISHED',
     startsInHours: 120,
+    dutchInHours: -3,
     docs: ['land_act', 'encumbrance_cert', 'purpose_cert'],
     photos: { colors: ['#606c38', '#a3b18a', '#dda15e'], label: 'Участок' },
     texts: {
@@ -209,9 +216,24 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
       await seedLotDocs(prisma, lot.id, sellerUserId, store, d.docs);
     }
     if (!published) continue;
+    // Stage 11: the descent is on for every seeded lot, with the dates spread out (guide §8).
     const startsAt = new Date(now + (d.startsInHours ?? 48) * 3_600_000);
+    const dutchStartsAt = d.dutchInHours === undefined ? null : new Date(now + d.dutchInHours * 3_600_000);
     const auction = await prisma.auction.create({
-      data: { lotId: lot.id, status: 'SCHEDULED', startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000), startPriceTenge: start, rulesVersion: 0 },
+      data: {
+        lotId: lot.id,
+        status: dutchStartsAt && dutchStartsAt.getTime() <= now ? 'DUTCH' : 'SCHEDULED',
+        startsAt,
+        firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000),
+        admissionClosesAt: new Date(startsAt.getTime() - DEFAULT_AUCTION_SETTINGS.admissionStopHours * 3_600_000),
+        dutchStartsAt,
+        dutchSteps: dutchStartsAt ? DEFAULT_AUCTION_SETTINGS.dutchSteps : null,
+        quorumMin: DEFAULT_AUCTION_SETTINGS.quorumMin,
+        basePriceTenge: d.baseTenge,
+        startPriceBp: DEFAULT_PRICING.startPriceBp,
+        startPriceTenge: start,
+        rulesVersion: 0,
+      },
     });
     if (d.buyers?.length) await admitDemoBuyers(prisma, ids, { auctionId: auction.id, depositTiyn: dep, buyers: d.buyers, tag: d.tag, now });
   }

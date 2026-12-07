@@ -50,3 +50,9 @@ CREATE INDEX "auctions_status_dutch_starts_at_idx" ON "auctions"("status", "dutc
 -- 3. The kind of a bid: DUTCH — the price fixed on the descent (always bid №1), ENGLISH — a raise in the live session.
 ALTER TABLE "bids" ADD COLUMN "kind" TEXT NOT NULL DEFAULT 'ENGLISH';
 ALTER TABLE "bids" ADD CONSTRAINT "bids_kind_chk" CHECK ("kind" IN ('DUTCH', 'ENGLISH') AND ("kind" = 'ENGLISH' OR "seq" = 1));
+
+-- Announcements already sent name the stop of applications too (the text is «… заявки до {{until}}» now):
+-- before stage 11 applications were taken until the start of the session.
+UPDATE "notifications"
+   SET "payload_json" = "payload_json" || jsonb_build_object('until', "payload_json" -> 'when')
+ WHERE "type" = 'AUCTION_SCHEDULED' AND NOT ("payload_json" ? 'until') AND ("payload_json" ? 'when');

@@ -206,15 +206,15 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
 
     await drain(ctx);
     const active = await ctx.prisma.user.count({ where: { status: { not: 'BANNED' } } });
-    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED', lotId } })).toBe(active);
+    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED_DUTCH', lotId } })).toBe(active);
     await drain(ctx); // idempotent
-    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED', lotId } })).toBe(active);
+    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED_DUTCH', lotId } })).toBe(active);
     const n = await (
       await loginAs(ctx, '930909300005', '+77000000021')
     )
       .get('/api/v1/me/notifications')
       .expect(200);
-    expect(n.body.items.some((x: { type: string }) => x.type === 'AUCTION_SCHEDULED')).toBe(true);
+    expect(n.body.items.some((x: { type: string }) => x.type === 'AUCTION_SCHEDULED_DUTCH')).toBe(true);
     expect(await ctx.prisma.auditEvent.count({ where: { action: 'LOT_PUBLISHED', targetId: lotId } })).toBe(
       1,
     );

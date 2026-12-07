@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { LANGS, bidSchema, pauseSchema } from '@jso/shared';
+import { LANGS, bidSchema, dutchFixSchema, pauseSchema } from '@jso/shared';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { AdminAuth, Auth, ClientIp, CurrentAuth } from '../../common/auth/auth.decorators';
@@ -48,6 +48,18 @@ export class AuctionController {
   @HttpCode(201)
   bid(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Headers('idempotency-key') key: string, @ClientIp() ip: string) {
     return this.engine.placeBid(a.userId, id, bidSchema.parse(body), key, ip);
+  }
+
+  /**
+   * «Зафиксировать цену» on the descent (docs/08 §3.2): a binding bid №1 at the level price the buyer saw, against
+   * the version they saw. Same guards and idempotency as a bid.
+   */
+  @Post(':id/dutch-fix')
+  @Auth({ notFrozen: true })
+  @Idempotent()
+  @HttpCode(201)
+  dutchFix(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Headers('idempotency-key') key: string, @ClientIp() ip: string) {
+    return this.engine.fixDutchPrice(a.userId, id, dutchFixSchema.parse(body), key, ip);
   }
 }
 
@@ -101,5 +113,21 @@ export class AdminAuctionController {
     if (this.env.APP_MODE !== 'demo') throw new DomainError('DEMO_ONLY', 404);
     const { seconds } = z.object({ seconds: z.coerce.number().int().min(0).max(3600).default(10) }).parse(body ?? {});
     return this.jobs.demoStartSoon(a.userId, id, seconds, ip);
+  }
+
+  /** Demo only: «спуск за 2 минуты» — the descent now, applications for 120 s, the session 30 s after the stop. */
+  @Post('demo/auctions/:id/dutch-soon')
+  @HttpCode(200)
+  async dutchSoon(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientIp() ip: string) {
+    if (this.env.APP_MODE !== 'demo') throw new DomainError('DEMO_ONLY', 404);
+    return this.jobs.demoDutchSoon(a.userId, id, ip);
+  }
+
+  /** Demo only: «закрыть приём заявок сейчас» — the quorum is counted now, the session in 20 s (if there is a quorum). */
+  @Post('demo/auctions/:id/close-book-now')
+  @HttpCode(200)
+  async closeBookNow(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientIp() ip: string) {
+    if (this.env.APP_MODE !== 'demo') throw new DomainError('DEMO_ONLY', 404);
+    return this.jobs.demoCloseBookNow(a.userId, id, ip);
   }
 }

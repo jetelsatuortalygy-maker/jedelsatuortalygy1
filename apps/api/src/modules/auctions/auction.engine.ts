@@ -2,9 +2,14 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { Auction, Lot, LotTranslation } from '@prisma/client';
 import {
   auctionMachine,
+  closeBookDecision,
   dueAction,
+  dutchScheduleOf,
   evaluateBid,
+  evaluateDutchFix,
+  formatAlmaty,
   formatTenge,
+  nextBid,
   participationMachine,
   pickWinners,
   protocolNumber,
@@ -12,10 +17,13 @@ import {
   resumeTimers,
   sellerAnswerDeadline,
   sellerBanDeadline,
+  startDecision,
   BUSINESS_TZ,
   type AssetCategory,
   type AuctionStatus,
   type BidRejection,
+  type DueAction,
+  type DutchFixRejection,
   type ParticipationStatus,
 } from '@jso/shared';
 import { DateTime } from 'luxon';
@@ -31,7 +39,7 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService, titleOf } from '../wallet/participation.service';
 import { ListingFeeService } from '../wallet/listing-fee.service';
-import { enqueueAuctionEvent, publicSnapshot, type BidView, type PublicSnapshot } from './auction.snapshot';
+import { admittedCountOf, bidKind, enqueueAuctionEvent, publicSnapshot, type BidView, type PublicSnapshot } from './auction.snapshot';
 import { publicCardOf } from '../lots/lot-views';
 import { assetSummary } from '@jso/i18n';
 
@@ -39,7 +47,7 @@ export const PROTOCOL_PDF_OUTBOX = 'auction.protocol.pdf';
 
 type AuctionWithLot = Auction & { lot: Lot & { translations: LotTranslation[] } };
 
-const REJECTION_STATUS: Record<BidRejection, number> = {
+const REJECTION_STATUS: Record<BidRejection | DutchFixRejection, number> = {
   ACCOUNT_BANNED: 403,
   ACCOUNT_FROZEN: 403,
   SELLER_CANNOT_PARTICIPATE: 403,
@@ -50,7 +58,11 @@ const REJECTION_STATUS: Record<BidRejection, number> = {
   BID_STALE_VERSION: 409,
   BID_ALREADY_LEADER: 409,
   BID_AMOUNT_MISMATCH: 409,
+  DUTCH_NOT_ACTIVE: 409,
+  DUTCH_ALREADY_FIXED: 409,
 };
+/** Refusals that come with the fresh snapshot: the client shows the new price and asks to confirm again. */
+const WITH_SNAPSHOT: ReadonlySet<string> = new Set(['BID_STALE_VERSION', 'BID_AMOUNT_MISMATCH', 'AUCTION_ENDED', 'AUCTION_PAUSED', 'DUTCH_NOT_ACTIVE', 'DUTCH_ALREADY_FIXED']);
 
 export interface BidResult {
   accepted: true;
@@ -83,6 +95,12 @@ export interface ProtocolJson {
   bids: BidView[];
   winnerNo: number;
   runnerUpNo: number | null;
+  /** Stage 11 (docs/08 §3.6); absent in protocols before it. */
+  basePriceTenge?: number;
+  /** The descent: its schedule and the fixed price (if somebody fixed it); null — published without a descent. */
+  dutch?: { startsAt: string; closesAt: string; steps: number; fixedPriceTenge: number | null; fixedByNo: number | null; fixedAt: string | null } | null;
+  quorumMin?: number;
+  admittedAtClose?: number | null;
 }
 
 /**
@@ -124,7 +142,7 @@ export class AuctionEngine {
 
   async snapshotOf(a: Auction, db: Db = this.prisma): Promise<PublicSnapshot> {
     const r = await this.rules(db);
-    return publicSnapshot(a, r.pricing, r.timer, this.clock.now());
+    return publicSnapshot(a, r.pricing, r.timer, this.clock.now(), await admittedCountOf(db, a));
   }
 
   private async leaderNo(db: Db, a: Auction): Promise<number | null> {
@@ -166,8 +184,8 @@ export class AuctionEngine {
           return {
             accepted: true as const,
             replayed: true,
-            bid: { seq: dup.seq, amountTenge: Number(dup.amountTenge), pseudonymNo: mine.pseudonymNo ?? 0, acceptedAt: dup.acceptedAt.toISOString() },
-            snapshot: publicSnapshot(a, r.pricing, r.timer, now),
+            bid: { seq: dup.seq, amountTenge: Number(dup.amountTenge), pseudonymNo: mine.pseudonymNo ?? 0, acceptedAt: dup.acceptedAt.toISOString(), kind: bidKind(dup.kind) },
+            snapshot: publicSnapshot(a, r.pricing, r.timer, now, await admittedCountOf(db, a)),
           };
         }
       }
@@ -188,8 +206,7 @@ export class AuctionEngine {
         r.pricing,
       );
       if (!decision.ok) {
-        const withSnapshot = decision.code === 'BID_STALE_VERSION' || decision.code === 'BID_AMOUNT_MISMATCH' || decision.code === 'AUCTION_ENDED' || decision.code === 'AUCTION_PAUSED';
-        throw new DomainError(decision.code, REJECTION_STATUS[decision.code], withSnapshot ? { snapshot: publicSnapshot(a, r.pricing, r.timer, now) } : undefined);
+        throw new DomainError(decision.code, REJECTION_STATUS[decision.code], WITH_SNAPSHOT.has(decision.code) ? { snapshot: publicSnapshot(a, r.pricing, r.timer, now, await admittedCountOf(db, a)) } : undefined);
       }
 
       const part = mine!;
@@ -217,7 +234,7 @@ export class AuctionEngine {
         ip,
         data: { bidId: bid.id, seq, amountTenge: decision.amountTenge.toString(), version: decision.version, endsAt: decision.endsAt.toISOString(), participationId: part.id },
       });
-      const view: BidView = { seq, amountTenge: Number(decision.amountTenge), pseudonymNo: part.pseudonymNo ?? 0, acceptedAt: now.toISOString() };
+      const view: BidView = { seq, amountTenge: Number(decision.amountTenge), pseudonymNo: part.pseudonymNo ?? 0, acceptedAt: now.toISOString(), kind: 'ENGLISH' };
       const snapshot = await this.emit(db, 'BID_ACCEPTED', updated, view);
 
       if (a.leaderParticipationId && a.leaderParticipationId !== part.id) {
@@ -236,22 +253,215 @@ export class AuctionEngine {
     });
   }
 
+  // ───────────────────────── the descent: fix the price (docs/08 §3.2) ─────────────────────────
+
+  /**
+   * «Зафиксировать цену»: a binding bid №1 at the current price of the descent. The mirror of `placeBid`: the auction
+   * row is locked, «now» is read after the lock, the price is recomputed by the server with the same function the
+   * screen uses, a repeated request with the same key returns the first result. The descent stops for everybody;
+   * the status stays DUTCH (applications are still accepted until the stop), the live session starts from this price.
+   */
+  async fixDutchPrice(userId: string, auctionId: string, req: { expectedVersion: number; amountTenge: bigint }, idempotencyKey: string, ip: string | null): Promise<BidResult> {
+    return this.tx.run(async (db) => {
+      const a = await this.lock(db, auctionId);
+      const now = this.clock.now();
+      const r = await this.rules(db);
+      const snap = async () => publicSnapshot(a, r.pricing, r.timer, now, await admittedCountOf(db, a));
+
+      const mine = await db.participation.findUnique({ where: { auctionId_userId: { auctionId, userId } } });
+      if (mine) {
+        const dup = await db.bid.findUnique({ where: { auctionId_idempotencyKey: { auctionId, idempotencyKey } } });
+        if (dup && dup.participationId === mine.id) {
+          return {
+            accepted: true as const,
+            replayed: true,
+            bid: { seq: dup.seq, amountTenge: Number(dup.amountTenge), pseudonymNo: mine.pseudonymNo ?? 0, acceptedAt: dup.acceptedAt.toISOString(), kind: bidKind(dup.kind) },
+            snapshot: await snap(),
+          };
+        }
+      }
+
+      const user = await db.user.findUnique({ where: { id: userId }, select: { status: true } });
+      if (!user) throw new DomainError('NOT_FOUND', 404);
+      const decision = evaluateDutchFix(
+        a as Auction & { status: AuctionStatus },
+        {
+          participationId: mine?.id ?? null,
+          participationStatus: (mine?.status as ParticipationStatus | undefined) ?? null,
+          isSeller: await this.isSellerSide(db, a.lot, userId),
+          userStatus: user.status,
+        },
+        req,
+        now,
+        dutchScheduleOf(a),
+        a.startPriceBp,
+      );
+      if (!decision.ok) throw new DomainError(decision.code, REJECTION_STATUS[decision.code], WITH_SNAPSHOT.has(decision.code) ? { snapshot: await snap() } : undefined);
+
+      const part = mine!;
+      const bid = await db.bid.create({
+        data: {
+          auctionId,
+          participationId: part.id,
+          seq: 1,
+          kind: 'DUTCH',
+          amountTenge: decision.amountTenge,
+          acceptedAt: now,
+          endsAt: a.firstBidDeadlineAt,
+          idempotencyKey,
+          auctionVersion: decision.version,
+        },
+      });
+      const updated = await db.auction.update({
+        where: { id: auctionId },
+        data: { currentPriceTenge: decision.amountTenge, leaderParticipationId: part.id, bidsCount: 1, version: decision.version, dutchFixedAt: now },
+      });
+      await this.audit.record(db, {
+        actorUserId: userId,
+        action: 'DUTCH_PRICE_FIXED',
+        targetType: 'auction',
+        targetId: auctionId,
+        ip,
+        data: { bidId: bid.id, level: decision.level, amountTenge: decision.amountTenge.toString(), version: decision.version, participationId: part.id },
+      });
+      const view: BidView = { seq: 1, amountTenge: Number(decision.amountTenge), pseudonymNo: part.pseudonymNo ?? 0, acceptedAt: now.toISOString(), kind: 'DUTCH' };
+      const snapshot = await this.emit(db, 'DUTCH_FIXED', updated, view);
+
+      const title = titleOf(a.lot.translations);
+      const vars = { title, price: formatTenge(decision.amountTenge), no: part.pseudonymNo ?? 0, when: formatAlmaty(a.startsAt), next: formatTenge(nextBid(decision.amountTenge, r.pricing)) };
+      const others = await db.participation.findMany({ where: { auctionId, status: 'ADMITTED', id: { not: part.id } }, select: { userId: true } });
+      for (const uid of new Set([...others.map((p) => p.userId), a.lot.sellerUserId])) {
+        await this.notifications.notify(db, { userId: uid, type: 'DUTCH_FIXED', vars, lotId: a.lotId, dedupeKey: `dutch-fixed:${auctionId}` });
+      }
+      await this.notifications.notify(db, { userId, type: 'DUTCH_FIXED_LEADER', vars, lotId: a.lotId, dedupeKey: `dutch-fixed-leader:${auctionId}` });
+      return { accepted: true as const, replayed: false, bid: view, snapshot };
+    });
+  }
+
   // ───────────────────────── clock-driven transitions ─────────────────────────
 
-  /** Start time has come: admissions are closed, the first bid is awaited. */
+  /** The start of the descent has come: the price starts going down (it is a function of time from now on). */
+  async startDutch(auctionId: string): Promise<boolean> {
+    return this.tx.run(async (db) => {
+      const a = await this.lock(db, auctionId);
+      const now = this.clock.now();
+      if (dueAction(a as Auction & { status: AuctionStatus }, now) !== 'DUTCH_START') return false;
+      if (a.lot.status !== 'PUBLISHED') return false;
+      auctionMachine.assertTransition(a.status as AuctionStatus, 'DUTCH');
+      const updated = await db.auction.update({ where: { id: a.id }, data: { status: 'DUTCH', version: { increment: 1 } } });
+      await this.audit.record(db, {
+        action: 'AUCTION_DUTCH_STARTED',
+        targetType: 'auction',
+        targetId: a.id,
+        data: { lotId: a.lotId, dutchStartsAt: a.dutchStartsAt?.toISOString() ?? null, admissionClosesAt: a.admissionClosesAt.toISOString(), steps: a.dutchSteps },
+      });
+      await this.notifications.notify(db, {
+        userId: a.lot.sellerUserId,
+        type: 'DUTCH_STARTED',
+        vars: { title: titleOf(a.lot.translations), base: formatTenge(a.basePriceTenge), start: formatTenge(a.startPriceTenge), until: formatAlmaty(a.admissionClosesAt) },
+        lotId: a.lotId,
+        dedupeKey: `dutch-started:${a.id}`,
+      });
+      await this.emit(db, 'DUTCH_STARTED', updated);
+      return true;
+    });
+  }
+
+  /**
+   * The stop of applications (D16): the admitted buyers are counted under the auction lock — an admission racing
+   * with the stop is decided by whichever takes the lock first. Quorum → READY. No quorum → NO_QUORUM: every deposit
+   * (the fixer's too, A21) and the seller's entry fee go back, the lot is closed and may be listed again.
+   * Lock order: auction → lot → fee → participations → accounts.
+   */
+  async closeBook(auctionId: string): Promise<boolean> {
+    return this.tx.run(async (db) => {
+      const a = await this.lock(db, auctionId);
+      const now = this.clock.now();
+      if (dueAction(a as Auction & { status: AuctionStatus }, now) !== 'CLOSE_BOOK') return false;
+      if (a.lot.status !== 'PUBLISHED') return false;
+      const admitted = await db.participation.findMany({ where: { auctionId: a.id, status: 'ADMITTED' }, select: { userId: true }, orderBy: { id: 'asc' } });
+      const decision = closeBookDecision(admitted.length, a.quorumMin);
+      auctionMachine.assertTransition(a.status as AuctionStatus, decision);
+      const title = titleOf(a.lot.translations);
+      const vars = { title, admitted: admitted.length, quorum: a.quorumMin, when: formatAlmaty(a.startsAt) };
+      const people = [...new Set([...admitted.map((p) => p.userId), a.lot.sellerUserId])];
+
+      if (decision === 'READY') {
+        const updated = await db.auction.update({ where: { id: a.id }, data: { status: 'READY', admittedAtClose: admitted.length, version: { increment: 1 } } });
+        await this.audit.record(db, { action: 'AUCTION_BOOK_CLOSED', targetType: 'auction', targetId: a.id, data: { lotId: a.lotId, admitted: admitted.length, quorumMin: a.quorumMin, fixed: a.bidsCount > 0 } });
+        // When the session starts right at the stop (no gap, as in the MVP) «Торги начались» follows at once instead.
+        if (a.startsAt.getTime() > now.getTime()) {
+          for (const userId of people) {
+            await this.notifications.notify(db, { userId, type: 'AUCTION_READY', vars, lotId: a.lotId, dedupeKey: `auction-ready:${a.id}`, sms: true });
+          }
+        }
+        await this.emit(db, 'AUCTION_READY', updated);
+        return true;
+      }
+
+      const updated = await db.auction.update({
+        where: { id: a.id },
+        data: { status: 'NO_QUORUM', admittedAtClose: admitted.length, finishedAt: now, cancelReason: 'NO_QUORUM', version: { increment: 1 } },
+      });
+      const { lot } = await this.fees.lock(db, a.lotId);
+      const refunded = await this.participations.refundAllForAuction(db, a.id, 'NO_QUORUM');
+      const feeRefunded = await this.fees.refundAuctionNotHeld(db, a.lotId, 'NO_QUORUM');
+      await this.fees.closeLot(db, lot, 'NO_QUORUM');
+      await this.audit.record(db, {
+        action: 'AUCTION_NO_QUORUM',
+        targetType: 'auction',
+        targetId: a.id,
+        data: { lotId: a.lotId, admitted: admitted.length, quorumMin: a.quorumMin, refunded, listingFeeRefunded: feeRefunded, fixedPriceTenge: a.dutchFixedAt ? (a.currentPriceTenge?.toString() ?? null) : null },
+      });
+      for (const userId of people) {
+        const seller = userId === a.lot.sellerUserId;
+        await this.notifications.notify(db, { userId, type: seller ? 'AUCTION_NO_QUORUM_SELLER' : 'AUCTION_NO_QUORUM', vars, lotId: a.lotId, dedupeKey: `auction-no-quorum:${a.id}`, sms: true });
+      }
+      await this.emit(db, 'AUCTION_NO_QUORUM', updated);
+      return true;
+    });
+  }
+
+  /**
+   * The live session begins (docs/08 §3.4). A price fixed on the descent → ACTIVE right away: the fixer leads at that
+   * price and the timer runs to the end of the first-bid window. Otherwise → WAIT_FIRST_BID at the start price.
+   */
   async start(auctionId: string): Promise<boolean> {
     return this.tx.run(async (db) => {
       const a = await this.lock(db, auctionId);
       const now = this.clock.now();
       if (dueAction(a as Auction & { status: AuctionStatus }, now) !== 'START') return false;
       if (a.lot.status !== 'PUBLISHED') return false;
-      auctionMachine.assertTransition('SCHEDULED', 'WAIT_FIRST_BID');
-      const updated = await db.auction.update({ where: { id: a.id }, data: { status: 'WAIT_FIRST_BID', startedAt: now, version: { increment: 1 } } });
-      await this.audit.record(db, { action: 'AUCTION_STARTED', targetType: 'auction', targetId: a.id, data: { lotId: a.lotId, startsAt: a.startsAt.toISOString() } });
+      const r = await this.rules(db);
+      const d = startDecision(a);
+      auctionMachine.assertTransition(a.status as AuctionStatus, d.status);
+      const updated = await db.auction.update({
+        where: { id: a.id },
+        data: { status: d.status, startedAt: now, version: { increment: 1 }, ...(d.status === 'ACTIVE' ? { endsAt: d.endsAt } : {}) },
+      });
+      const fixed = d.status === 'ACTIVE' ? a.currentPriceTenge : null;
+      await this.audit.record(db, {
+        action: 'AUCTION_STARTED',
+        targetType: 'auction',
+        targetId: a.id,
+        data: { lotId: a.lotId, startsAt: a.startsAt.toISOString(), status: d.status, fixedPriceTenge: fixed?.toString() ?? null },
+      });
       const title = titleOf(a.lot.translations);
       const admitted = await db.participation.findMany({ where: { auctionId: a.id, status: 'ADMITTED' }, select: { userId: true } });
+      const leaderNo = fixed !== null ? await this.leaderNo(db, a) : null;
       for (const userId of new Set([...admitted.map((p) => p.userId), a.lot.sellerUserId])) {
-        await this.notifications.notify(db, { userId, type: 'AUCTION_STARTED', vars: { title, price: formatTenge(a.startPriceTenge) }, lotId: a.lotId, dedupeKey: `auction-started:${a.id}`, sms: true });
+        if (fixed !== null) {
+          await this.notifications.notify(db, {
+            userId,
+            type: 'AUCTION_STARTED_FIXED',
+            vars: { title, price: formatTenge(fixed), no: leaderNo ?? 0, next: formatTenge(nextBid(fixed, r.pricing)) },
+            lotId: a.lotId,
+            dedupeKey: `auction-started:${a.id}`,
+            sms: true,
+          });
+        } else {
+          await this.notifications.notify(db, { userId, type: 'AUCTION_STARTED', vars: { title, price: formatTenge(a.startPriceTenge) }, lotId: a.lotId, dedupeKey: `auction-started:${a.id}`, sms: true });
+        }
       }
       await this.emit(db, 'AUCTION_STARTED', updated);
       return true;
@@ -331,6 +541,7 @@ export class AuctionEngine {
       const number = protocolNumber(DateTime.fromJSDate(now, { zone: BUSINESS_TZ }).year, Number(seqRow[0]!.n));
       const winnerNo = bids.find((b) => b.participationId === winner.participationId)!.participation.pseudonymNo ?? 0;
       const runnerUpNo = runnerUp ? (bids.find((b) => b.participationId === runnerUp.participationId)!.participation.pseudonymNo ?? 0) : null;
+      const dutchBid = bids.find((b) => b.kind === 'DUTCH') ?? null;
       // The facts of this lot's own card (what was sold), never another lot's of the same asset.
       const card = publicCardOf(a.lot);
       const protocol: ProtocolJson = {
@@ -352,9 +563,22 @@ export class AuctionEngine {
         startPriceTenge: Number(a.startPriceTenge),
         finalPriceTenge: Number(finalPrice),
         participants: parts.filter((p) => p.pseudonymNo !== null).length,
-        bids: bids.map((b) => ({ seq: b.seq, amountTenge: Number(b.amountTenge), pseudonymNo: b.participation.pseudonymNo ?? 0, acceptedAt: b.acceptedAt.toISOString() })),
+        bids: bids.map((b) => ({ seq: b.seq, amountTenge: Number(b.amountTenge), pseudonymNo: b.participation.pseudonymNo ?? 0, acceptedAt: b.acceptedAt.toISOString(), kind: bidKind(b.kind) })),
         winnerNo,
         runnerUpNo,
+        basePriceTenge: Number(a.basePriceTenge),
+        dutch: a.dutchStartsAt
+          ? {
+              startsAt: a.dutchStartsAt.toISOString(),
+              closesAt: a.admissionClosesAt.toISOString(),
+              steps: a.dutchSteps ?? 0,
+              fixedPriceTenge: dutchBid ? Number(dutchBid.amountTenge) : null,
+              fixedByNo: dutchBid ? (dutchBid.participation.pseudonymNo ?? 0) : null,
+              fixedAt: dutchBid ? dutchBid.acceptedAt.toISOString() : null,
+            }
+          : null,
+        quorumMin: a.quorumMin,
+        admittedAtClose: a.admittedAtClose,
       };
       await db.auctionProtocol.create({ data: { auctionId: a.id, number, json: protocol as unknown as Record<string, never> } });
 
@@ -388,13 +612,40 @@ export class AuctionEngine {
     });
   }
 
-  /** One pass of the scheduler: everything whose time has come. Each item is re-checked under its own lock. */
+  /** The step the clock asks for now, run under the auction's own lock (each method re-checks it there). */
+  private async advance(auctionId: string): Promise<boolean> {
+    const a = await this.prisma.auction.findUnique({ where: { id: auctionId } });
+    if (!a) return false;
+    const action: DueAction | null = dueAction(a as Auction & { status: AuctionStatus }, this.clock.now());
+    switch (action) {
+      case 'DUTCH_START':
+        return this.startDutch(auctionId);
+      case 'CLOSE_BOOK':
+        return this.closeBook(auctionId);
+      case 'START':
+        return this.start(auctionId);
+      case 'UNSOLD':
+        return this.failUnsold(auctionId);
+      case 'FINISH':
+        return this.finish(auctionId);
+      default:
+        return false;
+    }
+  }
+
+  /**
+   * One pass of the scheduler: everything whose time has come. Dispatch follows `dueAction` under the lock, not the
+   * status of the selection. An auction may take several steps in one pass (SCHEDULED → READY → WAIT_FIRST_BID when
+   * the stop of applications equals the start, or after the server was down). Returns how many auctions moved.
+   */
   async tick(limit = 50): Promise<number> {
     const now = this.clock.now();
     const due = await this.prisma.auction.findMany({
       where: {
         OR: [
-          { status: 'SCHEDULED', startsAt: { lte: now } },
+          { status: 'SCHEDULED', OR: [{ dutchStartsAt: { lte: now } }, { admissionClosesAt: { lte: now } }] },
+          { status: 'DUTCH', admissionClosesAt: { lte: now } },
+          { status: 'READY', startsAt: { lte: now } },
           { status: 'WAIT_FIRST_BID', bidsCount: 0, firstBidDeadlineAt: { lte: now } },
           { status: 'ACTIVE', endsAt: { lte: now } },
         ],
@@ -405,12 +656,14 @@ export class AuctionEngine {
     });
     let done = 0;
     for (const a of due) {
+      let moved = false;
       try {
-        const ok = a.status === 'SCHEDULED' ? await this.start(a.id) : a.status === 'WAIT_FIRST_BID' ? await this.failUnsold(a.id) : await this.finish(a.id);
-        if (ok) done++;
+        // At most the whole chain SCHEDULED → DUTCH → READY → ACTIVE → FINISHED in one pass.
+        for (let i = 0; i < 5 && (await this.advance(a.id)); i++) moved = true;
       } catch (e) {
         this.logger.error(`auction ${a.id} (${a.status}) transition failed: ${(e as Error).message}`);
       }
+      if (moved) done++;
     }
     return done;
   }
@@ -486,7 +739,8 @@ export class AuctionEngine {
         const now = this.clock.now();
         const r = await this.rules(db);
         const from = a.pausedFrom === 'ACTIVE' ? 'ACTIVE' : 'WAIT_FIRST_BID';
-        const t = resumeTimers({ pausedFrom: from, pausedAt: a.pausedAt, firstBidDeadlineAt: a.firstBidDeadlineAt }, now, r.timer);
+        const onlyFixedPrice = a.dutchFixedAt !== null && a.bidsCount === 1;
+        const t = resumeTimers({ pausedFrom: from, pausedAt: a.pausedAt, firstBidDeadlineAt: a.firstBidDeadlineAt, onlyFixedPrice }, now, r.timer);
         auctionMachine.assertTransition('PAUSED', t.status);
         const updated = await db.auction.update({
           where: { id },

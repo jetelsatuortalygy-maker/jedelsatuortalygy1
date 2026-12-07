@@ -382,7 +382,7 @@ describe('stage 2: registration, login, organizations, admins', () => {
 
   it('demo panel: SMS inbox and quick login', async () => {
     const accounts = await agentFor(ctx).get('/api/v1/demo/accounts').expect(200);
-    expect(accounts.body.length).toBe(12);
+    expect(accounts.body.length).toBe(15);
     const a = agentFor(ctx);
     await a.post('/api/v1/demo/login', { userId: ids.seller }).expect(200);
     expect((await a.get('/api/v1/me').expect(200)).body.fullName).toBe('Ерлан Продавцов');

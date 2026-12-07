@@ -58,7 +58,11 @@ export function publicCardOf(lot: LotCard & Pick<Lot, 'visibleFields'>) {
   };
 }
 
-export function auctionOf(a: Auction | null) {
+/**
+ * The auction as cards, lists and the catalog show it. `dutch` carries what the client needs to compute the price
+ * of the descent with `dutchPriceAt` from `@jso/shared`; `admittedCount` is given by the caller (counted, never stored).
+ */
+export function auctionOf(a: Auction | null, admittedCount?: number) {
   if (!a) return null;
   return {
     id: a.id,
@@ -66,10 +70,16 @@ export function auctionOf(a: Auction | null) {
     startsAt: a.startsAt,
     firstBidDeadlineAt: a.firstBidDeadlineAt,
     endsAt: a.endsAt,
+    basePriceTenge: a.basePriceTenge,
     startPriceTenge: a.startPriceTenge,
     currentPriceTenge: a.currentPriceTenge,
     bidsCount: a.bidsCount,
     cancelReason: a.cancelReason,
+    admissionClosesAt: a.admissionClosesAt,
+    dutch: a.dutchStartsAt && a.dutchSteps ? { startsAt: a.dutchStartsAt, closesAt: a.admissionClosesAt, steps: a.dutchSteps, startPriceBp: a.startPriceBp } : null,
+    dutchFixed: a.dutchFixedAt && a.currentPriceTenge !== null ? { priceTenge: a.currentPriceTenge, at: a.dutchFixedAt } : null,
+    quorumMin: a.quorumMin,
+    admittedCount: admittedCount ?? a.admittedAtClose ?? null,
   };
 }
 

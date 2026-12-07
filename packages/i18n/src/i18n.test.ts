@@ -51,9 +51,10 @@ describe('asset categories (stage 9)', () => {
   });
 
   it('resolves $t() nesting after interpolation', () => {
-    expect(translate('ru', 'notifications.AUCTION_SCHEDULED.body', { category: 'VEHICLE', city: 'Алматы', when: '10.12 12:00' })).toBe(
-      'Автомобиль, Алматы. Старт торгов: 10.12 12:00 (время Алматы).',
+    expect(translate('ru', 'notifications.AUCTION_SCHEDULED.body', { category: 'VEHICLE', city: 'Алматы', when: '10.12 12:00', until: '10.12 00:00' })).toBe(
+      'Автомобиль, Алматы. Старт торгов: 10.12 12:00, заявки принимаются до 10.12 00:00 (время Алматы).',
     );
+    expect(translate('kk', 'notifications.AUCTION_SCHEDULED_DUTCH.body', { category: 'APARTMENT', city: 'Алматы', when: 'a', until: 'b' })).toContain('b дейін');
     expect(translate('en', 'notifications.AUCTION_SCHEDULED.body', { category: 'LAND', city: 'Almaty', when: 'x' })).toContain('Land plot');
   });
 
