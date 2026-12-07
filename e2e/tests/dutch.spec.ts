@@ -13,11 +13,14 @@ const hi = dir ? { deviceScaleFactor: 2 } : {};
 
 async function shot(page: Page, name: string) {
   if (dir) mkdirSync(dir, { recursive: true });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(400);
   await page.screenshot({ path: dir ? join(dir, `${name}.png`) : test.info().outputPath(`${name}.png`), fullPage: true });
 }
 
 const digits = (s: string | null) => Number((s ?? '').replace(/\D/g, ''));
+/** Buyer 2 watches from a phone (375 px): the same screens in the phone layout. */
+const PHONE = { viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true, ...hi };
 
 /** Opens a seed lot from the catalog (as whoever is signed in on the page) and returns its id. */
 async function openSeedLot(page: Page, text: string): Promise<string> {
@@ -86,7 +89,7 @@ test.describe('stage 11: the price descent and the quorum', () => {
     await shot(page, 'desktop-02-descent-guest');
     await shot(b1, 'desktop-03-descent-admitted');
 
-    const b2 = await buyerPage(browser, 'buyer2', hi);
+    const b2 = await buyerPage(browser, 'buyer2', PHONE);
     await b2.goto(`/lots/${lotId}/auction`);
     await expect(b2.getByTestId('dutch-fix-button')).toBeVisible();
 
@@ -104,18 +107,22 @@ test.describe('stage 11: the price descent and the quorum', () => {
     await expect(b2.getByTestId('dutch-fixed-by')).toContainText('Участник 1', { timeout: 10_000 });
     await expect(b2.getByTestId('dutch-fix-button')).toHaveCount(0);
     expect(digits(await b2.getByTestId('dutch-fixed-price').textContent())).toBe(fixed);
-    await shot(b2, 'desktop-05-fixed');
+    await shot(b1, 'desktop-05-fixed');
+    await shot(b2, 'mobile-06-fixed');
     await expect(row.getByTestId('monitor-fixed')).toHaveText('Зафиксировано', { timeout: 10_000 });
     await shot(admin, 'desktop-10-admin-monitor');
 
     // The stop of applications: 5 admitted of 5 → «Кворум собран», then the live session with the leader.
     await expect(b2.getByTestId('dutch-ready')).toContainText('Кворум собран (5 из 5)', { timeout: 150_000 });
-    await shot(b2, 'desktop-06-quorum-ready');
+    await expect(b1.getByTestId('dutch-ready')).toBeVisible();
+    await shot(b1, 'desktop-06-quorum-ready');
+    await shot(b2, 'mobile-07-quorum-ready');
     await expect(b2.getByTestId('bid-button')).toBeEnabled({ timeout: 60_000 });
     expect(digits(await b2.getByTestId('auction-price').textContent())).toBe(fixed);
     await expect(b2.getByTestId('history-dutch')).toHaveText('Фиксация на спуске');
     await expect(b1.getByTestId('you-lead')).toBeVisible();
     await shot(b1, 'desktop-07-session-with-fixation');
+    await shot(b2, 'mobile-08-session-with-fixation');
 
     // Buyer 2 outbids by 3% and wins after 50 quiet seconds.
     await expect(b2.getByTestId('auction-bids-count')).toHaveText('Ставок: 1');
@@ -151,6 +158,10 @@ test.describe('stage 11: the price descent and the quorum', () => {
 
     await expect(b1.getByTestId('no-quorum')).toHaveText('Подано заявок: 2 из 5 необходимых. Задатки возвращаются автоматически.', { timeout: 10_000 });
     await shot(b1, 'desktop-08-no-quorum');
+    const b2 = await buyerPage(browser, 'buyer2', PHONE);
+    await b2.goto(`/lots/${lotId}/auction`);
+    await expect(b2.getByTestId('no-quorum')).toBeVisible();
+    await shot(b2, 'mobile-09-no-quorum');
     await b1.goto('/cabinet/wallet');
     await expect(b1.getByTestId('wallet-holds').locator('li', { hasText: 'Camry' })).toHaveCount(0);
     await b1.goto('/cabinet');

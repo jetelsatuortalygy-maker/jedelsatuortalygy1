@@ -510,9 +510,11 @@ function Translations({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) 
   );
 }
 
-/** How often the descent price drops: «каждые 19 мин» / «каждые 2,5 с». */
+/** How often the descent price drops: «каждые 21 ч 52 мин» / «каждые 19 мин» / «каждые 2,5 с». */
 function everyText(t: (k: string, o?: Record<string, unknown>) => string, ms: number): string {
-  if (ms >= 60_000) return t('dutch.admin.minutes', { n: Math.round(ms / 60_000) });
+  const min = Math.round(ms / 60_000);
+  if (min >= 60) return t('dutch.admin.hoursMinutes', { h: Math.floor(min / 60), m: min % 60 });
+  if (ms >= 60_000) return t('dutch.admin.minutes', { n: min });
   return t('dutch.admin.seconds', { n: String(Math.round(ms / 100) / 10).replace('.', ',') });
 }
 

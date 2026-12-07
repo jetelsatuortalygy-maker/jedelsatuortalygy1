@@ -26,6 +26,7 @@ const tone = {
   WITHDRAWN: 'red',
 } as const;
 const LIVE = ['WAIT_FIRST_BID', 'ACTIVE'];
+const PRE_SESSION = ['SCHEDULED', 'DUTCH', 'READY'];
 /** Before the stop of applications: the demo buttons of stage 11 work here (the server checks it again). */
 const canDemoBook = (a: MonitorRow) => a.status === 'DUTCH' || (a.status === 'SCHEDULED' && a.bidsCount === 0);
 
@@ -156,7 +157,7 @@ export function MonitorPage() {
       >
         {items.map((a) => (
           <tr key={a.auctionId} data-testid="monitor-row" data-status={a.status}>
-            <Td>
+            <Td className="min-w-[16rem]">
               <Link to={`/auctions/${a.auctionId}`} className="font-medium text-brand-700">
                 {a.lotTitle}
               </Link>
@@ -169,6 +170,24 @@ export function MonitorPage() {
                   </>
                 )}
               </div>
+              {/* Demo buttons live under the lot: the actions column stays narrow, the table fits the screen. */}
+              {demo && PRE_SESSION.includes(a.status) && (
+                <div className="mt-2 flex flex-wrap gap-1.5 [&>*]:whitespace-nowrap">
+                  {canDemoBook(a) && (
+                    <Button size="sm" variant="secondary" data-testid="dutch-soon" onClick={() => void demoCall('dutch-soon', a)}>
+                      {t('dutch.admin.dutchSoon')}
+                    </Button>
+                  )}
+                  {canDemoBook(a) && (
+                    <Button size="sm" variant="secondary" data-testid="close-book-now" onClick={() => void demoCall('close-book-now', a)}>
+                      {t('dutch.admin.closeBookNow')}
+                    </Button>
+                  )}
+                  <Button size="sm" variant="secondary" data-testid="start-soon" onClick={() => void demoCall('start-soon', a)}>
+                    {t('auction.admin.startSoon')}
+                  </Button>
+                </div>
+              )}
             </Td>
             <Td>
               <Badge tone={tone[a.status]} className="whitespace-nowrap">
@@ -202,21 +221,6 @@ export function MonitorPage() {
                 {a.status === 'PAUSED' && (
                   <Button size="sm" onClick={() => act('resume', [a.auctionId])} data-testid="resume">
                     {t('auction.admin.resume')}
-                  </Button>
-                )}
-                {demo && canDemoBook(a) && (
-                  <Button size="sm" variant="secondary" data-testid="dutch-soon" onClick={() => void demoCall('dutch-soon', a)}>
-                    {t('dutch.admin.dutchSoon')}
-                  </Button>
-                )}
-                {demo && canDemoBook(a) && (
-                  <Button size="sm" variant="secondary" data-testid="close-book-now" onClick={() => void demoCall('close-book-now', a)}>
-                    {t('dutch.admin.closeBookNow')}
-                  </Button>
-                )}
-                {demo && ['SCHEDULED', 'DUTCH', 'READY'].includes(a.status) && (
-                  <Button size="sm" variant="secondary" data-testid="start-soon" onClick={() => void demoCall('start-soon', a)}>
-                    {t('auction.admin.startSoon')}
                   </Button>
                 )}
               </div>

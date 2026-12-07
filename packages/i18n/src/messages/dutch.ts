@@ -145,6 +145,7 @@ export const dutch = {
       zh: '不降价：拍卖从最低价{{start}}开始；法定人数{{quorum}}。',
     },
     minutes: { ru: '{{n}} мин', kk: '{{n}} мин', en: '{{n}} min', zh: '{{n}}分钟' },
+    hoursMinutes: { ru: '{{h}} ч {{m}} мин', kk: '{{h}} сағ {{m}} мин', en: '{{h}} h {{m}} min', zh: '{{h}}小时{{m}}分钟' },
     seconds: { ru: '{{n}} с', kk: '{{n}} с', en: '{{n}} s', zh: '{{n}}秒' },
     level: { ru: 'Уровень', kk: 'Деңгей', en: 'Level', zh: '级别' },
     admitted: { ru: 'Допущено / кворум', kk: 'Жіберілгені / кворум', en: 'Admitted / quorum', zh: '准入 / 法定人数' },
