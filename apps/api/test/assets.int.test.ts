@@ -205,6 +205,48 @@ describe('stage 9: asset categories end to end', () => {
     expect(h.addressPublic).toBeNull();
   });
 
+  it('the minimum base price of the kind holds at publication too: a car is approved at 300 000 ₸, a flat below 1 000 000 ₸ is refused', async () => {
+    const s = await seller();
+    const adm = await admin();
+    const car = await submitted(s, card('VEHICLE', { proposedBaseTenge: '300000' }));
+    const flat = await submitted(s, card('APARTMENT'));
+    const tooLow = async (id: string, price: string) => {
+      const v = (await adm.get(`/api/v1/admin/lots/${id}`).expect(200)).body;
+      await adm.put(`/api/v1/admin/lots/${id}/checklist`, { items: Object.fromEntries((v.checklist as Array<{ id: string }>).map((c) => [c.id, true])) }).expect(200);
+      await adm.put(`/api/v1/admin/lots/${id}/translations`, TEXTS).expect(200);
+      const startsAt = new Date(ctx.clock.now().getTime() + 2 * 86_400_000);
+      await adm
+        .post(`/api/v1/admin/lots/${id}/publish`, {
+          approvedBaseTenge: price,
+          visibleFields: v.publicFields,
+          startsAt: startsAt.toISOString(),
+          firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+        })
+        .expect(400)
+        .expect((r) => {
+          expect(r.body.code).toBe('VALIDATION_FAILED');
+          expect(r.body.details.issues).toEqual([expect.objectContaining({ path: 'approvedBaseTenge', message: 'INVALID_PRICE' })]);
+        });
+    };
+    await tooLow(car, '299999');
+    await tooLow(flat, '999999');
+    expect((await adm.get(`/api/v1/admin/lots/${flat}`).expect(200)).body.status).toBe('SUBMITTED');
+
+    const v = (await adm.get(`/api/v1/admin/lots/${car}`).expect(200)).body;
+    const startsAt = new Date(ctx.clock.now().getTime() + 2 * 86_400_000);
+    const pub = await adm
+      .post(`/api/v1/admin/lots/${car}/publish`, {
+        approvedBaseTenge: '300000',
+        visibleFields: v.publicFields,
+        startsAt: startsAt.toISOString(),
+        firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+      })
+      .expect(200);
+    expect(pub.body.status).toBe('PUBLISHED');
+    // start price 53% of 300 000
+    expect([String(pub.body.approvedBaseTenge), String(pub.body.startPriceTenge)]).toEqual(['300000', '159000']);
+  });
+
   it('AT29: submission names the missing required documents; photos are optional for intangible assets; foreign document types are refused', async () => {
     const s = await seller();
     const car = (await s.post('/api/v1/seller/lots', card('VEHICLE')).expect(201)).body.id as string;

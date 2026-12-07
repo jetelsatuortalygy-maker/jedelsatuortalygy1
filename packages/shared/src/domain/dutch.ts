@@ -154,8 +154,8 @@ export function publicationSchedule(input: ScheduleInput, now: Date, d: Schedule
 export const DEFAULT_STOP_LEAD_MS = 2 * 3_600_000;
 
 /**
- * Default session start of the publication form: 15:00 Almaty (10:00 UTC) of the day after tomorrow's UTC date of
- * `now + 24 h`, moved a day further while the stop of applications (`admissionStopHours` before the session) would be
+ * Default session start of the publication form: 15:00 Almaty (10:00 UTC) on the UTC date of `now + 24 h`, moved a
+ * day further while the stop of applications (`admissionStopHours` before the session) would be
  * less than two hours away. So the proposed schedule passes `publicationSchedule` at any time of day and with any
  * stop the owner sets (0–168 h).
  */
