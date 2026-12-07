@@ -329,7 +329,9 @@ describe('stage 6: deal', () => {
     const dealId = await finishAuction();
     const d0 = await deal(dealId);
     const seller = await login(SELLER);
-    ctx.clock.advance(d0.sellerBanAt.getTime() - ctx.clock.now().getTime() - 50);
+    // Two seconds before the deadline, not fifty milliseconds: the test clock runs on real time, and on a busy
+    // machine the deadline used to pass before the clicks were served (then the ban is the right answer).
+    ctx.clock.advance(d0.sellerBanAt.getTime() - ctx.clock.now().getTime() - 2_000);
     const results = await Promise.all([
       ...Array.from({ length: 8 }, () => seller.post(`/api/v1/deals/${dealId}/agree`, {}, key())),
       deals().tick(),
