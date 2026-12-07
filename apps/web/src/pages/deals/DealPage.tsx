@@ -169,6 +169,20 @@ export function DealPage() {
           {t('deal.page.toLot')}
         </Link>
       </div>
+      {(d.sellerBank || (d.saleBasis && d.saleBasis !== 'OWNER')) && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-2" data-testid="deal-bank">
+          {d.sellerBank && (
+            <span>
+              {t('bank.deal.sellerBank')}: <span className="font-medium text-ink">{d.sellerBank}</span>
+            </span>
+          )}
+          {d.saleBasis && d.saleBasis !== 'OWNER' && (
+            <span>
+              {t('bank.deal.basis')}: <span className="font-medium text-ink">{t(`bank.basis.${d.saleBasis}.title`)}</span>
+            </span>
+          )}
+        </p>
+      )}
 
       {seller && d.status === 'SELLER_SILENT' && (
         <div data-testid="deal-frozen-banner">

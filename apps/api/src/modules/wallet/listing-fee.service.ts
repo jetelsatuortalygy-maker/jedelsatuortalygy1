@@ -147,7 +147,8 @@ export class ListingFeeService {
       refundable: status === 'PAID' && editable,
       /** An administrator may return it («Вернуть взнос продавца»): PAID and no auction depends on it (S146). */
       adminRefundable,
-      waiveReason: row?.status === 'WAIVED' ? row.waiveReason : null,
+      // Waived: why. Not sent yet: why it will be waived (BANK — «Банки взнос не платят», DISABLED), else null.
+      waiveReason: row?.status === 'WAIVED' ? row.waiveReason : open ? req.waiveReason : null,
       paidAt: row?.paidAt ?? null,
       settledAt: row?.settledAt ?? null,
       settleReason: row?.settleReason ?? null,

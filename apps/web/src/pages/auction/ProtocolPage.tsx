@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Money, PageTitle, Spinner, Table, Td, currentLang } from '@jso/ui';
-import { formatAlmaty, type AssetCategory } from '@jso/shared';
+import { formatAlmaty, type AssetCategory, type SaleBasis } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
@@ -26,6 +26,9 @@ export interface Protocol {
   dutch?: { startsAt: string; closesAt: string; steps: number; fixedPriceTenge: number | null; fixedByNo: number | null; fixedAt: string | null } | null;
   quorumMin?: number;
   admittedAtClose?: number | null;
+  /** Stage 12: absent in older protocols (an ordinary sale then). */
+  saleBasis?: SaleBasis;
+  sellerBank?: string | null;
   pdfUrl: string | null;
 }
 
@@ -75,6 +78,18 @@ export function ProtocolPage() {
               <dd>{p.lotTitle}</dd>
               <dt className="text-slate-500">{t('assets.ui.kind')}</dt>
               <dd>{t(`assets.category.${p.category ?? 'APARTMENT'}.one`)}</dd>
+              {p.saleBasis && p.saleBasis !== 'OWNER' && (
+                <>
+                  <dt className="text-slate-500">{t('bank.deal.basis')}</dt>
+                  <dd data-testid="protocol-basis">{t(`bank.basis.${p.saleBasis}.title`)}</dd>
+                </>
+              )}
+              {p.sellerBank && (
+                <>
+                  <dt className="text-slate-500">{t('bank.deal.sellerBank')}</dt>
+                  <dd data-testid="protocol-bank">{p.sellerBank}</dd>
+                </>
+              )}
               <dt className="text-slate-500">{t('auction.protocol.started')}</dt>
               <dd>{formatAlmaty(p.startedAt ?? p.startsAt, true)}</dd>
               <dt className="text-slate-500">{t('auction.protocol.finished')}</dt>

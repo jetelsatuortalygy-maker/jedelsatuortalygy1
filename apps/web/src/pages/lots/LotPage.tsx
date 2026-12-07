@@ -6,7 +6,7 @@ import { Alert, AssetFacts, AssetPlaceholder, Icon, Money, Spinner, currentLang,
 import { formatAlmaty, formatTenge } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard } from '../../lib/types';
-import { AuctionBadge, Countdown } from './parts';
+import { AuctionBadge, BankMark, Countdown } from './parts';
 import { NotFoundPage } from '../NotFoundPage';
 import { DutchPanel, isPreSession } from '../auction/DutchPanel';
 
@@ -52,6 +52,7 @@ export function LotPage() {
         <span className="font-medium text-seal" data-testid="lot-kind">{t(`assets.category.${l.category}.one`)}</span>
         {place && ` · ${place}`}
       </p>
+      <BankMark lot={l} className="mt-2" />
       {l.status === 'WITHDRAWN' && (
         <div className="mt-4">
           <Alert tone="red">{t('lots.page.withdrawn')}</Alert>

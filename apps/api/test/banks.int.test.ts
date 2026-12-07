@@ -158,7 +158,7 @@ describe('stage 12: banks', () => {
     expect(draft.docTypes.map((d: { type: string }) => d.type)).toEqual(expect.arrayContaining([...PLEDGE_DOCS, 'valuation_report', 'title_doc']));
     const id = draft.id as string;
     const fee0 = (await employee.get(`/api/v1/lots/${id}/listing-fee`).expect(200)).body;
-    expect(fee0).toMatchObject({ required: false, status: 'NONE', amountTiyn: 0 });
+    expect(fee0).toMatchObject({ required: false, payable: false, status: 'NONE', amountTiyn: 0, waiveReason: 'BANK' });
     await employee.post(`/api/v1/seller/lots/${id}/files`, { fileId: await upload(employee, 'PHOTO', jpeg, 'p.jpg') }).expect(201);
     for (const d of ASSET_DOCS.APARTMENT.filter((x) => x.required))
       await employee.post(`/api/v1/seller/lots/${id}/files`, { fileId: await upload(employee, 'OWNERSHIP_DOC', pdf, 'a.pdf'), docType: d.type }).expect(201);
@@ -213,7 +213,7 @@ describe('stage 12: banks', () => {
 
     // «Мои лоты» of the bank: the portfolio summary (for an organization only).
     const portfolio = (await employee.get('/api/v1/me/seller/portfolio').expect(200)).body;
-    expect(portfolio).toMatchObject({ organization: { id: orgId, kind: 'BANK', name: DEMO_BANK.name }, baseTotalTenge: BASE, soldTotalTenge: 0, dealsOpen: 0 });
+    expect(portfolio).toMatchObject({ organization: { id: orgId, kind: 'BANK', name: DEMO_BANK.name }, baseTotalTenge: BASE, soldTotalTenge: 0, soldCount: 0, dealsOpen: 0 });
     expect(portfolio.byStatus).toMatchObject({ PUBLISHED: 1, SUBMITTED: 0, DRAFT: 0 });
     await actAs(employee, 'PERSON');
     expect((await employee.get('/api/v1/me/seller/portfolio').expect(403)).body.code).toBe('ORG_NOT_MEMBER');

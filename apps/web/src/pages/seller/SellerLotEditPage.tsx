@@ -24,18 +24,21 @@ import {
 } from '@jso/ui';
 import {
   ASSET_CATEGORIES,
-  ASSET_DOCS,
   ASSET_RULES,
   CITIES,
   DEFAULT_PRICING,
+  SALE_BASES,
   formatAlmaty,
   formatTenge,
   isRealEstate,
+  lotDocs,
   startPrice,
   type AssetCategory,
   type Lang,
+  type SaleBasis,
 } from '@jso/shared';
 import { api } from '../../lib/api';
+import { useMe } from '../../lib/auth';
 import type { FileRef, PublicRules, SellerLot } from '../../lib/types';
 import { lotTone } from './SellerLotsPage';
 import { ListingFeeCard } from './ListingFeeCard';
@@ -49,6 +52,7 @@ const EMPTY = {
   sourceLang: 'ru' as Lang,
   title: '',
   description: '',
+  saleBasis: 'OWNER' as SaleBasis,
 };
 type Form = typeof EMPTY;
 
@@ -61,6 +65,7 @@ const fromLot = (l: SellerLot): Form => ({
   sourceLang: l.sourceLang as Lang,
   title: l.title,
   description: l.description,
+  saleBasis: l.saleBasis ?? 'OWNER',
 });
 
 /** Step 0 of a new lot: what is being sold (docs/08 §1). The kind decides the fields and the documents. */
@@ -125,6 +130,10 @@ export function SellerLotEditPage() {
   }, [lot.data]);
   const l = lot.data;
   const category: AssetCategory | null = l?.category ?? picked;
+  // Stage 12: the basis of sale is offered only to a bank (the server refuses it to anyone else anyway).
+  const me = useMe().data;
+  const sellerOrgId = l ? l.sellerOrgId : me && me.actingSubject !== 'PERSON' ? me.actingSubject : null;
+  const sellerIsBank = !!sellerOrgId && me?.organizations.find((o) => o.id === sellerOrgId)?.kind === 'BANK';
   const editable = isNew || (l && ['DRAFT', 'NEEDS_CHANGES'].includes(l.status));
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
   const pick = (c: AssetCategory) => {
@@ -159,7 +168,12 @@ export function SellerLotEditPage() {
     e.preventDefault();
     if (!category) return;
     void run(async () => {
-      const body = { ...form, attrs: valuesToAttrs(category, attrs, isNew ? 'create' : 'update') };
+      const { saleBasis, ...card } = form;
+      const body = {
+        ...card,
+        attrs: valuesToAttrs(category, attrs, isNew ? 'create' : 'update'),
+        ...(sellerIsBank || saleBasis !== (l?.saleBasis ?? 'OWNER') ? { saleBasis } : {}),
+      };
       if (isNew) {
         const created = await api.post<SellerLot>('/seller/lots', { ...body, category });
         refresh(created);
@@ -269,6 +283,9 @@ export function SellerLotEditPage() {
                 <span className="text-xs text-ink-3">{t('assets.ui.kindFixed')}</span>
               )}
             </div>
+            {(sellerIsBank || form.saleBasis !== 'OWNER') && (
+              <SaleBasisPicker value={form.saleBasis} onChange={(b) => set('saleBasis', b)} disabled={!editable || !sellerIsBank} />
+            )}
             <section className="space-y-3">
               <h2 className="font-semibold">{t('assets.ui.details')}</h2>
               <AssetFieldsForm
@@ -396,7 +413,7 @@ export function SellerLotEditPage() {
               <h2 className="mb-1 font-semibold">{t('lots.seller.documents')}</h2>
               <p className="mb-3 text-xs text-slate-500">{t('assets.ui.documentsHint')}</p>
               <ul className="space-y-3" data-testid="lot-docs">
-                {ASSET_DOCS[category].map((d) => (
+                {(l.docTypes ?? lotDocs(category, l.saleBasis)).map((d) => (
                   <DocRow
                     key={d.type}
                     type={d.type}
@@ -489,6 +506,40 @@ export function SellerLotEditPage() {
         </div>
       </Modal>
     </div>
+  );
+}
+
+/** «Основание продажи» (stage 12): an ordinary sale, pledged property or property on the bank's balance. */
+function SaleBasisPicker({ value, onChange, disabled }: { value: SaleBasis; onChange: (b: SaleBasis) => void; disabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <fieldset className="space-y-2" data-testid="sale-basis">
+      <legend className="font-semibold">{t('bank.basis.label')}</legend>
+      <div className="grid gap-2">
+        {SALE_BASES.map((b) => (
+          <label
+            key={b}
+            className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${value === b ? 'border-seal bg-seal-tint/40' : 'border-line bg-white'} ${disabled ? 'cursor-default opacity-80' : ''}`}
+          >
+            <input
+              type="radio"
+              name="saleBasis"
+              className="mt-0.5"
+              checked={value === b}
+              disabled={disabled}
+              onChange={() => onChange(b)}
+              data-testid={`basis-${b}`}
+            />
+            <span className="min-w-0">
+              <span className="block font-medium text-ink">{t(`bank.basis.${b}.title`)}</span>
+              <span className="mt-0.5 block text-xs leading-5 text-ink-2">{t(`bank.basis.${b}.hint`)}</span>
+            </span>
+          </label>
+        ))}
+      </div>
+      {value !== 'OWNER' && <p className="text-xs text-ink-3">{t('bank.basis.extraDocs')}</p>}
+      {disabled && value !== 'OWNER' && <p className="text-xs text-ink-3">{t('bank.basis.onlyBanks')}</p>}
+    </fieldset>
   );
 }
 

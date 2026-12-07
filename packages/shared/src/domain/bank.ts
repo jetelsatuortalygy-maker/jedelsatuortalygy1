@@ -119,6 +119,8 @@ export interface SellerPortfolio {
   baseTotalTenge: bigint;
   /** Sum of the prices of completed deals. */
   soldTotalTenge: bigint;
+  /** Number of completed deals («Продано»). */
+  soldCount: number;
   /** Deals that are not closed yet. */
   dealsOpen: number;
 }

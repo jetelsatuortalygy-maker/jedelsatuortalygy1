@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AssetPlaceholder, Badge, Money, dutchNow, useAssetSummary, useCountdown, useMeta, useTicker } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../../lib/api';
-import type { AuctionView, CatalogItem } from '../../lib/types';
+import type { AuctionView, CatalogItem, PublicFields } from '../../lib/types';
 
 const tone = {
   SCHEDULED: 'blue',
@@ -57,6 +57,34 @@ export function Countdown({ to, className }: { to: string; className?: string })
 }
 
 /**
+ * Stage 12: «Продаёт банк» with the bank's name (public), and the basis of sale («Залоговое имущество»). Any other
+ * seller stays anonymous: the server sends `seller: null`.
+ */
+export function BankMark({ lot, className }: { lot: Pick<PublicFields, 'seller' | 'saleBasis'>; className?: string }) {
+  const { t } = useTranslation();
+  if (lot.seller?.kind !== 'BANK' && (!lot.saleBasis || lot.saleBasis === 'OWNER')) return null;
+  return (
+    <div className={className} data-testid="bank-mark">
+      {lot.seller?.kind === 'BANK' && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge tone="blue" icon="landmark">
+            <span data-testid="bank-badge">{t('bank.badge')}</span>
+          </Badge>
+          <span className="text-sm font-medium text-ink" data-testid="bank-name">
+            {lot.seller.name}
+          </span>
+        </div>
+      )}
+      {lot.saleBasis && lot.saleBasis !== 'OWNER' && (
+        <div className="mt-1 text-sm text-ink-2" data-testid="lot-basis">
+          {t(`bank.basis.${lot.saleBasis}.title`)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
  * Lot card (design ApartmentCard): photo 4:3 (or the kind's icon when there is no photo) with the status, the kind,
  * title, short facts of the kind and the place, money rows, bottom plate.
  */
@@ -86,6 +114,7 @@ export function LotTile({ lot }: { lot: CatalogItem }) {
           {t(`assets.category.${lot.category}.one`)}
         </div>
         <div className="mt-0.5 text-h4 text-ink group-hover:text-seal">{lot.title}</div>
+        <BankMark lot={lot} className="mt-2" />
         {facts && <div className="mt-1 text-sm leading-5 text-ink-2" data-testid="lot-facts">{facts}</div>}
         {(lot.city || lot.addressPublic) && (
           <div className="mt-0.5 text-sm leading-5 text-ink-3">{[lot.city, lot.addressPublic].filter(Boolean).join(' · ')}</div>

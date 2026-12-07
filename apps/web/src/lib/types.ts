@@ -1,4 +1,4 @@
-import type { AssetCategory } from '@jso/shared';
+import type { AssetCategory, SaleBasis } from '@jso/shared';
 import type { AuctionStatus } from '@jso/ui';
 
 export interface AuctionView {
@@ -27,6 +27,14 @@ export interface PublicFields {
   city: string | null;
   addressPublic: string | null;
   attrs: Record<string, unknown>;
+  /** Stage 12: basis of the sale; the bank's name is public, any other seller stays anonymous (`null`). */
+  saleBasis?: SaleBasis;
+  seller?: PublicSeller | null;
+}
+
+export interface PublicSeller {
+  kind: 'BANK';
+  name: string;
 }
 
 export interface CatalogItem extends PublicFields {
@@ -89,6 +97,10 @@ export interface SellerLot {
   missingDocs: string[];
   files: FileRef[];
   listingFee: ListingFeeView;
+  /** Stage 12: basis of the sale, the lot's document types (category + basis), the organization it is sold for. */
+  saleBasis: SaleBasis;
+  docTypes: Array<{ type: string; required: boolean }>;
+  sellerOrgId: string | null;
 }
 
 /** The seller's entry fee of a lot (docs/08 §2). */
@@ -132,6 +144,18 @@ export interface SellerLotRow {
   rejectionReason: string | null;
   auction: AuctionView | null;
   updatedAt: string;
+  saleBasis?: SaleBasis;
+  sellerOrgId?: string | null;
+}
+
+/** GET /me/seller/portfolio — the summary of an organization's lots (stage 12). */
+export interface SellerPortfolio {
+  organization: { id: string; name: string; kind: 'COMPANY' | 'BANK' };
+  byStatus: Record<string, number>;
+  baseTotalTenge: number;
+  soldTotalTenge: number;
+  soldCount: number;
+  dealsOpen: number;
 }
 
 export interface ParticipationView {
@@ -221,6 +245,9 @@ export interface DealBase {
   reviewReason: string | null;
   sellerConfirmed: boolean;
   buyerConfirmed: boolean;
+  /** Stage 12: the basis of the sale and the bank that sells (its name is public). */
+  saleBasis?: SaleBasis;
+  sellerBank?: string | null;
 }
 
 export interface BackupOfferView {

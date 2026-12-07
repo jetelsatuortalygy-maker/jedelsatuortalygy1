@@ -505,7 +505,7 @@ export class LotsService {
         where: { sellerOrgId: orgId, status: { in: [...PORTFOLIO_BASE_STATUSES] } },
         select: { approvedBaseTenge: true, proposedBaseTenge: true },
       }),
-      this.prisma.deal.aggregate({ where: { sellerOrgId: orgId, status: 'COMPLETED' }, _sum: { priceTenge: true } }),
+      this.prisma.deal.aggregate({ where: { sellerOrgId: orgId, status: 'COMPLETED' }, _sum: { priceTenge: true }, _count: { _all: true } }),
       this.prisma.deal.count({ where: { sellerOrgId: orgId, status: { notIn: [...DEAL_CLOSED] } } }),
     ]);
     const counts = Object.fromEntries(LOT_STATUSES.map((s) => [s, 0])) as Record<LotStatus, number>;
@@ -515,6 +515,7 @@ export class LotsService {
       byStatus: counts,
       baseTotalTenge: base.reduce((sum, l) => sum + (l.approvedBaseTenge ?? l.proposedBaseTenge), 0n),
       soldTotalTenge: sold._sum.priceTenge ?? 0n,
+      soldCount: sold._count._all,
       dealsOpen: open,
     };
   }

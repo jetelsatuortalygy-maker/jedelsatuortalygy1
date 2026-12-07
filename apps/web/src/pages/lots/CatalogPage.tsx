@@ -8,7 +8,8 @@ import { api } from '../../lib/api';
 import type { CatalogItem } from '../../lib/types';
 import { LotTile } from './parts';
 
-const COMMON = ['city', 'priceMin', 'priceMax', 'status'];
+/** Filters shared by every kind; `bankOnly` — «Только от банков» (stage 12). */
+const COMMON = ['city', 'priceMin', 'priceMax', 'status', 'bankOnly'];
 
 /** A filter of the selected kind (`filterable` fields): a select for enums and rooms, an input for text and years. */
 function AttrFilter({ p, value, onChange }: { p: CatalogFilterParam; value: string; onChange: (v: string) => void }) {
@@ -149,6 +150,16 @@ export function Catalog() {
               </option>
             ))}
           </Select>
+        </label>
+        <label className="flex min-h-10 items-center gap-2 self-end text-label text-ink">
+          <input
+            type="checkbox"
+            className="h-4 w-4"
+            checked={filters.bankOnly === 'true'}
+            onChange={(e) => set('bankOnly', e.target.checked ? 'true' : '')}
+            data-testid="f-bankOnly"
+          />
+          {t('bank.filter')}
         </label>
         <Button
           variant="secondary"

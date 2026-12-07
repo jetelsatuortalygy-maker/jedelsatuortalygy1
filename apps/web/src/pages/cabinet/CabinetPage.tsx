@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { PhoneChangeDialog } from './PhoneChange';
 import { useTranslation } from 'react-i18next';
 import {
@@ -148,7 +148,10 @@ function CompaniesCard({ me }: { me: MeView }) {
   const { t } = useTranslation();
   const errText = useErrorText();
   const qc = useQueryClient();
+  // Registration through the «Банк» card lands here with `?addBank=1`: the bank box is ticked already.
+  const [params] = useSearchParams();
   const [bin, setBin] = useState('');
+  const [asBank, setAsBank] = useState(params.get('addBank') === '1');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['me'] });
@@ -157,8 +160,9 @@ function CompaniesCard({ me }: { me: MeView }) {
     setErr(null);
     setBusy(true);
     try {
-      await api.post('/organizations', { bin });
+      await api.post('/organizations', { bin, ...(asBank ? { bank: true } : {}) });
       setBin('');
+      setAsBank(false);
       await refresh();
     } catch (x) {
       setErr(errText(x));
@@ -182,9 +186,21 @@ function CompaniesCard({ me }: { me: MeView }) {
                   {t('auth.cabinet.bin')} {o.maskedBin} · {t(`auth.status.role.${o.role}`)}
                 </div>
               </div>
-              <Badge tone={memberTone[o.status as keyof typeof memberTone] ?? 'gray'}>
-                {t(`auth.status.member.${o.status}`)}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {o.kind === 'BANK' && (
+                  <Badge tone="blue">
+                    <span data-testid="org-bank">{t('bank.cabinet.accredited')}</span>
+                  </Badge>
+                )}
+                {o.kind !== 'BANK' && o.bankRequested && (
+                  <Badge tone="yellow">
+                    <span data-testid="org-bank-pending">{t('bank.cabinet.pending')}</span>
+                  </Badge>
+                )}
+                <Badge tone={memberTone[o.status as keyof typeof memberTone] ?? 'gray'}>
+                  {t(`auth.status.member.${o.status}`)}
+                </Badge>
+              </div>
             </div>
             {o.decisionReason && o.status === 'REJECTED' && (
               <p className="mt-2 text-sm text-red-700">{o.decisionReason}</p>
@@ -211,6 +227,13 @@ function CompaniesCard({ me }: { me: MeView }) {
           +
         </Button>
       </form>
+      <label className="mt-2 flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={asBank} onChange={(e) => setAsBank(e.target.checked)} data-testid="org-is-bank" />
+        <span>
+          <span className="font-medium">{t('bank.cabinet.isBank')}</span>
+          <span className="block text-xs text-slate-500">{t('bank.cabinet.isBankHint')}</span>
+        </span>
+      </label>
       {err && (
         <div className="mt-2">
           <Alert tone="red">{err}</Alert>
