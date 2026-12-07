@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Money, PageTitle, Spinner, currentLang, newIdempotencyKey, useErrorText } from '@jso/ui';
-import { formatAlmaty } from '@jso/shared';
+import { formatAlmaty, formatTenge } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard, ParticipationState } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
@@ -77,6 +77,11 @@ export function ParticipatePage() {
         <div className="mt-1 text-sm text-slate-600">
           {t('wallet.participate.startsAt')}: {formatAlmaty(s.startsAt)}
         </div>
+        {/* Stage 11: applications (deposits) are taken until the stop, the quorum is counted at that moment. */}
+        <div className="mt-1 text-sm font-medium text-ink" data-testid="participate-until">
+          {t('dutch.applicationsUntil', { when: formatAlmaty(s.admissionClosesAt) })}
+        </div>
+        {s.quorumMin > 1 && <div className="mt-1 text-[13px] text-slate-600">{t('dutch.quorumHint', { min: s.quorumMin })}</div>}
       </Card>
 
       {p?.status === 'ADMITTED' && (
@@ -148,6 +153,11 @@ export function ParticipatePage() {
                 <div className="font-medium">{t('wallet.participate.depositTitle')}</div>
                 <Money tiyn={s.depositTiyn} className="text-2xl font-bold" />
                 <p className="mt-1 text-slate-600">{t('wallet.participate.depositHint')}</p>
+                {s.dutch && (
+                  <p className="text-slate-600" data-testid="participate-deposit-note">
+                    {t('dutch.depositNote', { amount: formatTenge(BigInt(s.startPriceTenge)) })}
+                  </p>
+                )}
                 <p className="text-slate-600">{t('wallet.participate.winnerHint')}</p>
               </li>
             </ol>

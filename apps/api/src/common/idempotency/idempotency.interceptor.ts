@@ -66,9 +66,11 @@ export class IdempotencyInterceptor implements NestInterceptor {
     try {
       const result = await lastValueFrom(next.handle(), { defaultValue: null });
       const statusCode = res.statusCode || 200;
+      // Stored exactly as the client received it (BigInt → number, Date → ISO string), so a replay is identical.
+      const stored = result === null || result === undefined ? null : (JSON.parse(JSON.stringify(result)) as Prisma.InputJsonValue);
       await this.prisma.idempotencyRecord.update({
         where: { scope_key: { scope, key } },
-        data: { status: 'DONE', statusCode, responseJson: (result ?? null) as Prisma.InputJsonValue },
+        data: { status: 'DONE', statusCode, responseJson: stored ?? Prisma.JsonNull },
       });
       return result;
     } catch (err) {

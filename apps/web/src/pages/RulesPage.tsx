@@ -2,31 +2,16 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Card, PageTitle, Spinner } from '@jso/ui';
+import { ASSET_CATEGORIES, formatTenge } from '@jso/shared';
 import { api } from '../lib/api';
 import { Markdown } from '../lib/Markdown';
-
-interface Rules {
-  pricing: {
-    startPriceBp: number;
-    bidStepBp: number;
-    depositBp: number;
-    feeBp: number;
-    feeSelfAdsBp: number;
-  };
-  deadlines: {
-    sellerAnswerHours: number;
-    sellerBanHours: number;
-    notaryDays: number;
-    quarantineMonths: number;
-    bidTimerSeconds: number;
-  };
-}
+import type { PublicRules } from '../lib/types';
 
 const pct = (bp: number) => (bp / 100).toString();
 
 export function RulesPage() {
   const { t, i18n } = useTranslation();
-  const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<Rules>('/rules') });
+  const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<PublicRules>('/rules') });
   const docs = useQuery({
     queryKey: ['legal', i18n.language],
     queryFn: () =>
@@ -50,7 +35,23 @@ export function RulesPage() {
             <li>{t('web.rules.step', { pct: pct(r.pricing.bidStepBp) })}</li>
             <li>{t('web.rules.timer', { sec: r.deadlines.bidTimerSeconds })}</li>
             <li>{t('web.rules.deposit', { pct: pct(r.pricing.depositBp) })}</li>
-            <li>{t('web.rules.fee', { pct: pct(r.pricing.feeBp), selfPct: pct(r.pricing.feeSelfAdsBp) })}</li>
+            <li>
+              {r.pricing.selfAdsEnabled
+                ? t('web.rules.fee', { pct: pct(r.pricing.feeBp), selfPct: pct(r.pricing.feeSelfAdsBp) })
+                : t('fee.rulesFee', { pct: pct(r.pricing.feeBp) })}
+            </li>
+            <li data-testid="rules-listing-fee">
+              {r.listingFee.enabled
+                ? t('fee.rules', {
+                    amounts: [
+                      formatTenge(BigInt(r.listingFee.defaultTenge)),
+                      ...ASSET_CATEGORIES.filter((c) => r.listingFee.byCategory[c] !== undefined).map(
+                        (c) => `${t(`assets.category.${c}.one`)} — ${formatTenge(BigInt(r.listingFee.byCategory[c] ?? 0))}`,
+                      ),
+                    ].join('; '),
+                  })
+                : t('fee.rulesOff')}
+            </li>
             <li>
               {t('web.rules.sellerDeadline', {
                 hours: r.deadlines.sellerAnswerHours,
@@ -63,6 +64,25 @@ export function RulesPage() {
           </ul>
         )}
       </Card>
+      {r && (
+        // Stage 11 (docs/08 §3): application and deposit → the descent → the live session → the deal.
+        <Card>
+          <h2 className="mb-3 font-semibold">{t('dutch.rules.title')}</h2>
+          <ol className="space-y-3 text-sm text-slate-700" data-testid="rules-steps">
+            {[
+              t('dutch.rules.step1', { hours: r.auction.admissionStopHours }),
+              t('dutch.rules.step2', { pct: pct(r.pricing.startPriceBp), quorum: r.auction.quorumMin }),
+              t('dutch.rules.step3', { step: pct(r.pricing.bidStepBp), sec: r.deadlines.bidTimerSeconds }),
+              t('dutch.rules.step4'),
+            ].map((text, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-seal text-xs font-semibold text-white">{i + 1}</span>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
       <Card>
         <h2 className="mb-3 font-semibold">{t('web.rules.documents')}</h2>
         <ul className="divide-y divide-slate-100">

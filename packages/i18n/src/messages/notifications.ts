@@ -56,21 +56,30 @@ export const notifications = {
   AUCTION_SCHEDULED: {
     title: { ru: 'Назначены торги', kk: 'Сауда тағайындалды', en: 'Auction scheduled', zh: '拍卖已安排' },
     body: {
-      ru: '{{rooms}}-комнатная квартира, {{city}}. Старт торгов: {{when}} (время Алматы).',
-      kk: '{{rooms}} бөлмелі пәтер, {{city}}. Сауда басталуы: {{when}} (Алматы уақыты).',
-      en: '{{rooms}}-room flat, {{city}}. Auction starts {{when}} (Almaty time).',
-      zh: '{{city}}，{{rooms}}居室公寓。拍卖开始：{{when}}（阿拉木图时间）。',
+      ru: '$t(assets.category.{{category}}.one), {{city}}. Старт торгов: {{when}}, заявки принимаются до {{until}} (время Алматы).',
+      kk: '$t(assets.category.{{category}}.one), {{city}}. Сауда басталуы: {{when}}, өтінімдер {{until}} дейін қабылданады (Алматы уақыты).',
+      en: '$t(assets.category.{{category}}.one), {{city}}. Auction starts {{when}}; applications are accepted until {{until}} (Almaty time).',
+      zh: '{{city}}，$t(assets.category.{{category}}.one)。拍卖开始：{{when}}，报名截止：{{until}}（阿拉木图时间）。',
+    },
+  },
+  AUCTION_SCHEDULED_DUTCH: {
+    title: { ru: 'Новый лот: цена снижается', kk: 'Жаңа лот: баға төмендеуде', en: 'New lot: the price is going down', zh: '新拍品：价格正在下调' },
+    body: {
+      ru: '$t(assets.category.{{category}}.one), {{city}}. Цена снижается от базовой до стартовой — зафиксируйте её, когда устроит. Заявки до {{until}}, очная сессия {{when}} (время Алматы).',
+      kk: '$t(assets.category.{{category}}.one), {{city}}. Баға базалықтан бастапқыға дейін төмендейді — өзіңізге ыңғайлы кезде бекітіңіз. Өтінімдер {{until}} дейін, бетпе-бет сессия {{when}} (Алматы уақыты).',
+      en: '$t(assets.category.{{category}}.one), {{city}}. The price goes down from the base to the start price — fix it when it suits you. Applications until {{until}}, live session {{when}} (Almaty time).',
+      zh: '{{city}}，$t(assets.category.{{category}}.one)。价格从基准价逐步降至起拍价，价格合适时即可锁定。报名截止{{until}}，现场竞价{{when}}（阿拉木图时间）。',
     },
   },
   LOT_PUBLISHED: {
     title: {
-      ru: 'Квартира опубликована',
-      kk: 'Пәтер жарияланды',
-      en: 'Your flat is published',
-      zh: '房源已发布',
+      ru: 'Лот опубликован',
+      kk: 'Лот жарияланды',
+      en: 'Your lot is published',
+      zh: '拍品已发布',
     },
     body: {
-      ru: '«{{title}}» прошла модерацию. Торги: {{when}} (время Алматы).',
+      ru: 'Лот «{{title}}» прошёл модерацию. Торги: {{when}} (время Алматы).',
       kk: '«{{title}}» модерациядан өтті. Сауда: {{when}} (Алматы уақыты).',
       en: '“{{title}}” passed moderation. Auction: {{when}} (Almaty time).',
       zh: '“{{title}}”已通过审核。拍卖时间：{{when}}（阿拉木图时间）。',
@@ -81,7 +90,7 @@ export const notifications = {
       ru: 'Нужна доработка карточки',
       kk: 'Карточканы толықтыру қажет',
       en: 'Listing needs changes',
-      zh: '房源需修改',
+      zh: '拍品需修改',
     },
     body: {
       ru: '«{{title}}»: {{reason}}. Исправьте и отправьте снова.',
@@ -92,10 +101,10 @@ export const notifications = {
   },
   LOT_REJECTED: {
     title: {
-      ru: 'Квартира не допущена к торгам',
-      kk: 'Пәтер саудаға жіберілмеді',
+      ru: 'Лот не допущен к торгам',
+      kk: 'Лот саудаға жіберілмеді',
       en: 'Listing rejected',
-      zh: '房源未通过',
+      zh: '拍品未通过审核',
     },
     body: {
       ru: '«{{title}}»: {{reason}}.',
@@ -180,10 +189,10 @@ export const notifications = {
   },
   REFUND_FAILED: {
     title: {
-      ru: 'Возврат задатка не прошёл',
-      kk: 'Кепілақы қайтарылмады',
-      en: 'Deposit refund failed',
-      zh: '保证金退还失败',
+      ru: 'Возврат на карту не прошёл',
+      kk: 'Картаға қайтару өтпеді',
+      en: 'Card refund failed',
+      zh: '退回银行卡失败',
     },
     body: {
       ru: 'Банк отклонил возврат {{amount}}. Нужна повторная попытка в разделе «Платежи и возвраты».',
@@ -294,6 +303,69 @@ export const notifications = {
       zh: '拍品“{{title}}”无人提交首次出价。保证金将退还。',
     },
   },
+  DUTCH_STARTED: {
+    title: { ru: 'Начался спуск цены', kk: 'Бағаның төмендеуі басталды', en: 'The price descent has started', zh: '降价阶段已开始' },
+    body: {
+      ru: 'Лот «{{title}}»: цена снижается от {{base}} до {{start}}. Приём заявок до {{until}} (время Алматы).',
+      kk: '«{{title}}» лоты: баға {{base}} сомадан {{start}} сомаға дейін төмендейді. Өтінімдер {{until}} дейін қабылданады (Алматы уақыты).',
+      en: 'Lot “{{title}}”: the price goes down from {{base}} to {{start}}. Applications are accepted until {{until}} (Almaty time).',
+      zh: '拍品“{{title}}”：价格从{{base}}降至{{start}}。报名截止：{{until}}（阿拉木图时间）。',
+    },
+  },
+  DUTCH_FIXED: {
+    title: { ru: 'Цена зафиксирована', kk: 'Баға бекітілді', en: 'The price has been fixed', zh: '价格已锁定' },
+    body: {
+      ru: 'Лот «{{title}}»: Участник {{no}} зафиксировал цену {{price}}. Очная сессия {{when}} (время Алматы), следующая ставка — от {{next}}.',
+      kk: '«{{title}}» лоты: {{no}}-қатысушы {{price}} бағасын бекітті. Бетпе-бет сессия {{when}} (Алматы уақыты), келесі бәс — {{next}} сомадан бастап.',
+      en: 'Lot “{{title}}”: Participant {{no}} fixed the price at {{price}}. Live session {{when}} (Almaty time); the next bid is from {{next}}.',
+      zh: '拍品“{{title}}”：参与者{{no}}已锁定价格{{price}}。现场竞价{{when}}（阿拉木图时间），下一口价不低于{{next}}。',
+    },
+  },
+  DUTCH_FIXED_LEADER: {
+    title: { ru: 'Вы зафиксировали цену', kk: 'Сіз бағаны бекіттіңіз', en: 'You fixed the price', zh: '您已锁定价格' },
+    body: {
+      ru: 'Лот «{{title}}», цена {{price}}. Вы лидер. Очная сессия {{when}} (время Алматы): если никто не предложит больше, вы обязаны купить по этой цене.',
+      kk: '«{{title}}» лоты, баға {{price}}. Сіз көшбасшысыз. Бетпе-бет сессия {{when}} (Алматы уақыты): ешкім көбірек ұсынбаса, осы бағамен сатып алуға міндеттісіз.',
+      en: 'Lot “{{title}}”, price {{price}}. You are the leader. Live session {{when}} (Almaty time): if nobody offers more, you must buy at this price.',
+      zh: '拍品“{{title}}”，价格{{price}}。您是领先者。现场竞价{{when}}（阿拉木图时间）：如无人出价更高，您须按此价格购买。',
+    },
+  },
+  AUCTION_READY: {
+    title: { ru: 'Кворум собран', kk: 'Кворум жиналды', en: 'Quorum reached', zh: '已达到法定人数' },
+    body: {
+      ru: 'Лот «{{title}}»: допущено участников — {{admitted}} при кворуме {{quorum}}. Очная сессия начнётся {{when}} (время Алматы).',
+      kk: '«{{title}}» лоты: жіберілген қатысушылар — {{admitted}}, кворум {{quorum}}. Бетпе-бет сессия {{when}} басталады (Алматы уақыты).',
+      en: 'Lot “{{title}}”: {{admitted}} participants admitted, the quorum is {{quorum}}. The live session starts {{when}} (Almaty time).',
+      zh: '拍品“{{title}}”：已准入{{admitted}}名参与者（法定人数{{quorum}}）。现场竞价将于{{when}}开始（阿拉木图时间）。',
+    },
+  },
+  AUCTION_NO_QUORUM: {
+    title: { ru: 'Торги отменены: нет кворума', kk: 'Сауда болмайды: кворум жоқ', en: 'Auction cancelled: no quorum', zh: '拍卖取消：未达法定人数' },
+    body: {
+      ru: 'Лот «{{title}}»: подано заявок — {{admitted}} из {{quorum}} необходимых. Задаток возвращается на карту автоматически.',
+      kk: '«{{title}}» лоты: қажетті {{quorum}} өтінімнің {{admitted}} өтінімі ғана берілді. Кепілақы картаға автоматты түрде қайтарылады.',
+      en: 'Lot “{{title}}”: {{admitted}} applications of the {{quorum}} required. Your deposit is returned to your card automatically.',
+      zh: '拍品“{{title}}”：仅有{{admitted}}份报名，需要{{quorum}}份。保证金将自动退回银行卡。',
+    },
+  },
+  AUCTION_NO_QUORUM_SELLER: {
+    title: { ru: 'Торги отменены: нет кворума', kk: 'Сауда болмайды: кворум жоқ', en: 'Auction cancelled: no quorum', zh: '拍卖取消：未达法定人数' },
+    body: {
+      ru: 'Лот «{{title}}»: подано заявок — {{admitted}} из {{quorum}} необходимых, торги не проводятся. Оплаченный взнос продавца возвращается полностью.',
+      kk: '«{{title}}» лоты: қажетті {{quorum}} өтінімнің {{admitted}} өтінімі ғана берілді, сауда өткізілмейді. Төленген сатушы жарнасы толық қайтарылады.',
+      en: 'Lot “{{title}}”: {{admitted}} applications of the {{quorum}} required, so the auction is not held. A paid seller entry fee is returned in full.',
+      zh: '拍品“{{title}}”：仅有{{admitted}}份报名，需要{{quorum}}份，拍卖不举行。已缴纳的卖方入场费将全额退还。',
+    },
+  },
+  AUCTION_STARTED_FIXED: {
+    title: { ru: 'Очная сессия началась', kk: 'Бетпе-бет сессия басталды', en: 'The live session has started', zh: '现场竞价已开始' },
+    body: {
+      ru: 'Лот «{{title}}»: лидер — Участник {{no}} с ценой {{price}}, зафиксированной на спуске. Следующая ставка {{next}}.',
+      kk: '«{{title}}» лоты: көшбасшы — {{no}}-қатысушы, төмендеу кезінде бекітілген баға {{price}}. Келесі бәс {{next}}.',
+      en: 'Lot “{{title}}”: the leader is Participant {{no}} at {{price}} fixed on the descent. Next bid {{next}}.',
+      zh: '拍品“{{title}}”：领先者为参与者{{no}}，降价阶段锁定价格{{price}}。下一口价{{next}}。',
+    },
+  },
   DEAL_SELLER_AGREED: {
     title: {
       ru: 'Продавец согласился',
@@ -358,10 +430,10 @@ export const notifications = {
       zh: '账户已封禁',
     },
     body: {
-      ru: 'Вы отказались или не ответили по лоту «{{title}}». Аккаунт заблокирован, квартира на карантине до {{until}}.',
-      kk: 'Сіз «{{title}}» лоты бойынша бас тарттыңыз немесе жауап бермедіңіз. Аккаунт бұғатталды, пәтер {{until}} дейін карантинде.',
-      en: 'You refused or did not reply about lot “{{title}}”. Your account is banned and the flat is on hold until {{until}}.',
-      zh: '您拒绝或未答复拍品“{{title}}”。账户已封禁，房屋至 {{until}} 禁止上架。',
+      ru: 'Вы отказались или не ответили по лоту «{{title}}». Аккаунт заблокирован, актив на карантине до {{until}}.',
+      kk: 'Сіз «{{title}}» лоты бойынша бас тарттыңыз немесе жауап бермедіңіз. Аккаунт бұғатталды, актив {{until}} дейін карантинде.',
+      en: 'You refused or did not reply about lot “{{title}}”. Your account is banned and the asset is on hold until {{until}}.',
+      zh: '您拒绝或未答复拍品“{{title}}”。账户已封禁，该资产至 {{until}} 禁止上架。',
     },
   },
   DEAL_UNDER_REVIEW: {
@@ -442,10 +514,10 @@ export const notifications = {
       zh: '买家未履行交易',
     },
     body: {
-      ru: 'По лоту «{{title}}» вам начислена компенсация {{amount}}. Квартира будет предложена следующему покупателю или вернётся на модерацию.',
-      kk: '«{{title}}» лоты бойынша сізге {{amount}} өтемақы есептелді. Пәтер келесі сатып алушыға ұсынылады немесе модерацияға қайтады.',
-      en: 'Compensation of {{amount}} was credited to you for lot “{{title}}”. The flat will be offered to the next buyer or return to moderation.',
-      zh: '拍品“{{title}}”已向您发放补偿 {{amount}}。房屋将提供给下一位买家或退回审核。',
+      ru: 'По лоту «{{title}}» вам начислена компенсация {{amount}}. Лот будет предложен следующему покупателю или вернётся на модерацию.',
+      kk: '«{{title}}» лоты бойынша сізге {{amount}} өтемақы есептелді. Лот келесі сатып алушыға ұсынылады немесе модерацияға қайтады.',
+      en: 'Compensation of {{amount}} was credited to you for lot “{{title}}”. The lot will be offered to the next buyer or return to moderation.',
+      zh: '拍品“{{title}}”已向您发放补偿 {{amount}}。该拍品将提供给下一位买家或退回审核。',
     },
   },
   DEAL_COMPLETED: {
@@ -484,18 +556,18 @@ export const notifications = {
       zh: '交易已完成：需补缴佣金',
     },
     body: {
-      ru: 'Комиссия {{fee}} по «{{title}}» больше задатка. Долг {{amount}} оплачивается у нотариуса.',
-      kk: '«{{title}}» бойынша {{fee}} комиссия кепілақыдан көп. {{amount}} қарыз нотариуста төленеді.',
-      en: 'The fee {{fee}} for “{{title}}” is larger than the deposit. The debt of {{amount}} is paid at the notary.',
-      zh: '“{{title}}”的佣金 {{fee}} 高于保证金。欠款 {{amount}} 须在公证处支付。',
+      ru: 'Комиссия {{fee}} по «{{title}}» больше задатка и взноса продавца. Долг {{amount}} оплачивается у нотариуса.',
+      kk: '«{{title}}» бойынша {{fee}} комиссия кепілақы мен сатушы жарнасынан көп. {{amount}} қарыз нотариуста төленеді.',
+      en: 'The fee {{fee}} for “{{title}}” is larger than the deposit and the seller entry fee. The debt of {{amount}} is paid at the notary.',
+      zh: '“{{title}}”的佣金 {{fee}} 高于保证金与卖方入场费之和。欠款 {{amount}} 须在公证处支付。',
     },
   },
   BACKUP_OFFER: {
     title: {
-      ru: 'Вам предложена квартира',
-      kk: 'Сізге пәтер ұсынылды',
-      en: 'A flat is offered to you',
-      zh: '向您提供房屋',
+      ru: 'Вам предложен лот',
+      kk: 'Сізге лот ұсынылды',
+      en: 'A lot is offered to you',
+      zh: '向您提供拍品',
     },
     body: {
       ru: 'Победитель не выполнил сделку. Вы можете купить «{{title}}» за {{price}}. Ответьте до {{until}}.',
@@ -520,16 +592,142 @@ export const notifications = {
   },
   LOT_RELISTED: {
     title: {
-      ru: 'Квартира возвращена на модерацию',
-      kk: 'Пәтер модерацияға қайтарылды',
-      en: 'The flat returned to moderation',
-      zh: '房屋已退回审核',
+      ru: 'Лот возвращён на модерацию',
+      kk: 'Лот модерацияға қайтарылды',
+      en: 'The lot returned to moderation',
+      zh: '拍品已退回审核',
     },
     body: {
       ru: 'Сделка по «{{title}}» не состоялась не по вашей вине. Заявка снова на проверке.',
       kk: '«{{title}}» бойынша мәміле сіздің кінәңізсіз өтпеді. Өтінім қайтадан тексеруде.',
       en: 'The deal for “{{title}}” failed through no fault of yours. Your application is under review again.',
       zh: '“{{title}}”交易失败，并非您的责任。申请已重新进入审核。',
+    },
+  },
+  LISTING_FEE_PAID: {
+    title: {
+      ru: 'Взнос продавца оплачен',
+      kk: 'Сатушы жарнасы төленді',
+      en: 'Seller entry fee paid',
+      zh: '卖方入场费已支付',
+    },
+    body: {
+      ru: 'Взнос {{amount}} по лоту «{{title}}» получен и заморожен на вашем балансе. Теперь лот можно отправить на модерацию.',
+      kk: '«{{title}}» лоты бойынша {{amount}} жарна алынып, балансыңызда бұғатталды. Енді лотты модерацияға жіберуге болады.',
+      en: 'The entry fee of {{amount}} for the lot “{{title}}” is received and frozen on your balance. You can now submit the lot for moderation.',
+      zh: '拍品“{{title}}”的入场费 {{amount}} 已收到并冻结在您的余额中。现在可以提交审核。',
+    },
+  },
+  LISTING_FEE_PAYMENT_FAILED: {
+    title: {
+      ru: 'Оплата взноса продавца не прошла',
+      kk: 'Сатушы жарнасының төлемі өтпеді',
+      en: 'Seller entry fee payment failed',
+      zh: '卖方入场费支付未成功',
+    },
+    body: {
+      ru: 'Лот «{{title}}». Деньги не списаны, попробуйте ещё раз.',
+      kk: '«{{title}}» лоты. Ақша есептен шығарылмады, қайталап көріңіз.',
+      en: 'Lot “{{title}}”. No money was charged, please try again.',
+      zh: '拍品“{{title}}”。未扣款，请重试。',
+    },
+  },
+  LISTING_FEE_REFUNDED: {
+    title: {
+      ru: 'Взнос продавца возвращается',
+      kk: 'Сатушы жарнасы қайтарылып жатыр',
+      en: 'Seller entry fee is being returned',
+      zh: '卖方入场费正在退还',
+    },
+    body: {
+      ru: 'Возвращаем взнос {{amount}} на вашу карту. Лот «{{title}}».',
+      kk: '{{amount}} жарнаны картаңызға қайтарып жатырмыз. Лот «{{title}}».',
+      en: 'We are returning the entry fee of {{amount}} to your card. Lot “{{title}}”.',
+      zh: '正在将入场费 {{amount}} 退回您的银行卡。拍品“{{title}}”。',
+    },
+  },
+  LISTING_FEE_REFUND_DONE: {
+    title: {
+      ru: 'Взнос продавца возвращён',
+      kk: 'Сатушы жарнасы қайтарылды',
+      en: 'Seller entry fee refunded',
+      zh: '卖方入场费已退还',
+    },
+    body: {
+      ru: 'Банк подтвердил возврат взноса {{amount}}. Лот «{{title}}».',
+      kk: 'Банк {{amount}} жарнаның қайтарылғанын растады. Лот «{{title}}».',
+      en: 'The bank confirmed the refund of the entry fee of {{amount}}. Lot “{{title}}”.',
+      zh: '银行已确认退还入场费 {{amount}}。拍品“{{title}}”。',
+    },
+  },
+  LISTING_FEE_FORFEITED: {
+    title: {
+      ru: 'Взнос продавца удержан',
+      kk: 'Сатушы жарнасы ұсталды',
+      en: 'Seller entry fee kept',
+      zh: '卖方入场费已扣留',
+    },
+    body: {
+      ru: 'Продажа «{{title}}» не состоялась по вашей инициативе, поэтому взнос {{amount}} не возвращается.',
+      kk: '«{{title}}» сатылымы сіздің бастамаңызбен өтпеді, сондықтан {{amount}} жарна қайтарылмайды.',
+      en: 'The sale of “{{title}}” did not happen at your initiative, so the entry fee of {{amount}} is not returned.',
+      zh: '“{{title}}”因您的原因未能成交，入场费 {{amount}} 不予退还。',
+    },
+  },
+  LISTING_FEE_APPLIED: {
+    title: {
+      ru: 'Взнос засчитан в комиссию',
+      kk: 'Жарна комиссияға есептелді',
+      en: 'Entry fee counted towards the fee',
+      zh: '入场费已抵扣佣金',
+    },
+    body: {
+      ru: '«{{title}}»: комиссия {{fee}}. Из взноса: {{fromListing}}, из задатка: {{fromDeposit}}. К выводу: {{amount}}.',
+      kk: '«{{title}}»: комиссия {{fee}}. Жарнадан: {{fromListing}}, кепілақыдан: {{fromDeposit}}. Шығаруға: {{amount}}.',
+      en: '“{{title}}”: fee {{fee}}. From the entry fee: {{fromListing}}, from the deposit: {{fromDeposit}}. Available for withdrawal: {{amount}}.',
+      zh: '“{{title}}”：佣金 {{fee}}。入场费抵扣：{{fromListing}}，保证金抵扣：{{fromDeposit}}。可提现：{{amount}}。',
+    },
+  },
+  SELLER_REFUSAL_COMPENSATION: {
+    title: {
+      ru: 'Вам начислена компенсация',
+      kk: 'Сізге өтемақы есептелді',
+      en: 'Compensation credited',
+      zh: '已向您发放补偿',
+    },
+    body: {
+      ru: 'Продавец «{{title}}» отказался от сделки. Вам начислена компенсация {{amount}} — она доступна к выводу в кошельке.',
+      kk: '«{{title}}» сатушысы мәміледен бас тартты. Сізге {{amount}} өтемақы есептелді — ол әмиянда шығаруға қолжетімді.',
+      en: 'The seller of “{{title}}” refused the deal. You have been credited {{amount}} in compensation, available for withdrawal in your wallet.',
+      zh: '“{{title}}”的卖方拒绝成交。已向您发放补偿 {{amount}}，可在钱包中提现。',
+    },
+  },
+  BANK_ACCREDITED: {
+    title: {
+      ru: 'Организация отмечена как банк',
+      kk: 'Ұйым банк ретінде белгіленді',
+      en: 'The organization is marked as a bank',
+      zh: '机构已被标记为银行',
+    },
+    body: {
+      ru: '«{{company}}» аккредитован как банк (лицензия № {{licenseNo}}). Лоты банка не платят взнос продавца, доступны основания «залоговое имущество» и «имущество на балансе банка».',
+      kk: '«{{company}}» банк ретінде аккредиттелді (лицензия № {{licenseNo}}). Банк лоттары сатушы жарнасын төлемейді, «кепіл мүлкі» және «банк балансындағы мүлік» негіздері қолжетімді.',
+      en: '“{{company}}” is accredited as a bank (licence No. {{licenseNo}}). The bank’s lots pay no seller entry fee; the “pledged property” and “bank-owned property” bases are available.',
+      zh: '“{{company}}”已认证为银行（许可证号 {{licenseNo}}）。银行拍品免卖方入场费，可使用“抵押财产”和“银行自有财产”依据。',
+    },
+  },
+  BANK_REVOKED: {
+    title: {
+      ru: 'Статус банка снят',
+      kk: 'Банк мәртебесі алынды',
+      en: 'Bank status revoked',
+      zh: '银行身份已取消',
+    },
+    body: {
+      ru: '«{{company}}» больше не отмечен как банк: {{reason}}. Новые лоты платят взнос продавца, основание «залог» недоступно.',
+      kk: '«{{company}}» енді банк ретінде белгіленбейді: {{reason}}. Жаңа лоттар сатушы жарнасын төлейді, «кепіл» негізі қолжетімсіз.',
+      en: '“{{company}}” is no longer marked as a bank: {{reason}}. New lots pay the seller entry fee; the “pledge” basis is not available.',
+      zh: '“{{company}}”已不再标记为银行：{{reason}}。新拍品需支付卖方入场费，无法使用“抵押”依据。',
     },
   },
 } satisfies MessageTree;
@@ -583,6 +781,30 @@ export const sms = {
     kk: 'JSO: «{{title}}» лоты бойынша сауда басталды. Бастапқы баға {{price}}.',
     en: 'JSO: the auction for “{{title}}” has started. Start price {{price}}.',
     zh: 'JSO：拍品“{{title}}”拍卖已开始，起拍价{{price}}。',
+  },
+  AUCTION_STARTED_FIXED: {
+    ru: 'JSO: очная сессия по лоту «{{title}}» началась. Лидер — Участник {{no}} с ценой {{price}}, следующая ставка {{next}}.',
+    kk: 'JSO: «{{title}}» лоты бойынша бетпе-бет сессия басталды. Көшбасшы — {{no}}-қатысушы, баға {{price}}, келесі бәс {{next}}.',
+    en: 'JSO: the live session for “{{title}}” has started. Leader: Participant {{no}} at {{price}}; next bid {{next}}.',
+    zh: 'JSO：拍品“{{title}}”现场竞价已开始。领先者：参与者{{no}}，价格{{price}}，下一口价{{next}}。',
+  },
+  AUCTION_READY: {
+    ru: 'JSO: кворум по лоту «{{title}}» собран ({{admitted}} из {{quorum}}). Очная сессия {{when}} (время Алматы).',
+    kk: 'JSO: «{{title}}» лоты бойынша кворум жиналды ({{admitted}}/{{quorum}}). Бетпе-бет сессия {{when}} (Алматы уақыты).',
+    en: 'JSO: quorum reached for “{{title}}” ({{admitted}} of {{quorum}}). Live session {{when}} (Almaty time).',
+    zh: 'JSO：拍品“{{title}}”已达法定人数（{{admitted}}/{{quorum}}）。现场竞价{{when}}（阿拉木图时间）。',
+  },
+  AUCTION_NO_QUORUM: {
+    ru: 'JSO: торги по лоту «{{title}}» отменены — нет кворума ({{admitted}} из {{quorum}}). Задаток возвращается на карту.',
+    kk: 'JSO: «{{title}}» лоты бойынша сауда болмайды — кворум жоқ ({{admitted}}/{{quorum}}). Кепілақы картаға қайтарылады.',
+    en: 'JSO: the auction for “{{title}}” is cancelled — no quorum ({{admitted}} of {{quorum}}). Your deposit is being returned.',
+    zh: 'JSO：拍品“{{title}}”拍卖取消——未达法定人数（{{admitted}}/{{quorum}}）。保证金将退回银行卡。',
+  },
+  AUCTION_NO_QUORUM_SELLER: {
+    ru: 'JSO: торги по лоту «{{title}}» отменены — нет кворума ({{admitted}} из {{quorum}}). Взнос продавца возвращается.',
+    kk: 'JSO: «{{title}}» лоты бойынша сауда болмайды — кворум жоқ ({{admitted}}/{{quorum}}). Сатушы жарнасы қайтарылады.',
+    en: 'JSO: the auction for “{{title}}” is cancelled — no quorum ({{admitted}} of {{quorum}}). Your seller entry fee is being returned.',
+    zh: 'JSO：拍品“{{title}}”拍卖取消——未达法定人数（{{admitted}}/{{quorum}}）。卖方入场费将退还。',
   },
   AUCTION_WON: {
     ru: 'JSO: вы победили в торгах по лоту «{{title}}», цена {{price}}. Ждите ответа продавца.',
@@ -663,10 +885,10 @@ export const sms = {
     zh: 'JSO：“{{title}}”交易已完成。需在公证处补缴佣金 {{amount}}。',
   },
   BACKUP_OFFER: {
-    ru: 'JSO: вам предложена квартира «{{title}}» за {{price}}. Ответьте в кабинете до {{until}}.',
-    kk: 'JSO: сізге «{{title}}» пәтері {{price}} сомаға ұсынылды. Кабинетте {{until}} дейін жауап беріңіз.',
-    en: 'JSO: the flat “{{title}}” is offered to you for {{price}}. Reply in your account by {{until}}.',
-    zh: 'JSO：向您提供房屋“{{title}}”，价格 {{price}}。请在 {{until}} 前于个人中心答复。',
+    ru: 'JSO: вам предложен лот «{{title}}» за {{price}}. Ответьте в кабинете до {{until}}.',
+    kk: 'JSO: сізге «{{title}}» лоты {{price}} сомаға ұсынылды. Кабинетте {{until}} дейін жауап беріңіз.',
+    en: 'JSO: the lot “{{title}}” is offered to you for {{price}}. Reply in your account by {{until}}.',
+    zh: 'JSO：向您提供拍品“{{title}}”，价格 {{price}}。请在 {{until}} 前于个人中心答复。',
   },
   BACKUP_OFFER_ACCEPTED: {
     ru: 'JSO: новый покупатель по «{{title}}» за {{price}}. Ответьте в кабинете за {{hours}} ч.',

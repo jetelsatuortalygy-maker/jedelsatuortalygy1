@@ -1,17 +1,17 @@
 import { expect, test } from '@playwright/test';
-import { adminDemoLogin } from './helpers';
+import { adminDemoLogin, switchLang } from './helpers';
 
 test.describe('stage 1: foundation', () => {
   test('site opens with demo banner and switches between 4 languages @mobile', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByTestId('demo-banner')).toBeVisible();
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('Квартиры');
-    const switcher = page.getByTestId('lang-switcher');
-    await switcher.selectOption('kk');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Прозрачные онлайн-торги');
+    await expect(page.getByTestId('home-kinds')).toContainText('Квартиры, коммерческая недвижимость, земля, авто');
+    await switchLang(page, 'kk');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Ашық');
-    await switcher.selectOption('en');
-    await expect(page.getByRole('heading', { level: 1 })).toContainText('transparent');
-    await switcher.selectOption('zh-Hans');
+    await switchLang(page, 'en');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Transparent');
+    await switchLang(page, 'zh-Hans');
     await expect(page.getByRole('heading', { level: 1 })).toContainText('透明');
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -23,7 +23,7 @@ test.describe('stage 1: foundation', () => {
     await page.goto('/rules');
     await expect(page.getByTestId('rules-list')).toContainText('53%');
     await expect(page.getByTestId('rules-list')).toContainText('50');
-    await page.getByRole('link', { name: 'Условия задатка' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Условия задатка' }).click();
     await expect(page.getByText('[Текст будет предоставлен после регистрации ТОО]')).toBeVisible();
   });
 

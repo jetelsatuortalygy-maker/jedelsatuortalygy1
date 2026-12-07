@@ -13,6 +13,7 @@ import { PAYMENT_PROVIDER } from '../src/providers/payments/payment.port';
 import { PaymentSimulator, SIM_REFUND_FAIL_KEY } from '../src/providers/payments/payment.simulator';
 
 const DEPOSIT = 159_000_000; // 1 590 000 ₸ in tiyn
+const FEE = 50_000_000; // the seller's entry fee, 500 000 ₸: paid for the seeded published flat and the one in moderation
 
 describe('stage 4: ledger, deposit, admission, refunds', () => {
   let ctx: TestCtx;
@@ -28,7 +29,7 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
     await flushRedis(ctx);
     await ctx.get(RedisService).client.del(SIM_REFUND_FAIL_KEY);
     ids = await seedDemo(ctx);
-    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { cadastralNumber: DEMO_CADASTRAL.published } } } });
+    const a = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { registryKey: DEMO_CADASTRAL.published } } } });
     auctionId = a.id;
     lotId = a.lotId;
   });
@@ -74,10 +75,10 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
     const notes = await b.get('/api/v1/me/notifications').expect(200);
     expect(JSON.stringify(notes.body)).toContain('ADMISSION_GRANTED');
 
-    // Four admitted buyers (three from the seed): the provider holds 4 deposits.
+    // Four admitted buyers (three from the seed): the provider holds 4 deposits and the 2 seeded entry fees.
     const adm = await admin();
     const fin = await adm.get('/api/v1/admin/finance').expect(200);
-    expect(fin.body.balances).toMatchObject({ pspClearingTiyn: -4 * DEPOSIT, usersFrozenTiyn: 4 * DEPOSIT, platformRevenueTiyn: 0 });
+    expect(fin.body.balances).toMatchObject({ pspClearingTiyn: -4 * DEPOSIT - 2 * FEE, usersFrozenTiyn: 4 * DEPOSIT + 2 * FEE, listingFeesFrozenTiyn: 2 * FEE, platformRevenueTiyn: 0 });
     expect(fin.body.reconciliation.ok).toBe(true);
     const list = await adm.get(`/api/v1/admin/lots/${lotId}/participations`).expect(200);
     expect(list.body).toHaveLength(4);
@@ -85,20 +86,24 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
     expect(list.body[3].payment).toMatchObject({ status: 'PAID', amountTiyn: DEPOSIT });
     expect(list.body[3].maskedIin).toMatch(/\*/);
 
-    // Withdrawal returns every deposit to its card.
+    // Withdrawal returns every deposit to its card; withdrawn on the admin's own initiative, the seller's entry fee too.
     await adm.post(`/api/v1/admin/lots/${lotId}/withdraw`, { reason: 'Продавец попросил снять лот' }).expect(200);
     await drain(ctx);
     const after = await b.get('/api/v1/me/wallet').expect(200);
     expect(after.body).toMatchObject({ availableTiyn: 0, frozenTiyn: 0, holds: [] });
-    const refunds = await adm.get('/api/v1/admin/refunds').expect(200);
+    const refunds = await adm.get('/api/v1/admin/refunds?purpose=DEPOSIT').expect(200);
     expect(refunds.body.total).toBe(4);
-    expect(refunds.body.items.every((r: { status: string; amountTiyn: number }) => r.status === 'SUCCEEDED' && r.amountTiyn === DEPOSIT)).toBe(true);
-    const pays = await adm.get('/api/v1/admin/payments?status=REFUNDED').expect(200);
+    expect(refunds.body.items.every((r: { status: string; amountTiyn: number; purpose: string }) => r.status === 'SUCCEEDED' && r.amountTiyn === DEPOSIT && r.purpose === 'DEPOSIT')).toBe(true);
+    const feeRefunds = await adm.get('/api/v1/admin/refunds?purpose=LISTING_FEE').expect(200);
+    expect(feeRefunds.body.items).toEqual([expect.objectContaining({ status: 'SUCCEEDED', amountTiyn: FEE, purpose: 'LISTING_FEE', lotId, reason: 'LOT_WITHDRAWN' })]);
+    const pays = await adm.get('/api/v1/admin/payments?status=REFUNDED&purpose=DEPOSIT').expect(200);
     expect(pays.body.total).toBe(4);
+    expect((await adm.get('/api/v1/admin/payments?status=REFUNDED').expect(200)).body.total).toBe(5);
     const parts = await ctx.prisma.participation.findMany({ where: { auctionId } });
     expect(parts.every((p) => p.status === 'REFUNDED' && p.reason === 'LOT_WITHDRAWN')).toBe(true);
     const fin2 = await adm.get('/api/v1/admin/finance').expect(200);
-    expect(fin2.body.balances).toMatchObject({ pspClearingTiyn: 0, usersFrozenTiyn: 0 });
+    // Only the entry fee of the flat in moderation is left at the provider.
+    expect(fin2.body.balances).toMatchObject({ pspClearingTiyn: -FEE, usersFrozenTiyn: FEE, listingFeesFrozenTiyn: FEE });
     expect(fin2.body.reconciliation).toMatchObject({ ok: true, refundsInFlightTiyn: 0 });
     const journal = await adm.get('/api/v1/admin/finance/journal?type=DEPOSIT_REFUND').expect(200);
     expect(journal.body.total).toBe(4);
@@ -194,23 +199,36 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
   it('AT16: an admission is valid only for its own auction; another user’s participation cannot be paid', async () => {
     // A second published lot with its own auction.
     const src = await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lotId }, include: { translations: true, auction: true } });
-    const asset = await ctx.prisma.asset.create({
-      data: { cadastralNumber: '20:316:555:001', city: 'Астана', addressFull: 'Астана, ул. Кабанбай батыра 1, кв. 2', addressPublic: 'Есиль', areaM2: 50, rooms: 2, floor: 2, floorsTotal: 9 },
-    });
+    const asset = await ctx.prisma.asset.create({ data: { category: 'APARTMENT', registryKey: '20:316:555:001' } });
     const lot2 = await ctx.prisma.lot.create({
       data: {
         assetId: asset.id,
+        category: 'APARTMENT',
+        city: 'Астана',
+        addressFull: 'Астана, ул. Кабанбай батыра 1, кв. 2',
+        addressPublic: 'Есиль',
+        attrs: { cadastralNumber: '20:316:555:001', areaM2: '50.00', rooms: 2, floor: 2, floorsTotal: 9 },
         sellerUserId: src.sellerUserId,
         status: 'PUBLISHED',
         proposedBaseTenge: 20_000_000n,
         approvedBaseTenge: 20_000_000n,
         startPriceTenge: 10_600_000n,
         depositTiyn: 106_000_000n,
+        visibleFields: src.visibleFields,
         translations: { create: src.translations.map((t) => ({ lang: t.lang, title: `${t.title} 2`, description: t.description, source: t.source })) },
       },
     });
     const a2 = await ctx.prisma.auction.create({
-      data: { lotId: lot2.id, startsAt: src.auction!.startsAt, firstBidDeadlineAt: src.auction!.firstBidDeadlineAt, startPriceTenge: 10_600_000n, rulesVersion: 0 },
+      data: {
+        lotId: lot2.id,
+        startsAt: src.auction!.startsAt,
+        firstBidDeadlineAt: src.auction!.firstBidDeadlineAt,
+        admissionClosesAt: src.auction!.admissionClosesAt,
+        basePriceTenge: 20_000_000n,
+        startPriceBp: 5300,
+        startPriceTenge: 10_600_000n,
+        rulesVersion: 0,
+      },
     });
     const parts = ctx.get(ParticipationService);
     await expect(parts.assertAdmitted(ctx.prisma, auctionId, ids.buyer1)).resolves.toMatchObject({ status: 'ADMITTED' });
@@ -286,12 +304,14 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
     expect((await adm.get('/api/v1/admin/demo/psp').expect(200)).body.refundFail).toBe(true);
     await adm.post(`/api/v1/admin/lots/${lotId}/withdraw`, { reason: 'Снятие для проверки возвратов' }).expect(200);
     await drain(ctx);
-    let list = await adm.get('/api/v1/admin/refunds?status=FAILED').expect(200);
+    let list = await adm.get('/api/v1/admin/refunds?status=FAILED&purpose=DEPOSIT').expect(200);
     expect(list.body.total).toBe(3);
     expect(list.body.items[0].lastError).toContain('банк');
+    // The seller's entry fee goes back the same way and waits as well.
+    expect((await adm.get('/api/v1/admin/refunds?status=FAILED&purpose=LISTING_FEE').expect(200)).body.total).toBe(1);
     // The money already left the buyer's hold in the ledger; the refund is "in flight" until the bank confirms.
     const fin = await adm.get('/api/v1/admin/finance').expect(200);
-    expect(fin.body.reconciliation).toMatchObject({ ok: true, refundsInFlightTiyn: 3 * DEPOSIT });
+    expect(fin.body.reconciliation).toMatchObject({ ok: true, refundsInFlightTiyn: 3 * DEPOSIT + FEE });
     expect(await ctx.prisma.notification.count({ where: { type: 'REFUND_FAILED' } })).toBeGreaterThan(0);
 
     const id = list.body.items[0].id as string;

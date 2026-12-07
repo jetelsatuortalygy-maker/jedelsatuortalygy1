@@ -1,3 +1,5 @@
+import { formalizationKind, type AssetCategory, type SaleBasis } from '@jso/shared';
+
 export type DealStatus =
   | 'AWAITING_SELLER'
   | 'SELLER_SILENT'
@@ -10,6 +12,10 @@ export type DealStatus =
   | 'BUYER_DEFAULTED';
 
 export const DEAL_OPEN: DealStatus[] = ['AWAITING_SELLER', 'SELLER_SILENT', 'NOTARY_PENDING', 'BUYER_DEFAULT_REVIEW', 'COMPLETION_PENDING'];
+
+/** Status text; NOTARY_PENDING is named after the kind of asset (docs/08 §1.5). */
+export const dealStatusKey = (status: DealStatus, category: AssetCategory = 'APARTMENT') =>
+  status === 'NOTARY_PENDING' ? `deal.step.formalization.${formalizationKind(category)}` : `deal.status.${status}`;
 
 export const dealTone = {
   AWAITING_SELLER: 'yellow',
@@ -28,6 +34,11 @@ export interface AdminDealBase {
   lotId: string;
   auctionId: string;
   lotTitle: string;
+  /** Kind of asset: the formalization step is «у нотариуса» only for real estate. */
+  category: AssetCategory;
+  /** Stage 12: the basis of sale and the selling bank (null — not a bank). */
+  saleBasis?: SaleBasis;
+  sellerBank?: string | null;
   city: string;
   priceTenge: number;
   attemptNo: number;
@@ -67,7 +78,23 @@ interface Person {
 
 export interface AdminDeal extends AdminDealBase {
   serverTime: string;
-  money: { depositTiyn: number | null; feeBp: number; feeTiyn: number; sellerNetTiyn: number | null; feeDebtTiyn: number | null; feeDebtPaid: boolean; remainderTiyn: number | null };
+  money: {
+    depositTiyn: number | null;
+    feeBp: number;
+    feeTiyn: number;
+    /** The seller's entry fee counted towards the fee, and the split of the fee (docs/08 §2.3). */
+    listingFeeTiyn: number | null;
+    feeFromListingTiyn: number | null;
+    feeFromDepositTiyn: number | null;
+    listingReturnedTiyn: number | null;
+    sellerNetTiyn: number | null;
+    feeDebtTiyn: number | null;
+    feeDebtPaid: boolean;
+    remainderTiyn: number | null;
+    /** The seller refused or stayed silent: the kept entry fee and the winner's share of it. */
+    listingFeeForfeitedTiyn: number | null;
+    compensationTiyn: number | null;
+  };
   buyer: Person & { pseudonymNo: number | null; participationStatus: string | null };
   seller: Person & { company: string | null };
   buyerRefusedAt: string | null;

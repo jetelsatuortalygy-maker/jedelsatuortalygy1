@@ -746,6 +746,87 @@
         ]
       }
     },
+    "/api/v1/admin/organizations": {
+      "get": {
+        "operationId": "AdminUsersController_organizations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/organizations/{id}": {
+      "get": {
+        "operationId": "AdminUsersController_organization",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/organizations/{id}/bank": {
+      "post": {
+        "operationId": "AdminUsersController_accreditBank",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminUsersController_revokeBank",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/verifications": {
       "get": {
         "operationId": "AdminUsersController_verifications",
@@ -843,6 +924,29 @@
         "parameters": [
           {
             "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/settings/moderation/checklists/{category}": {
+      "put": {
+        "operationId": "AdminSettingsController_setChecklist",
+        "parameters": [
+          {
+            "name": "category",
             "required": true,
             "in": "path",
             "schema": {
@@ -1106,6 +1210,75 @@
         ]
       }
     },
+    "/api/v1/lots/{id}/listing-fee": {
+      "get": {
+        "operationId": "ListingFeeController_state",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
+    "/api/v1/lots/{id}/listing-fee/pay": {
+      "post": {
+        "operationId": "ListingFeeController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
+    "/api/v1/lots/{id}/listing-fee/refund": {
+      "post": {
+        "operationId": "ListingFeeController_refund",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
     "/api/v1/webhooks/freedompay": {
       "post": {
         "operationId": "WebhooksController_freedompay",
@@ -1195,6 +1368,52 @@
     "/api/v1/admin/refunds/{id}/retry": {
       "post": {
         "operationId": "AdminWalletController_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/lots/{id}/listing-fee/waive": {
+      "post": {
+        "operationId": "AdminWalletController_waive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/lots/{id}/listing-fee/refund": {
+      "post": {
+        "operationId": "AdminWalletController_adminRefund",
         "parameters": [
           {
             "name": "id",
@@ -1392,6 +1611,37 @@
         ]
       }
     },
+    "/api/v1/auctions/{id}/dutch-fix": {
+      "post": {
+        "operationId": "AuctionController_dutchFix",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "idempotency-key",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "auctions"
+        ]
+      }
+    },
     "/api/v1/admin/auctions/monitor": {
       "get": {
         "operationId": "AdminAuctionController_monitor",
@@ -1483,6 +1733,52 @@
     "/api/v1/admin/demo/auctions/{id}/start-soon": {
       "post": {
         "operationId": "AdminAuctionController_startSoon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin: auctions"
+        ]
+      }
+    },
+    "/api/v1/admin/demo/auctions/{id}/dutch-soon": {
+      "post": {
+        "operationId": "AdminAuctionController_dutchSoon",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin: auctions"
+        ]
+      }
+    },
+    "/api/v1/admin/demo/auctions/{id}/close-book-now": {
+      "post": {
+        "operationId": "AdminAuctionController_closeBookNow",
         "parameters": [
           {
             "name": "id",
@@ -2493,6 +2789,20 @@
         ]
       }
     },
+    "/api/v1/lots/categories": {
+      "get": {
+        "operationId": "CatalogController_categories",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "catalog"
+        ]
+      }
+    },
     "/api/v1/lots/{id}": {
       "get": {
         "operationId": "CatalogController_card",
@@ -2686,6 +2996,20 @@
         ]
       }
     },
+    "/api/v1/me/seller/portfolio": {
+      "get": {
+        "operationId": "SellerPortfolioController_portfolio",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
     "/api/v1/admin/moderation": {
       "get": {
         "operationId": "AdminLotsController_queue",
@@ -2740,6 +3064,29 @@
     "/api/v1/admin/lots/{id}/checklist": {
       "put": {
         "operationId": "AdminLotsController_checklist",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/lots/{id}/sale-basis": {
+      "put": {
+        "operationId": "AdminLotsController_saleBasis",
         "parameters": [
           {
             "name": "id",

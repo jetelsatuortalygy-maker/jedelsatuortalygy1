@@ -1,8 +1,22 @@
-import { Prisma, type PrismaClient } from '@prisma/client';
-import { DEFAULT_PRICING, completionPostings, dealFee, deposit, depositInPostings, depositToSellerPostings, maskRequisite, settleFee, startPrice } from '@jso/shared';
+import type { PrismaClient } from '@prisma/client';
+import {
+  DEFAULT_LISTING_FEE,
+  DEFAULT_PRICING,
+  completionPostings,
+  dealFee,
+  deposit,
+  depositInPostings,
+  depositToSellerPostings,
+  listingFeeAmountTiyn,
+  maskRequisite,
+  publicFieldKeys,
+  settleFee,
+  startPrice,
+} from '@jso/shared';
 import { postEntry } from '../modules/ledger/ledger.core';
 import type { CryptoService } from '../common/crypto/crypto.service';
-import { DEMO_CADASTRAL, seedLotPhotos, type StoreFn } from './demo-lots';
+import { DEMO_CADASTRAL, seedLotDocs, seedLotPhotos, upsertFlat, type StoreFn } from './demo-lots';
+import { seedPaidListingFee } from './demo-fees';
 
 /** Fictional account with a valid IBAN checksum. */
 const DEMO_IBAN = 'KZ86125KZT5004100100';
@@ -23,19 +37,15 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
   const buyerId = ids.foreigner;
   const adminId = ids.admin1;
   if (!sellerId || !buyerId || !adminId) return;
-  const asset = await prisma.asset.upsert({
-    where: { category_cadastralNumber: { category: 'APARTMENT', cadastralNumber: DEMO_CADASTRAL.sold } },
-    create: {
-      cadastralNumber: DEMO_CADASTRAL.sold,
-      city: 'Астана',
-      addressFull: 'Астана, ул. Сыганак, д. 14, кв. 92',
-      addressPublic: 'Есильский р-н, ул. Сыганак',
-      areaM2: new Prisma.Decimal('41.00'),
-      rooms: 1,
-      floor: 9,
-      floorsTotal: 16,
-    },
-    update: {},
+  const { asset, card } = await upsertFlat(prisma, {
+    cadastralNumber: DEMO_CADASTRAL.sold,
+    city: 'Астана',
+    addressFull: 'Астана, ул. Сыганак, д. 14, кв. 92',
+    addressPublic: 'Есильский р-н, ул. Сыганак',
+    areaM2: '41.00',
+    rooms: 1,
+    floor: 9,
+    floorsTotal: 16,
   });
   if ((await prisma.lot.count({ where: { assetId: asset.id } })) > 0) return;
 
@@ -47,7 +57,9 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
   const dep = deposit(price, DEFAULT_PRICING);
   const feeBp = DEFAULT_PRICING.feeBp;
   const fee = dealFee(price, feeBp);
-  const settled = settleFee(dep, fee);
+  // The seller paid the 500 000 ₸ entry fee before moderation; it covers most of the fee (docs/08 §2.3).
+  const listingTiyn = listingFeeAmountTiyn('APARTMENT', DEFAULT_LISTING_FEE);
+  const settled = settleFee(dep, fee, listingTiyn);
   const version = async (type: string) =>
     (await prisma.legalDocument.findFirst({ where: { type }, orderBy: { version: 'desc' }, select: { version: true } }))?.version ?? 1;
   const depositTermsVersion = await version('DEPOSIT_TERMS');
@@ -57,6 +69,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
     const lot = await db.lot.create({
       data: {
         assetId: asset.id,
+        ...card,
         sellerUserId: sellerId,
         status: 'CLOSED',
         proposedBaseTenge: base,
@@ -68,12 +81,14 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         publishedAt: at(11),
         closedAt: at(1),
         sourceLang: 'ru',
+        visibleFields: publicFieldKeys('APARTMENT'),
         moderationChecklistJson: {},
         translations: {
           create: (Object.keys(TEXT) as Array<keyof typeof TEXT>).map((lang) => ({ lang, source: lang === 'ru', title: TEXT[lang][0], description: TEXT[lang][1] })),
         },
       },
     });
+    const listing = await seedPaidListingFee(db, { lotId: lot.id, sellerId, category: 'APARTMENT', tag: 'sold', paidAt: at(12, -30) });
     const startsAt = at(8);
     const bidAt = at(8, 2);
     const endsAt = new Date(bidAt.getTime() + 50_000);
@@ -86,6 +101,12 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000),
         endsAt,
         finishedAt: endsAt,
+        // Held without the descent (as before stage 11): applications stopped at the start, one admitted buyer.
+        basePriceTenge: base,
+        startPriceBp: DEFAULT_PRICING.startPriceBp,
+        admissionClosesAt: startsAt,
+        quorumMin: 1,
+        admittedAtClose: 1,
         startPriceTenge: price,
         currentPriceTenge: price,
         bidsCount: 1,
@@ -134,6 +155,8 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         feeBp,
         feeTiyn: fee,
         feeDebtTiyn: settled.sellerDebt,
+        listingFeeAppliedTiyn: settled.feeFromListing,
+        listingFeeReturnedTiyn: settled.listingReturned,
         closedReason: 'COMPLETED',
         closedAt: doneAt,
         createdAt: endsAt,
@@ -150,7 +173,19 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
       memo,
       postings: depositToSellerPostings(buyerId, part.id, sellerId, deal.id, dep),
     });
-    await postEntry(db, { type: 'FEE_CHARGE', refType: 'deal', refId: deal.id, idempotencyKey: `deal-complete:${deal.id}`, createdBy: adminId, memo, postings: completionPostings(sellerId, deal.id, dep, fee) });
+    const charged = await postEntry(db, {
+      type: 'FEE_CHARGE',
+      refType: 'deal',
+      refId: deal.id,
+      idempotencyKey: `deal-complete:${deal.id}`,
+      createdBy: adminId,
+      memo,
+      postings: completionPostings(sellerId, deal.id, dep, fee, { feeId: listing.feeId, amountTiyn: listing.amountTiyn }),
+    });
+    await db.listingFee.update({
+      where: { id: listing.feeId },
+      data: { status: 'APPLIED', settledAt: doneAt, settleReason: 'DEAL_COMPLETED', journalEntryId: charged.entryId, dealId: deal.id },
+    });
     await db.consent.createMany({
       data: [
         { userId: buyerId, documentType: 'DEPOSIT_TERMS', version: depositTermsVersion, lang: 'ru' },
@@ -183,5 +218,8 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
     });
     return lot.id;
   });
-  if (store) await seedLotPhotos(prisma, lotId, sellerId, store, ['#4f7fa3', '#8c6a2b', '#2f8f6f']);
+  if (store) {
+    await seedLotPhotos(prisma, lotId, sellerId, store, ['#4f7fa3', '#8c6a2b', '#2f8f6f']);
+    await seedLotDocs(prisma, lotId, sellerId, store, ['title_doc', 'encumbrance_cert']);
+  }
 }

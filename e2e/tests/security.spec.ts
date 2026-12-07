@@ -33,7 +33,8 @@ test.describe('stage 7: security', () => {
     const admin1 = await adminPage(browser, 'admin1');
     const admin2 = await adminPage(browser, 'admin2');
 
-    // The seeded seller has 662 500 ₸ from a finished deal and requisites older than 24 hours.
+    // The seeded seller has 1 162 500 ₸ from a finished deal (stage 10: the entry fee counted towards the fee) and
+    // requisites older than 24 hours.
     await siteDemoLogin(page, 'sellerOrg');
     // Demo: a sign-in from a new browser may close withdrawals; the admin lifts the pause on the user card.
     await openUser(admin1, '910707300003');
@@ -55,7 +56,7 @@ test.describe('stage 7: security', () => {
     await page.getByTestId('payout-confirm').click();
     const mine = page.getByTestId('payout-row').first();
     await expect(mine).toHaveAttribute('data-status', 'AWAITING_APPROVAL', T);
-    await expect(page.getByTestId('wallet-available')).toContainText('412 500', T); // 662 500 − 250 000 frozen
+    await expect(page.getByTestId('wallet-available')).toContainText('912 500', T); // 1 162 500 − 250 000 frozen
     await shot(page, '03-wallet-payout-waiting');
 
     // Admin 1 sends it for payment: nothing moves yet and he cannot approve his own request.
@@ -79,7 +80,7 @@ test.describe('stage 7: security', () => {
     await admin2.goto(`${ADMIN}/payouts`);
     await expect(admin2.getByTestId('payout-row').first()).toHaveAttribute('data-status', 'SENT', T);
     await expect(mine).toHaveAttribute('data-status', 'SENT', T);
-    await expect(page.getByTestId('wallet-available')).toContainText('412 500');
+    await expect(page.getByTestId('wallet-available')).toContainText('912 500');
 
     // The audit log keeps the whole chain.
     await admin2.goto(`${ADMIN}/audit`);

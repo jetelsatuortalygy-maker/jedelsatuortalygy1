@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Button } from './components';
+import { Icon } from './icons';
 import { formatDateTime, useErrorText } from './i18n';
 import type { Api } from './api';
 import { cx } from './cx';
@@ -78,22 +79,29 @@ export function DemoPanel({
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-40 flex flex-col items-end" data-testid="demo-panel">
+    <div className="fixed bottom-[calc(1rem+var(--jso-bottom-bar,0px))] right-4 z-40 flex flex-col items-end md:bottom-4" data-testid="demo-panel">
       {open && (
-        <div className="mb-2 flex max-h-[70vh] w-[min(92vw,380px)] flex-col overflow-hidden rounded-xl border border-amber-300 bg-white shadow-2xl">
-          <div className="flex items-center justify-between bg-amber-100 px-3 py-2">
-            <span className="text-sm font-semibold text-amber-950">{t('auth.demo.title')}</span>
-            <button className="text-amber-900" onClick={() => setOpen(false)} aria-label={t('common.close')}>
-              ✕
+        <div className="mb-3 flex max-h-[70vh] w-[min(92vw,400px)] animate-jso-in flex-col overflow-hidden rounded-2xl bg-white shadow-float">
+          <div className="flex items-center justify-between bg-demo px-4 py-2.5 shadow-[inset_0_-1px_0_#E5C54B]">
+            <span className="flex items-center gap-2 text-sm font-semibold text-demo-ink">
+              <Icon name="flask" />
+              {t('auth.demo.title')}
+            </span>
+            <button
+              className="flex h-8 w-8 items-center justify-center rounded-md text-demo-ink hover:bg-black/5"
+              onClick={() => setOpen(false)}
+              aria-label={t('common.close')}
+            >
+              <Icon name="x" />
             </button>
           </div>
-          <div className="flex border-b border-slate-200 text-sm">
+          <div className="m-3 mb-0 grid grid-cols-2 gap-0.5 rounded-lg bg-well p-[3px] text-sm">
             {(['sms', 'accounts'] as const).map((k) => (
               <button
                 key={k}
                 className={cx(
-                  'flex-1 px-3 py-2',
-                  tab === k ? 'border-b-2 border-amber-500 font-medium text-slate-900' : 'text-slate-500',
+                  'min-h-[34px] rounded-[5px] px-3 font-medium',
+                  tab === k ? 'bg-white text-ink shadow-[0_0_0_1px_rgba(18,26,43,.07)]' : 'text-ink-2',
                 )}
                 onClick={() => setTab(k)}
                 data-testid={`demo-tab-${k}`}
@@ -102,26 +110,26 @@ export function DemoPanel({
               </button>
             ))}
           </div>
-          <p className="bg-slate-50 px-3 py-2 text-xs text-slate-600">{t('auth.demo.hint')}</p>
-          {err && <p className="px-3 py-2 text-xs text-red-700">{err}</p>}
+          <p className="px-4 py-2.5 text-xs leading-4 text-ink-3">{t('auth.demo.hint')}</p>
+          {err && <p className="px-4 py-2 text-xs text-bad">{err}</p>}
           <div className="flex-1 overflow-y-auto">
             {tab === 'sms' &&
               ((sms.data ?? []).length === 0 ? (
-                <p className="p-3 text-sm text-slate-500">{t('auth.demo.noSms')}</p>
+                <p className="p-3 text-sm text-ink-3">{t('auth.demo.noSms')}</p>
               ) : (
-                <ul className="divide-y divide-slate-100" data-testid="demo-sms-list">
+                <ul className="divide-y divide-[rgba(18,26,43,.07)]" data-testid="demo-sms-list">
                   {(sms.data ?? []).map((m) => {
                     const code = m.text.match(/\b\d{6}\b/)?.[0];
                     return (
-                      <li key={m.id} className="px-3 py-2 text-sm">
-                        <div className="flex justify-between text-xs text-slate-500">
+                      <li key={m.id} className="px-4 py-3 text-sm">
+                        <div className="flex justify-between text-xs text-ink-3">
                           <span>{m.phone}</span>
                           <span>{formatDateTime(m.createdAt)}</span>
                         </div>
-                        <div className="mt-0.5 text-slate-800">{m.text}</div>
+                        <div className="mt-1 text-ink">{m.text}</div>
                         {code && onUseCode && (
                           <button
-                            className="mt-1 text-xs font-medium text-brand-700"
+                            className="mt-1.5 rounded-xs bg-seal-tint px-2 py-1 text-xs font-semibold text-seal"
                             onClick={() => onUseCode(code)}
                           >
                             {t('auth.demo.copy')} {code}
@@ -133,12 +141,12 @@ export function DemoPanel({
                 </ul>
               ))}
             {tab === 'accounts' && (
-              <ul className="divide-y divide-slate-100" data-testid="demo-accounts">
+              <ul className="divide-y divide-[rgba(18,26,43,.07)]" data-testid="demo-accounts">
                 {rows.map((a) => (
-                  <li key={a.key} className="flex items-center justify-between gap-2 px-3 py-2 text-sm">
+                  <li key={a.key} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm">
                     <div className="min-w-0">
-                      <div className="font-medium text-slate-900">{labelFor(a.label, i18n.language)}</div>
-                      <div className="truncate text-xs text-slate-500">
+                      <div className="font-medium text-ink">{labelFor(a.label, i18n.language)}</div>
+                      <div className="truncate text-xs text-ink-3">
                         {a.fullName} · {a.iin ?? a.cert} · {a.phone}
                       </div>
                     </div>
@@ -158,11 +166,13 @@ export function DemoPanel({
         </div>
       )}
       <button
-        className="rounded-full bg-amber-400 px-4 py-2 text-sm font-semibold text-amber-950 shadow-lg hover:bg-amber-300"
+        className="inline-flex min-h-12 items-center gap-2 rounded-full bg-demo px-5 text-[15px] font-semibold text-demo-ink shadow-float ring-1 ring-inset ring-demo-line transition-transform duration-press ease-out hover:brightness-95 active:scale-[.97]"
         onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
         data-testid="demo-toggle"
       >
-        🧪 {t('auth.demo.open')}
+        <Icon name="flask" size={18} />
+        {t('auth.demo.open')}
       </button>
     </div>
   );

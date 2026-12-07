@@ -59,7 +59,8 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await expect(admin.getByTestId('admission-status').first()).toHaveText('Допущен');
     await expect(admin.getByTestId('admission-row').first()).toContainText('Оплата задатка');
     await admin.goto(`${ADMIN}/payments`);
-    await expect(admin.getByTestId('payment-row').filter({ hasText: title })).toHaveCount(3);
+    await expect(admin.locator('[data-testid=payment-row][data-purpose=DEPOSIT]').filter({ hasText: title })).toHaveCount(3);
+    await expect(admin.locator('[data-testid=payment-row][data-purpose=LISTING_FEE]').filter({ hasText: title })).toHaveCount(1);
     await admin.goto(`${ADMIN}/finance`);
     await expect(admin.getByTestId('reconcile')).toHaveAttribute('data-ok', 'true');
     await expect(admin.getByTestId('journal-row').first()).toContainText('Заморожено');
@@ -72,8 +73,10 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await expect(admin.getByTestId('admission-status').first()).toHaveText('Задаток возвращён');
     await admin.goto(`${ADMIN}/payments`);
     await admin.getByTestId('tab-refunds').click();
-    const refunds = admin.getByTestId('refund-row').filter({ hasText: title });
+    // Withdrawn by the platform: the deposits and the seller's entry fee go back.
+    const refunds = admin.locator('[data-testid=refund-row][data-purpose=DEPOSIT]').filter({ hasText: title });
     await expect(refunds).toHaveCount(3);
+    await expect(admin.locator('[data-testid=refund-row][data-purpose=LISTING_FEE]').filter({ hasText: title })).toHaveCount(1);
     await expect(refunds.getByTestId('refund-row-status').filter({ hasText: 'Выполнен' })).toHaveCount(3, {
       timeout: 20_000,
     });
@@ -95,11 +98,12 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     test.setTimeout(120_000);
     await siteDemoLogin(page, 'buyer4');
     await page.goto('/');
-    await page.getByTestId('lot-tile').filter({ hasText: 'Самал-2' }).first().click();
+    // A seed lot on the descent nobody has applied to yet (the demo flat is the stage 11 scenario's).
+    await page.getByTestId('lot-tile').filter({ hasText: 'Талгар' }).first().click();
     await expect(page).toHaveURL(/\/lots\/[0-9a-f-]{36}$/);
     const lotId = page.url().split('/').pop()!;
 
-    await goToPayment(page, lotId);
+    await goToPayment(page, lotId, '954 000');
     await page.getByTestId('demo-pay-fail').click();
     await expect(page.getByTestId('pay-failed')).toBeVisible();
     await expect(page.getByTestId('admitted-name')).toHaveCount(0);
@@ -111,7 +115,7 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await page.getByTestId('pay-deposit').click();
     await expect(page).toHaveURL(/\/demo\/pay\//);
     await page.getByTestId('demo-pay-success').click();
-    await expect(page.getByTestId('admitted-name')).toContainText('Участник 4');
+    await expect(page.getByTestId('admitted-name')).toContainText('Участник 1');
 
     // The simulated bank declines refunds: the refund waits for an admin, who sends it again.
     const adminCtx = await browser.newContext({ locale: 'ru-RU' });
@@ -123,14 +127,15 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await expect(admin.getByTestId('psp-refund-mode')).toHaveAttribute('data-fail', 'true');
     try {
       await admin.goto(`${ADMIN}/lots/${lotId}`);
-      await expect(admin.getByTestId('admission-row')).toHaveCount(4);
+      await expect(admin.getByTestId('admission-row')).toHaveCount(1);
       await admin.getByTestId('withdraw').click();
       await admin.getByTestId('reason-input').fill('Проверка отказа банка (e2e)');
       await admin.getByTestId('reason-confirm').click();
       await admin.goto(`${ADMIN}/payments`);
       await admin.getByTestId('tab-refunds').click();
       await admin.getByTestId('refund-status-filter').selectOption('FAILED');
-      await expect(admin.getByTestId('refund-retry')).toHaveCount(4, { timeout: 30_000 });
+      // The deposit and the seller's entry fee (the platform withdrew the lot) wait for the bank.
+      await expect(admin.getByTestId('refund-retry')).toHaveCount(2, { timeout: 30_000 });
     } finally {
       await admin.goto(`${ADMIN}/demo`);
       await admin.getByTestId('psp-refund-toggle').click();
@@ -143,7 +148,7 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await admin.getByTestId('reason-input').fill('Банк снова принимает возвраты');
     await admin.getByTestId('reason-confirm').click();
     await expect(admin.getByText('Возврат отправлен повторно')).toBeVisible();
-    await expect(admin.getByTestId('refund-retry')).toHaveCount(3, { timeout: 20_000 });
+    await expect(admin.getByTestId('refund-retry')).toHaveCount(1, { timeout: 20_000 });
   });
 
   test('participation and wallet pages fit a phone screen @mobile', async ({ page }) => {

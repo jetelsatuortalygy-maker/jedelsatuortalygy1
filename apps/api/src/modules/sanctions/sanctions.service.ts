@@ -68,4 +68,23 @@ export class SanctionsService {
       }
     }
   }
+
+  /**
+   * The seller of a lot (ИИН/ЭЦП of the person and БИН of the company they act for) must not be banned, and the
+   * account must not be banned. Used by the seller flow, moderation and the seller's entry fee.
+   */
+  async assertSellerNotBanned(lot: { sellerUserId: string; sellerOrgId: string | null }, db: Db = this.prisma): Promise<void> {
+    const person = await db.personProfile.findUnique({ where: { userId: lot.sellerUserId } });
+    const subjects: Array<{ type: SubjectType; hash: string | null | undefined }> = [
+      { type: 'IIN', hash: person?.iinHash },
+      { type: 'EDS', hash: person?.certSubjectHash },
+    ];
+    if (lot.sellerOrgId) {
+      const org = await db.organization.findUnique({ where: { id: lot.sellerOrgId } });
+      subjects.push({ type: 'BIN', hash: org?.binHash });
+    }
+    const user = await db.user.findUniqueOrThrow({ where: { id: lot.sellerUserId } });
+    if (user.status === 'BANNED') throw new DomainError('ACCOUNT_BANNED', 403, { reason: user.frozenReason ?? '' });
+    await this.assertNotBanned(subjects, db);
+  }
 }

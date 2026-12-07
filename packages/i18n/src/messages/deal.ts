@@ -114,6 +114,39 @@ export const deal = {
       zh: '购买邀约',
     },
   },
+  /** Labels of the formalization step: notary for real estate, «deal formalization» for other assets (docs/08 §1.5). */
+  step: {
+    formalization: {
+      realEstate: { ru: 'Оформление у нотариуса', kk: 'Нотариуста ресімдеу', en: 'At the notary', zh: '公证办理中' },
+      other: { ru: 'Оформление сделки', kk: 'Мәмілені ресімдеу', en: 'Closing the deal', zh: '办理交易' },
+    },
+    left: {
+      realEstate: { ru: 'До срока у нотариуса', kk: 'Нотариустағы мерзімге дейін', en: 'Time left at the notary', zh: '距公证期限还剩' },
+      other: { ru: 'До срока оформления', kk: 'Ресімдеу мерзіміне дейін', en: 'Time left to close the deal', zh: '距交易办理期限还剩' },
+    },
+    meeting: {
+      realEstate: { ru: 'Встреча у нотариуса', kk: 'Нотариустағы кездесу', en: 'Meeting at the notary', zh: '公证处会面' },
+      other: { ru: 'Встреча для оформления сделки', kk: 'Мәмілені ресімдеуге арналған кездесу', en: 'Meeting to close the deal', zh: '交易办理会面' },
+    },
+    place: {
+      realEstate: { ru: 'Нотариус', kk: 'Нотариус', en: 'Notary', zh: '公证员' },
+      other: { ru: 'Где оформляем', kk: 'Ресімдеу орны', en: 'Where', zh: '办理地点' },
+    },
+    hint: {
+      realEstate: {
+        ru: 'На встрече будет администратор платформы. Остаток цены покупатель платит продавцу у нотариуса.',
+        kk: 'Кездесуде платформа әкімшісі болады. Бағаның қалдығын сатып алушы сатушыға нотариуста төлейді.',
+        en: 'A platform administrator will attend the meeting. The buyer pays the remainder of the price to the seller at the notary.',
+        zh: '平台管理员将出席会面。余款由买家在公证处支付给卖家。',
+      },
+      other: {
+        ru: 'На встрече будет администратор платформы. Место — нотариус, спецЦОН или регистратор. Остаток цены покупатель платит продавцу при оформлении.',
+        kk: 'Кездесуде платформа әкімшісі болады. Орны — нотариус, арнайы ХҚКО немесе тіркеуші. Бағаның қалдығын сатып алушы сатушыға ресімдеу кезінде төлейді.',
+        en: 'A platform administrator will attend the meeting. The place is a notary, a vehicle service centre or the registrar. The buyer pays the remainder of the price to the seller when the deal is formalized.',
+        zh: '平台管理员将出席会面。地点为公证处、专门公共服务中心或登记机构。余款由买家在办理交易时支付给卖家。',
+      },
+    },
+  },
   page: {
     title: {
       ru: 'Сделка',
@@ -194,10 +227,10 @@ export const deal = {
       zh: '距公证期限还剩',
     },
     sellerQuestion: {
-      ru: 'Вы согласны продать квартиру за {{price}}?',
-      kk: 'Пәтерді {{price}} сомаға сатуға келісесіз бе?',
-      en: 'Do you agree to sell the flat for {{price}}?',
-      zh: '您同意以 {{price}} 出售房屋吗？',
+      ru: 'Вы согласны продать лот за {{price}}?',
+      kk: 'Лотты {{price}} сомаға сатуға келісесіз бе?',
+      en: 'Do you agree to sell the lot for {{price}}?',
+      zh: '您同意以 {{price}} 出售该拍品吗？',
     },
     agree: {
       ru: 'Согласен продать',
@@ -218,10 +251,10 @@ export const deal = {
       zh: '请确认同意',
     },
     agreeConfirmText: {
-      ru: 'Вы обязуетесь продать квартиру за {{price}}. Покупатель получит ваши контакты. Срок оформления у нотариуса 5 дней.',
-      kk: 'Сіз пәтерді {{price}} сомаға сатуға міндеттенесіз. Сатып алушы сіздің байланыс деректеріңізді алады. Нотариуста ресімдеу мерзімі 5 күн.',
-      en: 'You commit to sell the flat for {{price}}. The buyer will receive your contacts. The notary term is 5 days.',
-      zh: '您承诺以 {{price}} 出售房屋。买家将获得您的联系方式。公证办理期限为5天。',
+      ru: 'Вы обязуетесь продать лот за {{price}}. Покупатель получит ваши контакты. Срок оформления сделки 5 дней.',
+      kk: 'Сіз лотты {{price}} сомаға сатуға міндеттенесіз. Сатып алушы сіздің байланыс деректеріңізді алады. Мәмілені ресімдеу мерзімі 5 күн.',
+      en: 'You commit to sell the lot for {{price}}. The buyer will receive your contacts. The deal must be closed within 5 days.',
+      zh: '您承诺以 {{price}} 出售该拍品。买家将获得您的联系方式。交易办理期限为5天。',
     },
     agreeConfirmYes: {
       ru: 'Да, согласен продать',
@@ -236,10 +269,10 @@ export const deal = {
       zh: '拒绝出售',
     },
     refuseWarning: {
-      ru: 'Если вы откажетесь, ваш аккаунт будет заблокирован навсегда, а квартиру нельзя будет выставить 6 месяцев. Задаток вернётся покупателю.',
-      kk: 'Бас тартсаңыз, аккаунтыңыз біржола бұғатталады, ал пәтерді 6 ай бойы қоюға болмайды. Кепілақы сатып алушыға қайтарылады.',
-      en: 'If you refuse, your account will be banned permanently and the flat cannot be listed for 6 months. The deposit will be returned to the buyer.',
-      zh: '如果您拒绝，账户将被永久封禁，且房屋6个月内不得再上架。保证金将退还买家。',
+      ru: 'Если вы откажетесь, ваш аккаунт будет заблокирован навсегда, а актив нельзя будет выставить 6 месяцев. Задаток вернётся покупателю.',
+      kk: 'Бас тартсаңыз, аккаунтыңыз біржола бұғатталады, ал активті 6 ай бойы қоюға болмайды. Кепілақы сатып алушыға қайтарылады.',
+      en: 'If you refuse, your account will be banned permanently and the asset cannot be listed for 6 months. The deposit will be returned to the buyer.',
+      zh: '如果您拒绝，账户将被永久封禁，且该资产6个月内不得再上架。保证金将退还买家。',
     },
     sendCode: {
       ru: 'Получить код по SMS',
@@ -458,10 +491,10 @@ export const deal = {
       zh: '卖家已拒绝出售。保证金将退回您的银行卡。',
     },
     sellerRefusedSelf: {
-      ru: 'Вы отказались от продажи. Аккаунт заблокирован, квартира на карантине 6 месяцев.',
-      kk: 'Сіз сатудан бас тарттыңыз. Аккаунт бұғатталды, пәтер 6 ай карантинде.',
-      en: 'You refused to sell. Your account is banned and the flat is on hold for 6 months.',
-      zh: '您已拒绝出售。账户已封禁，房屋6个月内禁止上架。',
+      ru: 'Вы отказались от продажи. Аккаунт заблокирован, актив на карантине 6 месяцев.',
+      kk: 'Сіз сатудан бас тарттыңыз. Аккаунт бұғатталды, актив 6 ай карантинде.',
+      en: 'You refused to sell. Your account is banned and the asset is on hold for 6 months.',
+      zh: '您已拒绝出售。账户已封禁，该资产6个月内禁止上架。',
     },
     sellerBanned: {
       ru: 'Продавец не ответил за 72 часа. Задаток возвращается на вашу карту.',
@@ -488,10 +521,10 @@ export const deal = {
       zh: '退回银行卡：{{amount}}',
     },
     nextOfferSent: {
-      ru: 'Квартира предложена следующему покупателю. Ответ до {{until}}.',
-      kk: 'Пәтер келесі сатып алушыға ұсынылды. Жауап {{until}} дейін.',
-      en: 'The flat was offered to the next buyer. Reply by {{until}}.',
-      zh: '房屋已提供给下一位买家。答复截止 {{until}}。',
+      ru: 'Лот предложен следующему покупателю. Ответ до {{until}}.',
+      kk: 'Лот келесі сатып алушыға ұсынылды. Жауап {{until}} дейін.',
+      en: 'The lot was offered to the next buyer. Reply by {{until}}.',
+      zh: '该拍品已提供给下一位买家。答复截止 {{until}}。',
     },
     toWallet: {
       ru: 'Открыть кошелёк',
@@ -500,24 +533,24 @@ export const deal = {
       zh: '打开钱包',
     },
     toLot: {
-      ru: 'Карточка квартиры',
-      kk: 'Пәтер карточкасы',
-      en: 'Flat page',
-      zh: '房源页面',
+      ru: 'Карточка лота',
+      kk: 'Лот карточкасы',
+      en: 'Lot page',
+      zh: '拍品页面',
     },
   },
   offer: {
     title: {
-      ru: 'Вам предложена квартира',
-      kk: 'Сізге пәтер ұсынылды',
-      en: 'A flat is offered to you',
-      zh: '向您提供房屋',
+      ru: 'Вам предложен лот',
+      kk: 'Сізге лот ұсынылды',
+      en: 'A lot is offered to you',
+      zh: '向您提供拍品',
     },
     text: {
-      ru: 'Победитель торгов не выполнил сделку. Вы можете купить квартиру по вашей последней ставке {{price}}. Ваш задаток уже внесён.',
-      kk: 'Сауда жеңімпазы мәмілені орындамады. Пәтерді соңғы бәсіңіз {{price}} бойынша сатып ала аласыз. Кепілақыңыз енгізілген.',
-      en: 'The auction winner failed to complete the deal. You can buy the flat at your last bid of {{price}}. Your deposit is already paid.',
-      zh: '拍卖得主未履行交易。您可以按您的最后出价 {{price}} 购买该房屋。您的保证金已缴纳。',
+      ru: 'Победитель торгов не выполнил сделку. Вы можете купить лот по вашей последней ставке {{price}}. Ваш задаток уже внесён.',
+      kk: 'Сауда жеңімпазы мәмілені орындамады. Лотты соңғы бәсіңіз {{price}} бойынша сатып ала аласыз. Кепілақыңыз енгізілген.',
+      en: 'The auction winner failed to complete the deal. You can buy the lot at your last bid of {{price}}. Your deposit is already paid.',
+      zh: '拍卖得主未履行交易。您可以按您的最后出价 {{price}} 购买该拍品。您的保证金已缴纳。',
     },
     left: {
       ru: 'Осталось на ответ',

@@ -20,7 +20,7 @@ export class SettingsService {
     if (!db && hit && Date.now() - hit.at < this.ttlMs) return { value: hit.value as PlatformSettings[K], version: hit.version };
     const row = await (db ?? this.prisma).platformSetting.findUnique({ where: { key } });
     const def = DEFAULT_SETTINGS[key];
-    const value = (row ? mergeDeep(def, row.valueJson) : def) as PlatformSettings[K];
+    const value = (row ? replaceWhole(key, mergeDeep(def, legacy(key, row.valueJson)), row.valueJson) : def) as PlatformSettings[K];
     const version = row?.version ?? 0;
     this.cache.set(key, { at: Date.now(), value, version });
     return { value, version };
@@ -49,4 +49,33 @@ function mergeDeep(base: unknown, over: unknown): unknown {
     return out;
   }
   return over ?? base;
+}
+
+/**
+ * Maps whose keys the owner removes as well as adds: the stored map replaces the default one instead of being merged
+ * into it (otherwise a category taken out of `listingFee.byCategory` would come back from the defaults).
+ */
+const WHOLE_MAPS: Partial<Record<SettingsKey, string[]>> = { listingFee: ['byCategory'] };
+
+function replaceWhole(key: SettingsKey, merged: unknown, stored: unknown): unknown {
+  const fields = WHOLE_MAPS[key];
+  if (!fields || !merged || typeof merged !== 'object' || !stored || typeof stored !== 'object') return merged;
+  const out = { ...(merged as Record<string, unknown>) };
+  for (const f of fields) {
+    const v = (stored as Record<string, unknown>)[f];
+    if (v && typeof v === 'object' && !Array.isArray(v)) out[f] = v;
+  }
+  return out;
+}
+
+/**
+ * Values saved by older versions: the MVP stored one apartment checklist as `moderation.checklist`; it is read as
+ * `moderation.checklists.APARTMENT` unless that is already set (migration `assets_categories` converts stored rows).
+ */
+function legacy(key: SettingsKey, stored: unknown): unknown {
+  if (key !== 'moderation' || !stored || typeof stored !== 'object' || Array.isArray(stored)) return stored;
+  const { checklist, ...rest } = stored as Record<string, unknown>;
+  if (!Array.isArray(checklist)) return stored;
+  const checklists = (rest.checklists && typeof rest.checklists === 'object' ? rest.checklists : {}) as Record<string, unknown>;
+  return { ...rest, checklists: { APARTMENT: checklist, ...checklists } };
 }

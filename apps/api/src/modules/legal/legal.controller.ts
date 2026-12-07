@@ -35,7 +35,14 @@ export class LegalController {
   /** Public rules page data: percentages and deadlines always come from platform_settings. */
   @Get('rules')
   async rules() {
-    const [pricing, deadlines] = await Promise.all([this.settings.get('pricing'), this.settings.get('deadlines')]);
-    return { pricing, deadlines, buyerFeeBp: 0 };
+    const [pricing, deadlines, fee, auction] = await Promise.all([
+      this.settings.get('pricing'),
+      this.settings.get('deadlines'),
+      this.settings.get('listingFee'),
+      this.settings.get('auction'),
+    ]);
+    const listingFee = { enabled: fee.enabled, defaultTenge: fee.defaultTenge, byCategory: fee.byCategory };
+    // The descent and the quorum for new lots (each published auction keeps its own values, shown on its page).
+    return { pricing, deadlines, buyerFeeBp: 0, listingFee, auction };
   }
 }

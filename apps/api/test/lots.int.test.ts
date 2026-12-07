@@ -6,29 +6,30 @@ import {
   drain,
   flushRedis,
   loginAs,
+  payListingFee,
   resetDb,
   seedDemo,
   createTestApp,
   type Agent,
   type TestCtx,
 } from './helpers';
+import { DEFAULT_LISTING_FEE, listingFeeAmountTiyn, requiredDocTypes, type AssetCategory } from '@jso/shared';
 import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 
 const CARD = {
-  cadastralNumber: '20:316:100:200',
+  category: 'APARTMENT',
   city: 'Алматы',
   addressFull: 'Алматы, ул. Абая 150, кв. 42',
   addressPublic: 'Бостандыкский р-н, ул. Абая',
-  areaM2: '61,2',
-  rooms: 2,
-  floor: 4,
-  floorsTotal: 12,
+  attrs: { cadastralNumber: '20:316:100:200', areaM2: '61,2', rooms: 2, floor: 4, floorsTotal: 12 },
   proposedBaseTenge: '31000000',
   selfAdvertising: false,
   sourceLang: 'ru',
   title: 'Двухкомнатная квартира на Абая',
   description: 'Квартира с ремонтом, два балкона, школа и парк рядом. Документы готовы.',
 };
+/** The test flat with another cadastral number (another asset). */
+const flat = (cadastralNumber: string) => ({ ...CARD, attrs: { ...CARD.attrs, cadastralNumber } });
 const TEXTS = {
   ru: { title: 'Двухкомнатная квартира на Абая', description: 'Квартира с ремонтом, два балкона.' },
   kk: { title: 'Абай даңғылындағы екі бөлмелі пәтер', description: 'Жөнделген пәтер, екі балкон.' },
@@ -66,7 +67,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     return r.body.id as string;
   }
 
-  async function readyLot(a: Agent, card: Record<string, unknown> = CARD, checkSteps = true) {
+  async function readyLot(a: Agent, card: { category: string } & Record<string, unknown> = CARD, checkSteps = true, payFee = true) {
     const lot = await a.post('/api/v1/seller/lots', card).expect(201);
     expect(lot.body.status).toBe('DRAFT');
     if (checkSteps)
@@ -77,16 +78,31 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     await a
       .post(`/api/v1/seller/lots/${lot.body.id}/files`, { fileId: await upload(a, 'PHOTO', jpeg, 'p.jpg') })
       .expect(201);
+    const required = requiredDocTypes(card.category as AssetCategory);
     if (checkSteps)
       await a
         .post(`/api/v1/seller/lots/${lot.body.id}/submit`)
         .expect(400)
-        .expect((r) => expect(r.body.code).toBe('LOT_DOCUMENTS_REQUIRED'));
-    await a
-      .post(`/api/v1/seller/lots/${lot.body.id}/files`, {
-        fileId: await upload(a, 'OWNERSHIP_DOC', Buffer.from('%PDF-1.4\n%%EOF\n'), 'doc.pdf'),
-      })
-      .expect(201);
+        .expect((r) => expect(r.body).toMatchObject({ code: 'LOT_DOCUMENTS_REQUIRED', details: { missing: required } }));
+    for (const docType of required)
+      await a
+        .post(`/api/v1/seller/lots/${lot.body.id}/files`, {
+          fileId: await upload(a, 'OWNERSHIP_DOC', Buffer.from('%PDF-1.4\n%%EOF\n'), `${docType}.pdf`),
+          docType,
+        })
+        .expect(201);
+    // The last step before moderation: the seller's entry fee (docs/08 §2).
+    if (checkSteps)
+      await a
+        .post(`/api/v1/seller/lots/${lot.body.id}/submit`)
+        .expect(400)
+        .expect((r) =>
+          expect(r.body).toMatchObject({
+            code: 'LISTING_FEE_REQUIRED',
+            details: { amountTiyn: Number(listingFeeAmountTiyn(card.category as AssetCategory, DEFAULT_LISTING_FEE)), status: 'NONE' },
+          }),
+        );
+    if (payFee) await payListingFee(a, lot.body.id);
     return lot.body.id as string;
   }
 
@@ -182,22 +198,23 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
       id: lotId,
       startPriceTenge: 15_900_000,
       depositTiyn: 159_000_000,
-      rooms: 2,
+      category: 'APARTMENT',
       city: 'Алматы',
+      attrs: { areaM2: '61.20', rooms: 2, floor: 4, floorsTotal: 12 },
     });
     expect(cat.body.items.find((x: { id: string }) => x.id === lotId).cover.url).toContain('/api/v1/files/');
 
     await drain(ctx);
     const active = await ctx.prisma.user.count({ where: { status: { not: 'BANNED' } } });
-    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED', lotId } })).toBe(active);
+    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED_DUTCH', lotId } })).toBe(active);
     await drain(ctx); // idempotent
-    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED', lotId } })).toBe(active);
+    expect(await ctx.prisma.notification.count({ where: { type: 'AUCTION_SCHEDULED_DUTCH', lotId } })).toBe(active);
     const n = await (
       await loginAs(ctx, '930909300005', '+77000000021')
     )
       .get('/api/v1/me/notifications')
       .expect(200);
-    expect(n.body.items.some((x: { type: string }) => x.type === 'AUCTION_SCHEDULED')).toBe(true);
+    expect(n.body.items.some((x: { type: string }) => x.type === 'AUCTION_SCHEDULED_DUTCH')).toBe(true);
     expect(await ctx.prisma.auditEvent.count({ where: { action: 'LOT_PUBLISHED', targetId: lotId } })).toBe(
       1,
     );
@@ -238,9 +255,10 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     expect(body).not.toContain('ул. Абая 150');
     expect(body).not.toContain('20:316:100:200');
     expect(cards[0].body.addressPublic).toBeNull(); // hidden by the admin
-    expect(cards[0].body.floor).toBeNull();
-    // fee 2% with own advertising
-    expect((await adm.get(`/api/v1/admin/lots/${lotId}`).expect(200)).body.feePercentBp).toBe(200);
+    expect(cards[0].body.attrs).toEqual({ rooms: 2, areaM2: '61.20' }); // floor hidden, cadastral number private
+    // AT39: the 2% choice is hidden (pricing.selfAdsEnabled = false): the flag is ignored, one 5% fee
+    const view = (await adm.get(`/api/v1/admin/lots/${lotId}`).expect(200)).body;
+    expect(view).toMatchObject({ feePercentBp: 500, selfAdvertising: false, pricing: { selfAdsEnabled: false } });
     // editing translations after publication bumps the card version
     await adm
       .put(`/api/v1/admin/lots/${lotId}/translations`, {
@@ -256,7 +274,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
 
   it('AT23: an active quarantine blocks the flat (by cadastral number); an expired one does not; the attempt is audited', async () => {
     const s = await seller();
-    const blocked = await readyLot(s, { ...CARD, cadastralNumber: DEMO_CADASTRAL.quarantined }, false);
+    const blocked = await readyLot(s, flat(DEMO_CADASTRAL.quarantined), false);
     const r = await s.post(`/api/v1/seller/lots/${blocked}/submit`).expect(409);
     expect(r.body.code).toBe('ASSET_QUARANTINED');
     expect(r.body.details.until).toMatch(/\d{2}\.\d{2}\.\d{4}/);
@@ -265,10 +283,10 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
         where: { action: 'LOT_SUBMIT_REFUSED_QUARANTINE', targetId: blocked },
       }),
     ).toBe(1);
-    const ok = await readyLot(s, { ...CARD, cadastralNumber: DEMO_CADASTRAL.quarantineExpired });
+    const ok = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired));
     await s.post(`/api/v1/seller/lots/${ok}/submit`).expect(200);
-    // re-listing reuses the same asset; a second active lot for the same flat is refused
-    const dup = await readyLot(s, { ...CARD, cadastralNumber: DEMO_CADASTRAL.quarantineExpired });
+    // re-listing reuses the same asset; a second active lot for the same flat is refused (before the entry fee is asked for)
+    const dup = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired), false, false);
     await s
       .post(`/api/v1/seller/lots/${dup}/submit`)
       .expect(409)
@@ -285,7 +303,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     await ctx.prisma.quarantine.create({
       data: {
         assetId: asset.id,
-        cadastralNumber: asset.cadastralNumber,
+        registryKey: asset.registryKey,
         reason: 'test',
         startsAt: ctx.clock.now(),
         endsAt: new Date(ctx.clock.now().getTime() + 86_400_000),
@@ -329,7 +347,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     await agentFor(ctx).get(photo.url).expect(200);
     // another user cannot attach the seller's file to their own lot
     const own = await other
-      .post('/api/v1/seller/lots', { ...CARD, cadastralNumber: '20:316:100:201' })
+      .post('/api/v1/seller/lots', flat('20:316:100:201'))
       .expect(201);
     await other.post(`/api/v1/seller/lots/${own.body.id}/files`, { fileId: photo.id }).expect(404);
     // user session does not open admin routes
@@ -340,7 +358,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     const s = await seller();
     const adm = await admin();
     const publishOne = async (cad: string) => {
-      const id = await readyLot(s, { ...CARD, cadastralNumber: cad });
+      const id = await readyLot(s, flat(cad));
       await s.post(`/api/v1/seller/lots/${id}/submit`).expect(200);
       await prepareForPublish(adm, id);
       await adm
@@ -401,7 +419,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     const me = await d.get('/api/v1/me').expect(200);
     await d.post('/api/v1/me/acting-subject', { subject: me.body.organizations[0].id }).expect(200);
     const lot = await d
-      .post('/api/v1/seller/lots', { ...CARD, cadastralNumber: '20:316:100:400' })
+      .post('/api/v1/seller/lots', flat('20:316:100:400'))
       .expect(201);
     expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lot.body.id } })).sellerOrgId).toBe(
       me.body.organizations[0].id,

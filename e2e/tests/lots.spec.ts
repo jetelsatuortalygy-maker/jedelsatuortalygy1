@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { adminDemoLogin, adminPublish, createAndSubmit, siteLogin } from './helpers';
+import { adminDemoLogin, adminPublish, createAndSubmit, siteLogin, switchLang, useMvpAuctionSettings } from './helpers';
 
 test.describe('stage 3: flats, moderation, catalog', () => {
+  // MVP-style auctions in this file: no descent, applications until the start, quorum 1 (stage 11 defaults are back after it).
+  useMvpAuctionSettings();
+
   test('«Готово»: seller lists a flat → admin publishes at 30 000 000 → catalog shows 15 900 000 with a countdown; users are notified', async ({
     page,
     browser,
@@ -23,10 +26,10 @@ test.describe('stage 3: flats, moderation, catalog', () => {
     await tile.click();
     await expect(page.getByTestId('lot-title')).toHaveText(title);
     await expect(page.getByText('1 590 000')).toBeVisible();
-    await expect(page.getByTestId('countdown')).toBeVisible();
+    await expect(page.getByTestId('dutch-starts-in')).toBeVisible(); // the countdown of the pre-session panel
     await expect(page.getByText('ул. Сатпаева 30')).toHaveCount(0); // full address stays private
 
-    await page.getByTestId('lang-switcher').selectOption('en');
+    await switchLang(page, 'en');
     await expect(page.getByText('Start price', { exact: true }).first()).toBeVisible();
 
     const buyer = await browser.newContext({ locale: 'ru-RU' });

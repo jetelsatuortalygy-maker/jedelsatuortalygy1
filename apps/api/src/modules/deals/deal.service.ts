@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import type { BackupOffer, Deal, Lot, LotTranslation } from '@prisma/client';
+import type { BackupOffer, Deal, Lot, LotTranslation, Prisma } from '@prisma/client';
 import {
   backupOfferDeadline,
   backupOfferMachine,
@@ -12,7 +12,6 @@ import {
   formatTenge,
   formatTiyn,
   formatAlmaty,
-  lotMachine,
   notaryDeadline,
   participationMachine,
   penaltyPostings,
@@ -25,7 +24,6 @@ import {
   DEAL_AWAITING_ANSWER,
   type BackupOfferStatus,
   type DealStatus,
-  type LotStatus,
   type ParticipationStatus,
   type PenaltyPercent,
 } from '@jso/shared';
@@ -38,9 +36,11 @@ import { ClockService } from '../../common/clock/clock.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { SettingsService } from '../../common/settings/settings.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { personSubject, sellerSubject } from '../sanctions/subjects';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService, titleOf } from '../wallet/participation.service';
 import { RefundsService } from '../wallet/refunds.service';
+import { ListingFeeService } from '../wallet/listing-fee.service';
 import { ApprovalsService } from '../security/approvals.service';
 import { ConfirmationService } from './confirmation.service';
 
@@ -58,7 +58,7 @@ const frozenReason = (dealId: string) => `SELLER_SILENT:${dealId}`;
  * The sale after the auction (docs/01 §5): the seller's answer, the notary term, completion, the buyer's default
  * and the offer to the runner-up. Every command is one transaction holding the deal row lock, with "now" read
  * after the lock — an answer and the 72-hour ban can never both happen.
- * Lock order: deal → participation → ledger accounts.
+ * Lock order: deal → lot → entry fee → participation → ledger accounts (the lot and its fee are locked with the deal).
  */
 @Injectable()
 export class DealService implements OnModuleInit {
@@ -75,6 +75,7 @@ export class DealService implements OnModuleInit {
     private readonly notifications: NotificationService,
     private readonly participations: ParticipationService,
     private readonly refunds: RefundsService,
+    private readonly fees: ListingFeeService,
     private readonly confirmations: ConfirmationService,
     private readonly approvals: ApprovalsService,
   ) {}
@@ -104,7 +105,7 @@ export class DealService implements OnModuleInit {
     const rows = await db.$queryRaw<Array<{ id: string }>>`SELECT id FROM deals WHERE id = ${dealId}::uuid FOR UPDATE`;
     if (rows.length === 0) throw new DomainError('DEAL_NOT_FOUND', 404);
     const deal = await db.deal.findUniqueOrThrow({ where: { id: dealId } });
-    const lot = await db.lot.findUniqueOrThrow({ where: { id: deal.lotId }, include: { translations: true } });
+    const { lot } = await this.fees.lock(db, deal.lotId);
     return { ...deal, lot };
   }
 
@@ -241,7 +242,7 @@ export class DealService implements OnModuleInit {
     const to: DealStatus = kind === 'SELLER_REFUSAL' ? 'SELLER_REFUSED' : 'SELLER_BANNED_SILENCE';
     this.move(deal, to);
 
-    const subject = await this.sellerSubject(db, deal);
+    const subject = await sellerSubject(db, deal);
     const dedupeKey = `${kind}:${deal.id}`;
     await db.incident.createMany({
       data: [{ type: kind, dealId: deal.id, subjectType: subject.type, subjectHash: subject.hash, actorUserId: actor?.userId ?? null, dedupeKey, evidenceJson: { lotId: deal.lotId, auctionId: deal.auctionId, priceTenge: deal.priceTenge.toString(), at: now.toISOString() } }],
@@ -256,17 +257,23 @@ export class DealService implements OnModuleInit {
     const deadlines = await this.settings.get('deadlines', db);
     const endsAt = quarantineEnd(now, deadlines);
     await db.quarantine.createMany({
-      data: [{ assetId: asset.id, cadastralNumber: asset.cadastralNumber, incidentId: incident.id, reason: kind, startsAt: now, endsAt }],
+      data: [{ assetId: asset.id, registryKey: asset.registryKey, incidentId: incident.id, reason: kind, startsAt: now, endsAt }],
       skipDuplicates: true,
     });
 
     // Money back: the buyer of this deal and the runner-up still waiting.
     const refunded = await this.refundHeld(db, deal, kind, actor);
+    // The seller's entry fee is kept: a share to the winner, the rest to the platform (docs/08 §2.2).
+    const fee = await this.fees.current(db, deal.lotId);
+    const kept =
+      fee?.status === 'PAID'
+        ? await this.fees.forfeit(db, deal.lot, fee, kind, { actorUserId: actor?.userId ?? null, actingSubject: actor?.actingSubject ?? null, ip: actor?.ip ?? null }, { id: deal.id, buyerUserId: deal.buyerUserId })
+        : null;
     const updated = await db.deal.update({
       where: { id: deal.id },
       data: { status: to, closedAt: now, closedReason: kind, ...(kind === 'SELLER_REFUSAL' ? { sellerRespondedAt: now, sellerRespondedBy: actor?.userId ?? null } : {}) },
     });
-    await this.closeLot(db, deal.lot);
+    await this.fees.closeLot(db, deal.lot, kind);
     await this.unfreezeSeller(db, deal);
     await this.revokeSessions(db, deal.sellerOrgId ? await this.orgMemberIds(db, deal.sellerOrgId) : [deal.sellerUserId]);
     await this.closeTasks(db, deal.id, ['SELLER_SILENT']);
@@ -279,27 +286,21 @@ export class DealService implements OnModuleInit {
       reason: kind,
       ip: actor?.ip ?? null,
       // The representative who pressed the button stays in the journal next to the banned subject (AT06).
-      data: { incidentId: incident.id, bannedSubjectType: subject.type, sellerOrgId: deal.sellerOrgId, sellerUserId: deal.sellerUserId, quarantineUntil: endsAt.toISOString(), refundedParticipations: refunded },
+      data: {
+        incidentId: incident.id,
+        bannedSubjectType: subject.type,
+        sellerOrgId: deal.sellerOrgId,
+        sellerUserId: deal.sellerUserId,
+        quarantineUntil: endsAt.toISOString(),
+        refundedParticipations: refunded,
+        listingFeeKeptTiyn: fee && kept ? fee.amountTiyn.toString() : '0',
+        compensationTiyn: kept ? kept.toBuyer.toString() : '0',
+      },
     });
     const v = this.vars(deal);
     await this.notifications.notify(db, { userId: deal.buyerUserId, type: 'DEAL_SELLER_REFUSED', vars: v, lotId: deal.lotId, dealId: deal.id, dedupeKey: `deal-seller-failed:${deal.id}`, sms: true });
     await this.notifications.notify(db, { userId: deal.sellerUserId, type: 'DEAL_SELLER_BANNED', vars: { ...v, until: formatAlmaty(endsAt) }, lotId: deal.lotId, dealId: deal.id, dedupeKey: `deal-seller-banned:${deal.id}`, sms: true });
     return updated;
-  }
-
-  private async sellerSubject(db: Db, deal: Deal): Promise<{ type: 'IIN' | 'BIN' | 'EDS'; hash: string }> {
-    if (deal.sellerOrgId) {
-      const org = await db.organization.findUniqueOrThrow({ where: { id: deal.sellerOrgId } });
-      return { type: 'BIN', hash: org.binHash };
-    }
-    return this.personSubject(db, deal.sellerUserId);
-  }
-
-  private async personSubject(db: Db, userId: string): Promise<{ type: 'IIN' | 'EDS'; hash: string }> {
-    const person = await db.personProfile.findUniqueOrThrow({ where: { userId } });
-    if (person.iinHash) return { type: 'IIN', hash: person.iinHash };
-    if (person.certSubjectHash) return { type: 'EDS', hash: person.certSubjectHash };
-    throw new DomainError('INTERNAL', 500, { reason: 'SUBJECT_UNKNOWN' });
   }
 
   private async orgMemberIds(db: Db, orgId: string): Promise<string[]> {
@@ -321,12 +322,6 @@ export class DealService implements OnModuleInit {
     });
     for (const p of parts) await this.participations.refundParticipation(db, p.id, reason, { actorUserId: actor?.userId ?? null, ip: actor?.ip ?? null });
     return parts.map((p) => p.id);
-  }
-
-  private async closeLot(db: Db, lot: Lot): Promise<void> {
-    if (lot.status === 'CLOSED') return;
-    lotMachine.assertTransition(lot.status as LotStatus, 'CLOSED');
-    await db.lot.update({ where: { id: lot.id }, data: { status: 'CLOSED', closedAt: this.clock.now() } });
   }
 
   // ───────────────────────── timers ─────────────────────────
@@ -645,7 +640,7 @@ export class DealService implements OnModuleInit {
     // Ban of the buyer: the person, or the company they bid for.
     const subject = part.actingOrgId
       ? { type: 'BIN' as const, hash: (await db.organization.findUniqueOrThrow({ where: { id: part.actingOrgId } })).binHash }
-      : await this.personSubject(db, deal.buyerUserId);
+      : await personSubject(db, deal.buyerUserId);
     const dedupeKey = `BUYER_DEFAULT:${deal.id}`;
     await db.incident.createMany({
       data: [{ type: 'BUYER_DEFAULT', dealId: deal.id, subjectType: subject.type, subjectHash: subject.hash, actorUserId: d.approvedBy, dedupeKey, evidenceJson: { percent: d.percent, reason: d.reason, reviewReason: deal.reviewReason, approvalId: d.approvalId } }],
@@ -691,24 +686,44 @@ export class DealService implements OnModuleInit {
       if (deposit <= 0n || deposit !== deal.depositTiyn) throw new DomainError('LEDGER_RULE_VIOLATED', 500, { rule: 'DEAL_DEPOSIT_MISMATCH' });
       const feeBp = deal.lot.feePercentBp;
       const fee = dealFee(deal.priceTenge, feeBp);
-      const s = settleFee(deposit, fee);
+      // The seller's entry fee is counted towards the fee in the same entry (docs/08 §2.3).
+      const entryFee = await this.fees.current(db, deal.lotId);
+      const listing = entryFee?.status === 'PAID' ? { feeId: entryFee.id, amountTiyn: entryFee.amountTiyn } : undefined;
+      if (listing) {
+        const heldFee = await this.ledger.holdBalance(db, deal.sellerUserId, listing.feeId);
+        if (entryFee?.userId !== deal.sellerUserId || heldFee !== listing.amountTiyn) throw new DomainError('LEDGER_RULE_VIOLATED', 500, { rule: 'LISTING_FEE_HOLD_MISMATCH' });
+      }
+      const s = settleFee(deposit, fee, listing?.amountTiyn ?? 0n);
       const posted = await this.ledger.post(db, {
         type: 'FEE_CHARGE',
         refType: 'deal',
         refId: deal.id,
         idempotencyKey: `deal-complete:${deal.id}`,
         createdBy: adminId,
-        memo: `FEE ${feeBp}bp`,
-        postings: completionPostings(deal.sellerUserId, deal.id, deposit, fee),
+        memo: listing ? `FEE ${feeBp}bp, LISTING_FEE ${listing.amountTiyn}` : `FEE ${feeBp}bp`,
+        postings: completionPostings(deal.sellerUserId, deal.id, deposit, fee, listing),
       });
+      if (entryFee && listing) await this.fees.markApplied(db, entryFee, deal.id, posted.entryId);
       const updated = await db.deal.update({
         where: { id: deal.id },
-        data: { status: 'COMPLETED', feeBp, feeTiyn: fee, feeDebtTiyn: s.sellerDebt, adminReviewedBy: adminId, adminReviewedAt: now, adminReviewNote: note, closedAt: now, closedReason: 'COMPLETED' },
+        data: {
+          status: 'COMPLETED',
+          feeBp,
+          feeTiyn: fee,
+          feeDebtTiyn: s.sellerDebt,
+          listingFeeAppliedTiyn: s.feeFromListing,
+          listingFeeReturnedTiyn: s.listingReturned,
+          adminReviewedBy: adminId,
+          adminReviewedAt: now,
+          adminReviewNote: note,
+          closedAt: now,
+          closedReason: 'COMPLETED',
+        },
       });
       // The runner-up was waiting in case this deal failed: now the deposit goes back.
       const runnerUps = await db.participation.findMany({ where: { auctionId: deal.auctionId, status: 'HELD_RUNNER_UP' }, select: { id: true } });
       for (const p of runnerUps) await this.participations.refundParticipation(db, p.id, 'DEAL_COMPLETED', { actorUserId: adminId, ip });
-      await this.closeLot(db, deal.lot);
+      await this.fees.closeLot(db, deal.lot, 'DEAL_COMPLETED', { actorUserId: adminId, ip });
       await this.closeTasks(db, deal.id, ['FINAL_REVIEW'], adminId);
       if (s.sellerDebt > 0n) await this.openTask(db, 'FEE_DEBT', updated);
       await this.audit.record(db, {
@@ -718,19 +733,42 @@ export class DealService implements OnModuleInit {
         targetId: deal.id,
         reason: note,
         ip,
-        data: { feeBp, feeTiyn: fee.toString(), depositTiyn: deposit.toString(), sellerReleasedTiyn: s.sellerReleased.toString(), feeDebtTiyn: s.sellerDebt.toString(), entryId: posted.entryId, runnerUpRefunded: runnerUps.map((p) => p.id) },
+        data: {
+          feeBp,
+          feeTiyn: fee.toString(),
+          depositTiyn: deposit.toString(),
+          listingFeeTiyn: (listing?.amountTiyn ?? 0n).toString(),
+          feeFromListingTiyn: s.feeFromListing.toString(),
+          feeFromDepositTiyn: s.feeFromDeposit.toString(),
+          sellerReleasedTiyn: (s.sellerReleased + s.listingReturned).toString(),
+          feeDebtTiyn: s.sellerDebt.toString(),
+          entryId: posted.entryId,
+          runnerUpRefunded: runnerUps.map((p) => p.id),
+        },
       });
       const v = this.vars(deal);
+      const released = s.sellerReleased + s.listingReturned;
       await this.notifications.notify(db, { userId: deal.buyerUserId, type: 'DEAL_COMPLETED', vars: v, lotId: deal.lotId, dealId: deal.id, dedupeKey: `deal-completed:${deal.id}` });
       await this.notifications.notify(db, {
         userId: deal.sellerUserId,
         type: s.sellerDebt > 0n ? 'DEAL_COMPLETED_FEE_DEBT' : 'DEAL_COMPLETED_SELLER',
-        vars: { ...v, amount: formatTiyn(s.sellerDebt > 0n ? s.sellerDebt : s.sellerReleased), fee: formatTiyn(fee) },
+        vars: { ...v, amount: formatTiyn(s.sellerDebt > 0n ? s.sellerDebt : released), fee: formatTiyn(fee) },
         lotId: deal.lotId,
         dealId: deal.id,
         dedupeKey: `deal-completed-seller:${deal.id}`,
         sms: true,
       });
+      if (listing) {
+        // The breakdown: «Комиссия 5%: X. Из взноса: A, из задатка: B. К выводу: C».
+        await this.notifications.notify(db, {
+          userId: deal.sellerUserId,
+          type: 'LISTING_FEE_APPLIED',
+          vars: { ...v, fee: formatTiyn(fee), fromListing: formatTiyn(s.feeFromListing), fromDeposit: formatTiyn(s.feeFromDeposit), amount: formatTiyn(released) },
+          lotId: deal.lotId,
+          dealId: deal.id,
+          dedupeKey: `listing-fee-applied:${deal.id}`,
+        });
+      }
       return updated;
     });
   }
@@ -843,6 +881,10 @@ export class DealService implements OnModuleInit {
   /** Declined or expired: no penalty (they did not win), the deposit goes back, the flat returns to moderation (AT09). */
   private async closeOffer(offerId: string, to: 'DECLINED' | 'EXPIRED', actor: Actor | null): Promise<boolean> {
     return this.tx.run(async (db) => {
+      // Lock order lot → fee → offer (as under a deal lock): the re-listing below moves the entry fee.
+      const head = await db.backupOffer.findUnique({ where: { id: offerId }, select: { lotId: true } });
+      if (!head) throw new DomainError('NOT_FOUND', 404);
+      const { lot } = await this.fees.lock(db, head.lotId);
       const offer = await this.lockOffer(db, offerId);
       if (actor && offer.userId !== actor.userId) throw new DomainError('NOT_FOUND', 404);
       const now = this.clock.now();
@@ -855,7 +897,6 @@ export class DealService implements OnModuleInit {
       await db.backupOffer.update({ where: { id: offer.id }, data: { status: to, respondedAt: now } });
       await this.participations.refundParticipation(db, offer.participationId, to === 'DECLINED' ? 'BACKUP_DECLINED' : 'BACKUP_EXPIRED', { actorUserId: actor?.userId ?? null, ip: actor?.ip ?? null });
       await this.audit.record(db, { actorUserId: actor?.userId ?? null, action: to === 'DECLINED' ? 'BACKUP_OFFER_DECLINED' : 'BACKUP_OFFER_EXPIRED', targetType: 'deal', targetId: offer.dealIdPrev, ip: actor?.ip ?? null, data: { offerId: offer.id } });
-      const lot = await db.lot.findUniqueOrThrow({ where: { id: offer.lotId }, include: { translations: true } });
       await this.relist(db, lot, to === 'DECLINED' ? 'BACKUP_DECLINED' : 'BACKUP_EXPIRED');
       return true;
     });
@@ -866,13 +907,23 @@ export class DealService implements OnModuleInit {
    * flat goes to moderation (`SUBMITTED`) with the same card, photos and documents.
    */
   private async relist(db: Db, lot: Lot & { translations: LotTranslation[] }, reason: string): Promise<void> {
-    await this.closeLot(db, lot);
+    // The caller holds the lot and fee locks; the paid entry fee moves to the new lot (docs/08 §2.2).
+    const fee = await this.fees.current(db, lot.id);
+    await this.fees.closeLot(db, lot, reason, {}, { keepPaidFee: true });
     const now = this.clock.now();
     const next = await db.lot.create({
       data: {
         assetId: lot.assetId,
+        // The new sale cycle starts with the same card (a copy: later edits never touch the closed lot).
+        category: lot.category,
+        city: lot.city,
+        addressFull: lot.addressFull,
+        addressPublic: lot.addressPublic,
+        attrs: lot.attrs as Prisma.InputJsonValue,
         sellerUserId: lot.sellerUserId,
         sellerOrgId: lot.sellerOrgId,
+        // Stage 12 (guide §8): the sale basis is part of the card and moves with it.
+        saleBasis: lot.saleBasis,
         status: 'SUBMITTED',
         proposedBaseTenge: lot.approvedBaseTenge ?? lot.proposedBaseTenge,
         selfAdvertising: lot.selfAdvertising,
@@ -885,7 +936,8 @@ export class DealService implements OnModuleInit {
       },
     });
     await db.file.updateMany({ where: { lotId: lot.id, kind: { in: ['PHOTO', 'OWNERSHIP_DOC', 'OTHER'] }, status: 'READY' }, data: { lotId: next.id } });
-    await this.audit.record(db, { action: 'LOT_RELISTED', targetType: 'lot', targetId: next.id, reason, data: { previousLotId: lot.id } });
+    const moved = await this.fees.transfer(db, fee, next, reason);
+    await this.audit.record(db, { action: 'LOT_RELISTED', targetType: 'lot', targetId: next.id, reason, data: { previousLotId: lot.id, listingFeeId: moved?.id ?? null, listingFeeStatus: moved?.status ?? null } });
     await this.notifications.notify(db, { userId: lot.sellerUserId, type: 'LOT_RELISTED', vars: { title: titleOf(lot.translations) }, lotId: next.id, dedupeKey: `lot-relisted:${lot.id}` });
   }
 

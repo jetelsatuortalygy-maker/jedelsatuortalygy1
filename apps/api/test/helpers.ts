@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { INestApplication, Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -158,4 +159,46 @@ export async function adminLogin(ctx: TestCtx, iin: string): Promise<Agent> {
   const v = await a.post('/api/v1/admin/auth/verify', { iin, code: '000000' }).expect(200);
   await a.post('/api/v1/admin/auth/mfa', { mfaToken: v.body.mfaToken, totp: '000000' }).expect(200);
   return a;
+}
+
+/**
+ * Pays the seller's entry fee of a draft through the payment simulator (docs/08 §2) — the fast way for tests that
+ * need a lot in moderation. The fee is never switched off globally in tests. Returns the payment id (null: waived).
+ */
+export async function payListingFee(seller: Agent, lotId: string): Promise<string | null> {
+  const r = await seller.post(`/api/v1/lots/${lotId}/listing-fee/pay`, {}, { 'Idempotency-Key': randomUUID() }).expect(200);
+  if (!r.body.redirectUrl) return null;
+  const simId = String(r.body.redirectUrl).split('/').pop();
+  await seller.post(`/api/v1/demo/pay/${simId}`, { action: 'success' }).expect(200);
+  return r.body.paymentId as string;
+}
+
+// ─────────── stage 11 helpers ───────────
+import { DEFAULT_AUCTION_SETTINGS } from '@jso/shared';
+import type { Prisma } from '@prisma/client';
+
+/**
+ * The MVP set-up of one test file (guide §9): applications stop at the start, no descent, quorum 1. Production
+ * defaults stay as they are; a file opts in by calling this after `resetDb` (the settings live in the database).
+ */
+export async function mvpSettings(ctx: TestCtx): Promise<void> {
+  await ctx.app.get(SettingsService).set(ctx.prisma, 'auction', { ...DEFAULT_AUCTION_SETTINGS, quorumMin: 1, dutchEnabled: false }, null);
+}
+
+/**
+ * Turns a seeded auction into an MVP one for the file's scenario: the session starts at `startsAt` (default — in one
+ * second), applications stop at the start, no descent, quorum 1.
+ */
+export async function mvpAuction(
+  ctx: TestCtx,
+  auctionId: string,
+  o: { startsAt?: Date; windowMs?: number; data?: Prisma.AuctionUpdateInput } = {},
+): Promise<{ startsAt: Date; firstBidDeadlineAt: Date }> {
+  const startsAt = o.startsAt ?? new Date(ctx.clock.now().getTime() + 1000);
+  const firstBidDeadlineAt = new Date(startsAt.getTime() + (o.windowMs ?? 30 * 60_000));
+  await ctx.prisma.auction.update({
+    where: { id: auctionId },
+    data: { status: 'SCHEDULED', startsAt, firstBidDeadlineAt, admissionClosesAt: startsAt, dutchStartsAt: null, dutchSteps: null, quorumMin: 1, ...o.data },
+  });
+  return { startsAt, firstBidDeadlineAt };
 }

@@ -1,22 +1,40 @@
+import type { AssetCategory, SaleBasis } from '@jso/shared';
+import type { AuctionStatus } from '@jso/ui';
+
 export interface AuctionView {
   id: string;
-  status: 'SCHEDULED' | 'WAIT_FIRST_BID' | 'ACTIVE' | 'PAUSED' | 'FINISHED' | 'UNSOLD' | 'WITHDRAWN';
+  status: AuctionStatus;
+  /** Start of the live session. */
   startsAt: string;
   firstBidDeadlineAt: string;
   endsAt: string | null;
+  basePriceTenge: number;
   startPriceTenge: number;
   currentPriceTenge: number | null;
   bidsCount: number;
   cancelReason: string | null;
+  /** Stop of applications (stage 11). */
+  admissionClosesAt: string;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutchFixed: { priceTenge: number; at: string } | null;
+  quorumMin: number;
+  admittedCount: number | null;
 }
 
+/** Public part of a card: private attributes and the ones the moderator hid are absent from `attrs`. */
 export interface PublicFields {
+  category: AssetCategory;
   city: string | null;
   addressPublic: string | null;
-  areaM2: string | null;
-  rooms: number | null;
-  floor: number | null;
-  floorsTotal: number | null;
+  attrs: Record<string, unknown>;
+  /** Stage 12: basis of the sale; the bank's name is public, any other seller stays anonymous (`null`). */
+  saleBasis?: SaleBasis;
+  seller?: PublicSeller | null;
+}
+
+export interface PublicSeller {
+  kind: 'BANK';
+  name: string;
 }
 
 export interface CatalogItem extends PublicFields {
@@ -46,6 +64,8 @@ export interface LotCard extends PublicFields {
 export interface FileRef {
   id: string;
   kind: string;
+  /** Document type from `ASSET_DOCS[category]`; null for photos. */
+  docType: string | null;
   name: string;
   mime: string;
   url: string;
@@ -55,14 +75,12 @@ export interface FileRef {
 export interface SellerLot {
   id: string;
   status: string;
-  cadastralNumber: string;
+  category: AssetCategory;
   city: string;
   addressFull: string;
   addressPublic: string;
-  areaM2: string;
-  rooms: number;
-  floor: number;
-  floorsTotal: number;
+  /** Every attribute of the card, private ones too (the seller's own lot). */
+  attrs: Record<string, unknown>;
   proposedBaseTenge: number;
   approvedBaseTenge: number | null;
   startPriceTenge: number | null;
@@ -75,21 +93,69 @@ export interface SellerLot {
   rejectionReason: string | null;
   withdrawRequestedAt: string | null;
   auction: AuctionView | null;
+  /** Required document types without a file yet. */
+  missingDocs: string[];
   files: FileRef[];
+  listingFee: ListingFeeView;
+  /** Stage 12: basis of the sale, the lot's document types (category + basis), the organization it is sold for. */
+  saleBasis: SaleBasis;
+  docTypes: Array<{ type: string; required: boolean }>;
+  sellerOrgId: string | null;
+}
+
+/** The seller's entry fee of a lot (docs/08 §2). */
+export interface ListingFeeView {
+  id: string | null;
+  /** The lot needs a fee: false when waived or not charged by the settings. */
+  required: boolean;
+  amountTiyn: number;
+  status: 'NONE' | 'PENDING' | 'PAID' | 'WAIVED' | 'REFUNDED' | 'APPLIED' | 'FORFEITED' | 'TRANSFERRED';
+  payable: boolean;
+  refundable: boolean;
+  waiveReason: string | null;
+  paidAt: string | null;
+  settledAt: string | null;
+  settleReason: string | null;
+  compensationTiyn: number;
+  carriedFromLotId: string | null;
+  payment: { id: string; status: string; redirectUrl: string | null } | null;
+  refund: { id: string; status: string; amountTiyn: number } | null;
+}
+
+/** GET /rules: the platform's public numbers (always from the settings, never hardcoded). */
+export interface PublicRules {
+  pricing: { startPriceBp: number; bidStepBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number; selfAdsEnabled: boolean };
+  deadlines: { sellerAnswerHours: number; sellerBanHours: number; notaryDays: number; quarantineMonths: number; bidTimerSeconds: number };
+  buyerFeeBp: number;
+  listingFee: { enabled: boolean; defaultTenge: number; byCategory: Partial<Record<AssetCategory, number>> };
+  /** Defaults for new lots: quorum, descent steps, the stop of applications (hours before the session). */
+  auction: { quorumMin: number; dutchEnabled: boolean; dutchSteps: number; admissionStopHours: number };
 }
 
 export interface SellerLotRow {
   id: string;
   status: string;
   title: string;
+  category: AssetCategory;
   city: string;
-  rooms: number;
-  areaM2: string;
+  attrs: Record<string, unknown>;
   proposedBaseTenge: number;
   startPriceTenge: number | null;
   rejectionReason: string | null;
   auction: AuctionView | null;
   updatedAt: string;
+  saleBasis?: SaleBasis;
+  sellerOrgId?: string | null;
+}
+
+/** GET /me/seller/portfolio — the summary of an organization's lots (stage 12). */
+export interface SellerPortfolio {
+  organization: { id: string; name: string; kind: 'COMPANY' | 'BANK' };
+  byStatus: Record<string, number>;
+  baseTotalTenge: number;
+  soldTotalTenge: number;
+  soldCount: number;
+  dealsOpen: number;
 }
 
 export interface ParticipationView {
@@ -110,6 +176,11 @@ export interface ParticipationState {
   auctionStatus: string;
   depositTiyn: number;
   admissionOpen: boolean;
+  /** Stop of applications; the descent goes on until it (stage 11). */
+  admissionClosesAt: string;
+  dutch: boolean;
+  quorumMin: number;
+  startPriceTenge: number;
   blocked: string | null;
   documents: Array<{ type: string; version: number; title: string }>;
   participation: ParticipationView | null;
@@ -122,6 +193,7 @@ export interface MyParticipation extends ParticipationView {
   lotId: string;
   lotTitle: string;
   startsAt: string;
+  admissionClosesAt: string;
   auctionStatus: string;
   refundStatus: string | null;
 }
@@ -136,7 +208,7 @@ export interface WalletEntries {
   total: number;
   page: number;
   pageSize: number;
-  items: Array<{ id: string; at: string; type: string; account: string; amountTiyn: number; lotId: string | null; lotTitle: string; refundStatus: string | null }>;
+  items: Array<{ id: string; at: string; type: string; account: string; amountTiyn: number; lotId: string | null; lotTitle: string; refundStatus: string | null; kind: string | null }>;
 }
 
 // ───────── stage 6: deals ─────────
@@ -157,6 +229,8 @@ export interface DealBase {
   lotId: string;
   auctionId: string;
   lotTitle: string;
+  /** Labels of the formalization step: notary for real estate, «оформление сделки» for other assets. */
+  category: AssetCategory;
   city: string;
   addressPublic: string;
   priceTenge: number;
@@ -171,6 +245,9 @@ export interface DealBase {
   reviewReason: string | null;
   sellerConfirmed: boolean;
   buyerConfirmed: boolean;
+  /** Stage 12: the basis of the sale and the bank that sells (its name is public). */
+  saleBasis?: SaleBasis;
+  sellerBank?: string | null;
 }
 
 export interface BackupOfferView {
@@ -195,10 +272,18 @@ export interface DealView extends DealBase {
     depositTiyn: number | null;
     feeBp: number;
     feeTiyn: number;
+    /** The seller's entry fee counted towards the fee and how the fee splits (seller only). */
+    listingFeeTiyn: number | null;
+    feeFromListingTiyn: number | null;
+    feeFromDepositTiyn: number | null;
+    listingReturnedTiyn: number | null;
     sellerNetTiyn: number | null;
     feeDebtTiyn: number | null;
     feeDebtPaid: boolean;
     remainderTiyn: number | null;
+    /** The seller refused or stayed silent: the entry fee kept (seller) and the winner's compensation (buyer). */
+    listingFeeForfeitedTiyn: number | null;
+    compensationTiyn: number | null;
   };
   counterparty: { fullName: string; phone: string | null; company: string | null } | null;
   sellerFrozen: boolean;

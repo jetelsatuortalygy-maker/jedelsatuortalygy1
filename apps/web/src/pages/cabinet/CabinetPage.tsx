@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { NavLink, useNavigate } from 'react-router-dom';
+import { NavLink, useNavigate, useSearchParams } from 'react-router-dom';
 import { PhoneChangeDialog } from './PhoneChange';
 import { useTranslation } from 'react-i18next';
 import {
@@ -34,7 +34,6 @@ export function CabinetPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('auth.cabinet.title')}</PageTitle>
-      <CabinetNav />
       {me.status !== 'ACTIVE' && (
         <Alert tone={me.status === 'BANNED' ? 'red' : 'yellow'} title={t(`auth.status.user.${me.status}`)}>
           {me.frozenReason?.startsWith('SELLER_SILENT:') ? (
@@ -149,7 +148,10 @@ function CompaniesCard({ me }: { me: MeView }) {
   const { t } = useTranslation();
   const errText = useErrorText();
   const qc = useQueryClient();
+  // Registration through the «Банк» card lands here with `?addBank=1`: the bank box is ticked already.
+  const [params] = useSearchParams();
   const [bin, setBin] = useState('');
+  const [asBank, setAsBank] = useState(params.get('addBank') === '1');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['me'] });
@@ -158,8 +160,9 @@ function CompaniesCard({ me }: { me: MeView }) {
     setErr(null);
     setBusy(true);
     try {
-      await api.post('/organizations', { bin });
+      await api.post('/organizations', { bin, ...(asBank ? { bank: true } : {}) });
       setBin('');
+      setAsBank(false);
       await refresh();
     } catch (x) {
       setErr(errText(x));
@@ -183,9 +186,21 @@ function CompaniesCard({ me }: { me: MeView }) {
                   {t('auth.cabinet.bin')} {o.maskedBin} · {t(`auth.status.role.${o.role}`)}
                 </div>
               </div>
-              <Badge tone={memberTone[o.status as keyof typeof memberTone] ?? 'gray'}>
-                {t(`auth.status.member.${o.status}`)}
-              </Badge>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {o.kind === 'BANK' && (
+                  <Badge tone="blue">
+                    <span data-testid="org-bank">{t('bank.cabinet.accredited')}</span>
+                  </Badge>
+                )}
+                {o.kind !== 'BANK' && o.bankRequested && (
+                  <Badge tone="yellow">
+                    <span data-testid="org-bank-pending">{t('bank.cabinet.pending')}</span>
+                  </Badge>
+                )}
+                <Badge tone={memberTone[o.status as keyof typeof memberTone] ?? 'gray'}>
+                  {t(`auth.status.member.${o.status}`)}
+                </Badge>
+              </div>
             </div>
             {o.decisionReason && o.status === 'REJECTED' && (
               <p className="mt-2 text-sm text-red-700">{o.decisionReason}</p>
@@ -212,6 +227,13 @@ function CompaniesCard({ me }: { me: MeView }) {
           +
         </Button>
       </form>
+      <label className="mt-2 flex items-start gap-2 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={asBank} onChange={(e) => setAsBank(e.target.checked)} data-testid="org-is-bank" />
+        <span>
+          <span className="font-medium">{t('bank.cabinet.isBank')}</span>
+          <span className="block text-xs text-slate-500">{t('bank.cabinet.isBankHint')}</span>
+        </span>
+      </label>
       {err && (
         <div className="mt-2">
           <Alert tone="red">{err}</Alert>
@@ -378,30 +400,3 @@ function NotificationsCard() {
 }
 
 /** Sections of the cabinet: flats for sale, auctions the user takes part in, the wallet. */
-export function CabinetNav() {
-  const { t } = useTranslation();
-  const items = [
-    { to: '/cabinet', label: t('common.nav.cabinet'), id: 'cabinet' },
-    { to: '/cabinet/lots', label: t('common.nav.myLots'), id: 'lots' },
-    { to: '/cabinet/participations', label: t('common.nav.participations'), id: 'participations' },
-    { to: '/cabinet/deals', label: t('common.nav.deals'), id: 'deals' },
-    { to: '/cabinet/wallet', label: t('common.nav.wallet'), id: 'wallet' },
-  ];
-  return (
-    <nav className="-mt-1 mb-4 flex gap-1 overflow-x-auto border-b border-slate-200" data-testid="cabinet-nav">
-      {items.map((i) => (
-        <NavLink
-          key={i.id}
-          to={i.to}
-          end
-          data-testid={`cabinet-nav-${i.id}`}
-          className={({ isActive }) =>
-            `whitespace-nowrap border-b-2 px-3 py-2 text-sm ${isActive ? 'border-brand-600 font-medium text-brand-700' : 'border-transparent text-slate-600 hover:text-slate-900'}`
-          }
-        >
-          {i.label}
-        </NavLink>
-      ))}
-    </nav>
-  );
-}

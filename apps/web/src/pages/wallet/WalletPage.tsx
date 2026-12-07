@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Money, PageTitle, Table, Td, cx, currentLang, formatDateTime } from '@jso/ui';
 import { api } from '../../lib/api';
 import type { MyParticipation, WalletEntries, WalletView } from '../../lib/types';
-import { CabinetNav } from '../cabinet/CabinetPage';
 import { PayoutSection, payoutTone } from './PayoutSection';
 
 export const partTone = (s: string) =>
@@ -28,7 +27,6 @@ export function WalletPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('wallet.page.title')}</PageTitle>
-      <CabinetNav />
       <div className="grid gap-3 sm:grid-cols-2 [&>*]:min-w-0">
         <Card>
           <div className="text-sm text-slate-500">{t('wallet.page.available')}</div>
@@ -53,9 +51,11 @@ export function WalletPage() {
           {(w.data?.holds ?? []).map((x) => (
             <li key={x.holdRef} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <div className="min-w-0">
-                <div className="text-slate-500">{t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : x.kind === 'PAYOUT' ? 'security.payout.holdLabel' : 'wallet.page.holdParticipation')}</div>
+                <div className="text-slate-500">
+                  {t(x.kind === 'DEAL' ? 'wallet.page.holdDeal' : x.kind === 'PAYOUT' ? 'security.payout.holdLabel' : x.kind === 'LISTING_FEE' ? 'fee.holdLabel' : 'wallet.page.holdParticipation')}
+                </div>
                 {x.lotId ? (
-                  <Link to={`/lots/${x.lotId}`} className="font-medium text-brand-700">
+                  <Link to={x.kind === 'LISTING_FEE' ? `/cabinet/lots/${x.lotId}` : `/lots/${x.lotId}`} className="font-medium text-brand-700">
                     {x.lotTitle}
                   </Link>
                 ) : (
@@ -68,6 +68,8 @@ export function WalletPage() {
                     <Badge tone="blue">{t(`deal.status.${x.status}`)}</Badge>
                   ) : x.kind === 'PAYOUT' ? (
                     <Badge tone={payoutTone(x.status)}>{t(`security.payoutStatus.${x.status}`)}</Badge>
+                  ) : x.kind === 'LISTING_FEE' ? (
+                    <Badge tone="green">{t(`fee.state.${x.status}`)}</Badge>
                   ) : (
                     <Badge tone={partTone(x.status)}>{t(`wallet.participationStatus.${x.status}`)}</Badge>
                   ))}
@@ -86,10 +88,10 @@ export function WalletPage() {
           {(h.data?.items ?? []).map((e) => (
             <tr key={e.id} data-testid="wallet-entry">
               <Td className="whitespace-nowrap">{formatDateTime(e.at)}</Td>
-              <Td>{t(`wallet.entryType.${e.type}`)}</Td>
+              <Td>{e.type === 'LISTING_FEE_FORFEIT' && e.amountTiyn > 0 ? t('fee.compensationEntry') : t(`wallet.entryType.${e.type}`)}</Td>
               <Td>
                 {e.lotId ? (
-                  <Link to={`/lots/${e.lotId}`} className="text-brand-700">
+                  <Link to={e.kind === 'LISTING_FEE' && e.type !== 'LISTING_FEE_FORFEIT' ? `/cabinet/lots/${e.lotId}` : `/lots/${e.lotId}`} className="text-brand-700">
                     {e.lotTitle}
                   </Link>
                 ) : (
@@ -136,11 +138,11 @@ export function ParticipationsPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('wallet.parts.title')}</PageTitle>
-      <CabinetNav />
       {q.data?.length === 0 && <Card>{t('wallet.parts.empty')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="my-participations">
         {(q.data ?? []).map((p) => (
-          <Link key={p.id} to={p.pseudonymNo && p.auctionStatus !== 'SCHEDULED' ? `/lots/${p.lotId}/auction` : `/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400">
+          // An admitted buyer goes to the auction screen: on the descent that is where the price is fixed (stage 11).
+          <Link key={p.id} to={p.pseudonymNo ? `/lots/${p.lotId}/auction` : `/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400" data-testid="my-participation">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 font-medium">{p.lotTitle}</div>
               <Badge tone={partTone(p.status)}>{t(`wallet.participationStatus.${p.status}`)}</Badge>
@@ -148,6 +150,9 @@ export function ParticipationsPage() {
             <div className="mt-1 text-sm text-slate-600">
               {t('wallet.parts.colAuction')}: {formatDateTime(p.startsAt)} · {t(`lots.auctionStatus.${p.auctionStatus}`)}
             </div>
+            {(p.auctionStatus === 'SCHEDULED' || p.auctionStatus === 'DUTCH') && (
+              <div className="mt-0.5 text-xs text-slate-500">{t('dutch.admissionUntil', { when: formatDateTime(p.admissionClosesAt) })}</div>
+            )}
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
               <span>
                 {t('wallet.parts.colDeposit')}: <Money tiyn={p.depositTiyn} className="font-semibold" />

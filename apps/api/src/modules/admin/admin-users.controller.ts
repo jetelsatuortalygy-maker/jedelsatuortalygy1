@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { isValidBin, isValidIin } from '@jso/shared';
+import { adminOrganizationsQuerySchema, bankAccreditSchema, bankRevokeSchema, isValidBin, isValidIin } from '@jso/shared';
 import { AdminAuth, CurrentAuth } from '../../common/auth/auth.decorators';
 import { Client } from '../../common/http/client';
 import type { AuthContext } from '../../common/http/request-context';
@@ -92,7 +92,7 @@ export class AdminUsersController {
       lang: u.lang,
       createdAt: u.createdAt,
       phones: u.phones.map((p) => ({ id: p.id, masked: maskPhone(this.crypto.decrypt(p.phoneEnc)), isPrimary: p.isPrimary, verifiedAt: p.verifiedAt })),
-      organizations: u.memberships.map((m) => ({ memberId: m.id, orgId: m.orgId, name: m.org.name, role: m.role, status: m.status, validUntil: m.validUntil })),
+      organizations: u.memberships.map((m) => ({ memberId: m.id, orgId: m.orgId, name: m.org.name, kind: m.org.kind, role: m.role, status: m.status, validUntil: m.validUntil })),
       consents: u.consents.map((c) => ({ type: c.documentType, version: c.version, lang: c.lang, acceptedAt: c.acceptedAt })),
       sessions: u.sessions.map((s) => ({ id: s.id, kind: s.kind, ip: s.ip, userAgent: s.userAgent, lastSeenAt: s.lastSeenAt })),
       verifications: verifications.map((v) => ({ id: v.id, kind: v.kind, status: v.status, provider: v.provider, errorCode: v.errorCode, createdAt: v.createdAt })),
@@ -125,7 +125,7 @@ export class AdminUsersController {
     });
     return rows.map((m) => ({
       memberId: m.id,
-      org: { id: m.org.id, name: m.org.name, maskedBin: maskIin(this.crypto.decrypt(m.org.binEnc)), directorName: m.org.directorName },
+      org: { id: m.org.id, name: m.org.name, maskedBin: maskIin(this.crypto.decrypt(m.org.binEnc)), directorName: m.org.directorName, kind: m.org.kind },
       user: { id: m.userId, fullName: m.user.person?.fullName ?? '—' },
       role: m.role,
       status: m.status,
@@ -146,6 +146,33 @@ export class AdminUsersController {
   @HttpCode(200)
   reject(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() client: ClientInfo) {
     return this.orgs.decide(auth.userId, id, false, reasonSchema.parse(body).reason, client.ip);
+  }
+
+  // ─────────── organizations and banks (stage 12) ───────────
+
+  /** Organizations: the «Банки» tab (`kind=BANK`), search by name or exact БИН. */
+  @Get('organizations')
+  organizations(@Query() q: unknown) {
+    return this.orgs.adminList(adminOrganizationsQuerySchema.parse(q));
+  }
+
+  @Get('organizations/:id')
+  organization(@Param('id', ParseUUIDPipe) id: string) {
+    return this.orgs.adminCard(id);
+  }
+
+  /** «Аккредитовать как банк»: licence number and reason; audited, the organization's members are notified. */
+  @Post('organizations/:id/bank')
+  @HttpCode(200)
+  accreditBank(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() client: ClientInfo) {
+    const dto = bankAccreditSchema.parse(body);
+    return this.orgs.accreditBank(auth.userId, id, dto.licenseNo, dto.reason, client.ip);
+  }
+
+  /** «Снять статус банка» with a reason; refused while the bank has open pledged or bank-owned lots. */
+  @Delete('organizations/:id/bank')
+  revokeBank(@CurrentAuth() auth: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Client() client: ClientInfo) {
+    return this.orgs.revokeBank(auth.userId, id, bankRevokeSchema.parse(body).reason, client.ip);
   }
 
   // ─────────── verifications journal ───────────

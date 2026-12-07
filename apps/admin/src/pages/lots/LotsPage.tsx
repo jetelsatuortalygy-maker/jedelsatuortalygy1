@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Badge, Input, Money, PageTitle, Select, Table, Td, formatDateTime } from '@jso/ui';
-import { LOT_STATUSES } from '@jso/shared';
+import { AssetKind, Badge, CategorySelect, Input, Money, PageTitle, Select, Table, Td, formatDateTime, useAssetSummary } from '@jso/ui';
+import { LOT_STATUSES, type AssetCategory } from '@jso/shared';
 import { api } from '../../lib/api';
 import { lotTone, type AdminLotRow } from './types';
 
@@ -11,8 +11,11 @@ export function LotsPage() {
   const { t } = useTranslation();
   const [status, setStatus] = useState('');
   const [city, setCity] = useState('');
+  const [category, setCategory] = useState<AssetCategory | ''>('');
+  const summary = useAssetSummary();
   const qs = new URLSearchParams({
     ...(status ? { status } : {}),
+    ...(category ? { category } : {}),
     ...(city.trim() ? { city: city.trim() } : {}),
   });
   const q = useQuery({
@@ -31,6 +34,7 @@ export function LotsPage() {
             </option>
           ))}
         </Select>
+        <CategorySelect className="max-w-xs" value={category} onChange={setCategory} />
         <Input
           className="max-w-xs"
           placeholder={t('lots.seller.city')}
@@ -41,6 +45,7 @@ export function LotsPage() {
       <Table
         head={[
           t('lots.admin.card'),
+          t('assets.ui.kind'),
           t('lots.admin.seller'),
           t('auth.cabinet.status'),
           t('lots.card.startPrice'),
@@ -53,11 +58,21 @@ export function LotsPage() {
               <Link to={`/lots/${l.id}`} className="font-medium text-brand-700">
                 {l.title}
               </Link>
-              <div className="text-xs text-slate-500">
-                {l.city} · {t('lots.card.rooms', { n: l.rooms })}
-              </div>
+              <div className="text-xs text-slate-500">{[l.city, summary(l.category, l.attrs)].filter(Boolean).join(' · ')}</div>
             </Td>
-            <Td>{l.sellerName}</Td>
+            <Td className="whitespace-nowrap">
+              <AssetKind category={l.category} />
+            </Td>
+            <Td>
+              {l.sellerName}
+              {l.bank && (
+                <div className="mt-1">
+                  <Badge tone="blue" icon="landmark">
+                    {l.bank}
+                  </Badge>
+                </div>
+              )}
+            </Td>
             <Td>
               <Badge tone={lotTone(l.status)}>{t(`lots.lotStatus.${l.status}`)}</Badge>
               {l.withdrawRequestedAt && l.status === 'PUBLISHED' && (

@@ -1,7 +1,8 @@
-import { Prisma, type PrismaClient } from '@prisma/client';
-import { DEFAULT_PRICING, deposit, depositInPostings, startPrice } from '@jso/shared';
+import type { PrismaClient } from '@prisma/client';
+import { DEFAULT_AUCTION_SETTINGS, DEFAULT_PRICING, deposit, depositInPostings, publicFieldKeys, startPrice } from '@jso/shared';
 import { postEntry } from '../modules/ledger/ledger.core';
-import { DEMO_CADASTRAL, seedLotPhotos, type StoreFn } from './demo-lots';
+import { DEMO_CADASTRAL, seedLotDocs, seedLotPhotos, upsertFlat, type StoreFn } from './demo-lots';
+import { seedPaidListingFee } from './demo-fees';
 
 const TEXT = {
   ru: ['3-комнатная квартира в Самал-2', 'Просторная квартира 86 м² на 7 этаже. Два санузла, вид на горы, охраняемый двор, рядом школа и парк.'],
@@ -16,19 +17,15 @@ const TEXT = {
  */
 export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, string>, store?: StoreFn): Promise<void> {
   if (!ids.seller || !ids.buyer1) return;
-  const asset = await prisma.asset.upsert({
-    where: { category_cadastralNumber: { category: 'APARTMENT', cadastralNumber: DEMO_CADASTRAL.published } },
-    create: {
-      cadastralNumber: DEMO_CADASTRAL.published,
-      city: 'Алматы',
-      addressFull: 'Алматы, мкр. Самал-2, д. 33, кв. 48',
-      addressPublic: 'Медеуский р-н, мкр. Самал-2',
-      areaM2: new Prisma.Decimal('86.00'),
-      rooms: 3,
-      floor: 7,
-      floorsTotal: 12,
-    },
-    update: {},
+  const { asset, card } = await upsertFlat(prisma, {
+    cadastralNumber: DEMO_CADASTRAL.published,
+    city: 'Алматы',
+    addressFull: 'Алматы, мкр. Самал-2, д. 33, кв. 48',
+    addressPublic: 'Медеуский р-н, мкр. Самал-2',
+    areaM2: '86.00',
+    rooms: 3,
+    floor: 7,
+    floorsTotal: 12,
   });
   if ((await prisma.lot.count({ where: { assetId: asset.id } })) > 0) return;
 
@@ -40,6 +37,7 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
   const lot = await prisma.lot.create({
     data: {
       assetId: asset.id,
+      ...card,
       sellerUserId: ids.seller,
       status: 'PUBLISHED',
       proposedBaseTenge: base,
@@ -50,25 +48,59 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
       submittedAt: new Date(now - 6 * 3_600_000),
       publishedAt: new Date(now - 3_600_000),
       sourceLang: 'ru',
+      visibleFields: publicFieldKeys('APARTMENT'),
       moderationChecklistJson: {},
       translations: {
         create: (Object.keys(TEXT) as Array<keyof typeof TEXT>).map((lang) => ({ lang, source: lang === 'ru', title: TEXT[lang][0], description: TEXT[lang][1] })),
       },
     },
   });
+  // Production defaults (docs/01 §2): applications stop 12 h before the session, quorum 5. The descent is switched on
+  // by the full demo seed (seedDemoDutch); integration tests that need the MVP flow reschedule the auction themselves.
   const auction = await prisma.auction.create({
-    data: { lotId: lot.id, status: 'SCHEDULED', startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000), startPriceTenge: start, rulesVersion: 0 },
+    data: {
+      lotId: lot.id,
+      status: 'SCHEDULED',
+      startsAt,
+      firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000),
+      admissionClosesAt: new Date(startsAt.getTime() - DEFAULT_AUCTION_SETTINGS.admissionStopHours * 3_600_000),
+      quorumMin: DEFAULT_AUCTION_SETTINGS.quorumMin,
+      basePriceTenge: base,
+      startPriceBp: DEFAULT_PRICING.startPriceBp,
+      startPriceTenge: start,
+      rulesVersion: 0,
+    },
   });
-  if (store) await seedLotPhotos(prisma, lot.id, ids.seller, store, ['#7a4fa3', '#2b7a8c', '#b5732f']);
+  await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: ids.seller, category: 'APARTMENT', tag: 'published', paidAt: new Date(now - 7 * 3_600_000) });
+  if (store) {
+    await seedLotPhotos(prisma, lot.id, ids.seller, store, ['#7a4fa3', '#2b7a8c', '#b5732f']);
+    await seedLotDocs(prisma, lot.id, ids.seller, store, ['title_doc', 'encumbrance_cert']);
+  }
+  await admitDemoBuyers(prisma, ids, { auctionId: auction.id, depositTiyn: dep, buyers: ['buyer1', 'buyer2', 'buyer3'], tag: '', now });
+}
 
+/**
+ * Admits demo buyers to a seeded auction: a paid simulator payment, the deposit frozen through a real ledger entry,
+ * consents and the audit record, exactly as after a real payment. `tag` keeps payment ids unique per lot.
+ */
+export async function admitDemoBuyers(
+  prisma: PrismaClient,
+  ids: Record<string, string>,
+  o: { auctionId: string; depositTiyn: bigint; buyers: readonly string[]; tag: string; now: number; firstPseudonymNo?: number },
+): Promise<void> {
+  const { auctionId, now } = o;
+  const dep = o.depositTiyn;
+  const auction = { id: auctionId };
   const version = async (type: string) =>
     (await prisma.legalDocument.findFirst({ where: { type }, orderBy: { version: 'desc' }, select: { version: true } }))?.version ?? 1;
   const depositTermsVersion = await version('DEPOSIT_TERMS');
   const publicOfferVersion = await version('PUBLIC_OFFER');
 
-  for (const [i, key] of (['buyer1', 'buyer2', 'buyer3'] as const).entries()) {
+  const firstNo = o.firstPseudonymNo ?? 1;
+  for (const [i, key] of o.buyers.entries()) {
     const userId = ids[key];
     if (!userId) continue;
+    const pseudonymNo = firstNo + i;
     await prisma.$transaction(async (db) => {
       const part = await db.participation.create({
         data: {
@@ -79,11 +111,11 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
           depositTermsVersion,
           publicOfferVersion,
           depositTiyn: dep,
-          pseudonymNo: i + 1,
-          admittedAt: new Date(now - (50 - i * 10) * 60_000),
+          pseudonymNo,
+          admittedAt: new Date(now - Math.max(1, 60 - pseudonymNo * 10) * 60_000),
         },
       });
-      const providerPaymentId = `sim_pay_seed_${key}`;
+      const providerPaymentId = `sim_pay_seed_${o.tag ? `${o.tag}_` : ''}${key}`;
       const pay = await db.payment.create({
         data: { userId, participationId: part.id, provider: 'simulator', providerPaymentId, amountTiyn: dep, paidTiyn: dep, status: 'PAID', rawStatus: 'seed', paidAt: part.admittedAt },
       });
@@ -106,7 +138,7 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
         ],
       });
       await db.auditEvent.create({
-        data: { actorUserId: userId, action: 'PARTICIPATION_ADMITTED', targetType: 'participation', targetId: part.id, dataJson: { auctionId: auction.id, paymentId: pay.id, pseudonymNo: i + 1, basis: 'DEPOSIT_PAID', seed: true } },
+        data: { actorUserId: userId, action: 'PARTICIPATION_ADMITTED', targetType: 'participation', targetId: part.id, dataJson: { auctionId: auction.id, paymentId: pay.id, pseudonymNo, basis: 'DEPOSIT_PAID', seed: true } },
       });
     });
   }

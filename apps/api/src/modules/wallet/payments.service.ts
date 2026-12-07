@@ -4,7 +4,7 @@ import type { Payment } from '@prisma/client';
 import { depositInPostings, formatTiyn, paymentMachine, participationMachine, pseudonym, type PaymentStatus, type ParticipationStatus } from '@jso/shared';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
-import { PrismaService } from '../../common/db/prisma.service';
+import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
 import { ClockService } from '../../common/clock/clock.service';
@@ -14,6 +14,9 @@ import { LedgerService } from '../ledger/ledger.service';
 import { PAYMENT_PROVIDER, WebhookSignatureError, type PaymentProvider, type WebhookEvent } from '../../providers/payments/payment.port';
 import { ParticipationService, titleOf } from './participation.service';
 import { RefundsService } from './refunds.service';
+import { ListingFeeService } from './listing-fee.service';
+import { OutboxService } from '../../common/outbox/outbox.service';
+import { enqueueAdmissionsChanged } from '../auctions/auction.snapshot';
 
 export interface PaymentResult {
   status: 'PAID' | 'FAILED';
@@ -24,8 +27,9 @@ export interface PaymentResult {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Deposit payments (docs/01 §3, docs/04 этап 4). Admission is granted only by a verified provider
- * notification or a server-side status request — never by the browser returning to a "success" page.
+ * Card payments (docs/01 §3, docs/04 этап 4): buyers' deposits and sellers' entry fees (docs/08 §2, `purpose`).
+ * Admission (or a paid fee) is granted only by a verified provider notification or a server-side status request —
+ * never by the browser returning to a "success" page. Signature, webhook, sync and the sweeper are shared.
  */
 @Injectable()
 export class PaymentsService {
@@ -41,6 +45,8 @@ export class PaymentsService {
     private readonly ledger: LedgerService,
     private readonly participations: ParticipationService,
     private readonly refunds: RefundsService,
+    private readonly fees: ListingFeeService,
+    private readonly outbox: OutboxService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -73,14 +79,41 @@ export class PaymentsService {
       return created;
     });
     if (payment.status === 'PENDING' && payment.redirectUrl) return { paymentId: payment.id, redirectUrl: payment.redirectUrl };
+    const redirectUrl = await this.openAtProvider(
+      payment,
+      `Задаток за участие в торгах: ${titleOf(a.lot.translations)}`,
+      `${this.env.PUBLIC_WEB_URL}/lots/${a.lotId}/participate?payment=${payment.id}`,
+      (db) => db.participation.update({ where: { id: participationId }, data: { depositPaymentId: payment.id } }).then(() => undefined),
+    );
+    return { paymentId: payment.id, redirectUrl };
+  }
 
+  /**
+   * The seller's entry fee (docs/08 §2): creates (or continues) the payment of the lot's fee and returns the provider's
+   * payment page. A fee that is not required (switched off, zero, a bank) is waived at once: no payment, no redirect.
+   */
+  async startListingFee(userId: string, actingSubject: string, lotId: string, ip: string) {
+    const prepared = await this.tx.run((db) => this.fees.preparePayment(db, userId, lotId, { actorUserId: userId, actingSubject, ip }));
+    const payment = prepared.payment;
+    if (!payment) return { paymentId: null, redirectUrl: null, status: prepared.fee.status };
+    if (payment.status === 'PENDING' && payment.redirectUrl) return { paymentId: payment.id, redirectUrl: payment.redirectUrl, status: prepared.fee.status };
+    const redirectUrl = await this.openAtProvider(
+      payment,
+      `Взнос продавца по лоту: ${titleOf(prepared.lot.translations)}`,
+      `${this.env.PUBLIC_WEB_URL}/cabinet/lots/${lotId}?payment=${payment.id}`,
+    );
+    return { paymentId: payment.id, redirectUrl, status: prepared.fee.status };
+  }
+
+  /** Opens the payment at the provider (outside any transaction) and moves it CREATED → PENDING. */
+  private async openAtProvider(payment: Payment, description: string, returnUrl: string, after?: (db: Db) => Promise<void>): Promise<string> {
     let created: { redirectUrl: string; providerPaymentId: string };
     try {
       created = await this.provider.createPayment({
         orderId: payment.id,
         amountTiyn: payment.amountTiyn,
-        description: `Задаток за участие в торгах: ${titleOf(a.lot.translations)}`.slice(0, 200),
-        returnUrl: `${this.env.PUBLIC_WEB_URL}/lots/${a.lotId}/participate?payment=${payment.id}`,
+        description: description.slice(0, 200),
+        returnUrl,
         webhookUrl: `${this.env.PUBLIC_API_URL}/api/v1/webhooks/freedompay`,
       });
     } catch (e) {
@@ -94,9 +127,9 @@ export class PaymentsService {
         where: { id: payment.id, status: 'CREATED' },
         data: { status: 'PENDING', providerPaymentId: created.providerPaymentId, redirectUrl: created.redirectUrl },
       });
-      await db.participation.update({ where: { id: participationId }, data: { depositPaymentId: payment.id } });
+      if (after) await after(db);
     });
-    return { paymentId: payment.id, redirectUrl: created.redirectUrl };
+    return created.redirectUrl;
   }
 
   async get(userId: string, paymentId: string) {
@@ -118,13 +151,19 @@ export class PaymentsService {
 
   /**
    * Applies a final payment result exactly once. PAID: the money is posted to the ledger and frozen under the
-   * participation; the buyer is admitted if admission is still open, otherwise the deposit goes straight back.
-   * Lock order: auction → payment → participation → accounts.
+   * participation; the buyer is admitted if applications are still open (status and «now» read under the auction
+   * lock, so an admission racing with the stop of applications either counts for the quorum or is refunded),
+   * otherwise the deposit goes straight back (S26).
+   * Lock order: auction → payment → participation → accounts. An entry-fee payment goes to ListingFeeService
+   * (lot → fee → payment → accounts).
    */
   async applyResult(paymentId: string, result: PaymentResult, source: 'WEBHOOK' | 'SYNC'): Promise<void> {
     await this.tx.run(async (db) => {
       const head = await db.payment.findUnique({ where: { id: paymentId }, include: { participation: true } });
       if (!head) return;
+      if (head.purpose === 'LISTING_FEE') return this.fees.applyPaymentResult(db, head, result, source);
+      if (!head.participation || !head.participationId) throw new DomainError('INTERNAL', 500, { reason: 'PAYMENT_WITHOUT_PARTICIPATION', paymentId });
+      const participationId = head.participationId;
       const auctionId = head.participation.auctionId;
       await db.$queryRaw`SELECT id FROM auctions WHERE id = ${auctionId}::uuid FOR UPDATE`;
       await db.$queryRaw`SELECT id FROM payments WHERE id = ${paymentId}::uuid FOR UPDATE`;
@@ -147,21 +186,21 @@ export class PaymentsService {
       const posted = await this.ledger.post(db, {
         type: 'DEPOSIT_IN',
         refType: 'participation',
-        refId: pay.participationId,
+        refId: participationId,
         idempotencyKey: `deposit-in:${paymentId}`,
         createdBy: pay.userId,
-        postings: depositInPostings(pay.userId, pay.participationId, paid),
+        postings: depositInPostings(pay.userId, participationId, paid),
       });
       await this.audit.record(db, {
         actorUserId: pay.userId,
         action: 'DEPOSIT_PAID',
         targetType: 'payment',
         targetId: paymentId,
-        data: { source, paidTiyn: paid.toString(), entryId: posted.entryId, participationId: pay.participationId },
+        data: { source, paidTiyn: paid.toString(), entryId: posted.entryId, participationId },
       });
 
-      await db.$queryRaw`SELECT id FROM participations WHERE id = ${pay.participationId}::uuid FOR UPDATE`;
-      const part = await db.participation.findUniqueOrThrow({ where: { id: pay.participationId } });
+      await db.$queryRaw`SELECT id FROM participations WHERE id = ${participationId}::uuid FOR UPDATE`;
+      const part = await db.participation.findUniqueOrThrow({ where: { id: participationId } });
       let refusal: string | null = null;
       if (part.status !== 'PENDING_PAYMENT') refusal = 'DUPLICATE_PAYMENT';
       else if (paid !== part.depositTiyn) refusal = 'AMOUNT_MISMATCH';
@@ -194,6 +233,7 @@ export class PaymentsService {
           lotId: a.lotId,
           dedupeKey: `admitted:${part.id}`,
         });
+        await enqueueAdmissionsChanged(this.outbox, db, auctionId, `admitted:${part.id}`);
         return;
       }
 

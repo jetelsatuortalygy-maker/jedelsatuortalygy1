@@ -16,11 +16,16 @@ import { z } from 'zod';
 import {
   attachFileSchema,
   catalogQuerySchema,
+  lotPageQuerySchema,
   createLotSchema,
   publishLotSchema,
   reasonSchema,
   translationsSchema,
   updateLotSchema,
+  withdrawLotSchema,
+  adminSaleBasisSchema,
+  moderationQueueQuerySchema,
+  ASSET_CATEGORIES,
   LOT_STATUSES,
 } from '@jso/shared';
 import { AdminAuth, Auth, CurrentAuth } from '../../common/auth/auth.decorators';
@@ -36,15 +41,21 @@ import { CatalogService } from './catalog.service';
 export class CatalogController {
   constructor(private readonly catalog: CatalogService) {}
 
-  /** Public catalog (guests too): city, rooms, price, auction status. */
+  /** Public catalog (guests too): category, city, price, auction status and the category's attribute filters. */
   @Get()
   list(@Query() q: unknown) {
     return this.catalog.list(catalogQuerySchema.parse(q));
   }
 
+  /** Lot counts by category for the catalog tabs (same city, price and status filters as the list). */
+  @Get('categories')
+  categories(@Query() q: unknown) {
+    return this.catalog.categories(catalogQuerySchema.parse(q));
+  }
+
   @Get(':id')
   card(@Param('id', ParseUUIDPipe) id: string, @Query() q: unknown) {
-    return this.catalog.card(id, catalogQuerySchema.pick({ lang: true }).parse(q).lang);
+    return this.catalog.card(id, lotPageQuerySchema.parse(q).lang);
   }
 }
 
@@ -86,7 +97,7 @@ export class SellerLotsController {
     @Body() body: unknown,
     @Client() c: ClientInfo,
   ) {
-    return this.lots.attachFile(a.userId, id, attachFileSchema.parse(body).fileId, c.ip);
+    return this.lots.attachFile(a.userId, id, attachFileSchema.parse(body), c.ip);
   }
 
   @Delete(':id/files/:fileId')
@@ -117,6 +128,20 @@ export class SellerLotsController {
   }
 }
 
+/** The seller's cabinet on behalf of an organization (stage 12): the portfolio summary of «Мои лоты». */
+@ApiTags('seller')
+@Controller('api/v1/me/seller')
+@Auth()
+export class SellerPortfolioController {
+  constructor(private readonly lots: LotsService) {}
+
+  /** Only while acting for an organization (a bank sees it on the site); a person gets ORG_NOT_MEMBER (403). */
+  @Get('portfolio')
+  portfolio(@CurrentAuth() a: AuthContext) {
+    return this.lots.portfolio(a.userId, a.actingSubject);
+  }
+}
+
 @ApiTags('admin')
 @Controller('api/v1/admin')
 @AdminAuth()
@@ -124,15 +149,20 @@ export class AdminLotsController {
   constructor(private readonly lots: LotsAdminService) {}
 
   @Get('moderation')
-  queue() {
-    return this.lots.queue();
+  queue(@Query() q: unknown) {
+    return this.lots.queue(moderationQueueQuerySchema.parse(q));
   }
 
   @Get('lots')
   list(@Query() q: unknown) {
     return this.lots.list(
       z
-        .object({ status: z.enum(LOT_STATUSES).optional(), city: z.string().trim().max(80).optional() })
+        .object({
+          status: z.enum(LOT_STATUSES).optional(),
+          city: z.string().trim().max(80).optional(),
+          category: z.enum(ASSET_CATEGORIES).optional(),
+          bankOnly: moderationQueueQuerySchema.shape.bankOnly,
+        })
         .parse(q),
     );
   }
@@ -155,6 +185,18 @@ export class AdminLotsController {
       z.object({ items: z.record(z.boolean()) }).parse(body).items,
       c.ip,
     );
+  }
+
+  /** The basis of the sale of a lot in moderation or published (guide stage 12 §8); a published card gets a new version. */
+  @Put('lots/:id/sale-basis')
+  saleBasis(
+    @CurrentAuth() a: AuthContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+    @Client() c: ClientInfo,
+  ) {
+    const dto = adminSaleBasisSchema.parse(body);
+    return this.lots.setSaleBasis(a.userId, id, dto.saleBasis, dto.reason, c.ip);
   }
 
   @Put('lots/:id/translations')
@@ -208,15 +250,16 @@ export class AdminLotsController {
     @Body() body: unknown,
     @Client() c: ClientInfo,
   ) {
-    return this.lots.withdraw(a.userId, id, reasonSchema.parse(body).reason, c.ip);
+    const dto = withdrawLotSchema.parse(body);
+    return this.lots.withdraw(a.userId, id, dto.reason, c.ip, dto.refundListingFee);
   }
 
   @Get('calendar')
   calendar(@Query() q: unknown) {
-    const { from, to } = z
-      .object({ from: z.coerce.date(), to: z.coerce.date() })
+    const { from, to, category } = z
+      .object({ from: z.coerce.date(), to: z.coerce.date(), category: z.enum(ASSET_CATEGORIES).optional() })
       .refine((v) => v.to > v.from && v.to.getTime() - v.from.getTime() <= 92 * 86_400_000)
       .parse(q);
-    return this.lots.calendar(from, to);
+    return this.lots.calendar(from, to, category);
   }
 }

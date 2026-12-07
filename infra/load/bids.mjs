@@ -4,8 +4,9 @@
 //   API_URL=http://localhost:3100 BIDS=300 SOCKETS=500 node infra/load/bids.mjs
 //   STEADY=40 …                                   # then 40 bids one after another (buyers outbid each other)
 //
-// What it does: signs in the seeded demo admin and buyers 1–3, takes the first scheduled auction they are admitted
-// to (or AUCTION_ID), opens SOCKETS socket connections to its public room, starts the auction, fires BIDS
+// What it does: signs in the seeded demo admin and buyers 1–3, takes the first auction before its session that they
+// are admitted to and that has its quorum without a fixed price (stage 11: the demo flat on the descent, 5 of 5) — or
+// AUCTION_ID —, opens SOCKETS socket connections to its public room, starts the auction, fires BIDS
 // simultaneous bids for the same price and version and checks: exactly one bid is accepted, every other request
 // gets BID_STALE_VERSION, and every socket receives the new price.
 import { createRequire } from 'node:module';
@@ -64,8 +65,15 @@ for (const key of ['buyer1', 'buyer2', 'buyer3']) {
 let auctionId = process.env.AUCTION_ID;
 if (!auctionId) {
   const mine = (await buyers[0].get('/me/participations')).body;
-  auctionId = mine.find((p) => p.status === 'ADMITTED' && p.auctionStatus === 'SCHEDULED')?.auctionId;
-  if (!auctionId) fail('no scheduled auction with admitted demo buyers (run `pnpm db:seed` on a fresh database)');
+  // Before the session (SCHEDULED, the descent, READY); the quorum must be there, or the start cancels the auction.
+  for (const p of mine.filter((x) => x.status === 'ADMITTED' && ['SCHEDULED', 'DUTCH', 'READY'].includes(x.auctionStatus))) {
+    const s = (await anon.get(`/auctions/${p.auctionId}/snapshot`)).body;
+    if (s && s.bidsCount === 0 && s.admittedCount >= s.quorumMin) {
+      auctionId = p.auctionId;
+      break;
+    }
+  }
+  if (!auctionId) fail('no auction before its session with a quorum of admitted demo buyers (run `pnpm db:seed` on a fresh database)');
 }
 console.log(`auction ${auctionId}: ${SOCKETS} sockets, ${BIDS} simultaneous bids`);
 

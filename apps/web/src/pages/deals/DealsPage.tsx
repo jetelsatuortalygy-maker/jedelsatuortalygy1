@@ -3,10 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, Money, PageTitle, currentLang, newIdempotencyKey, useErrorText } from '@jso/ui';
+import { formalizationKind, type AssetCategory } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { BackupOfferView, DealStatus, MyDeals } from '../../lib/types';
-import { CabinetNav } from '../cabinet/CabinetPage';
 import { Countdown } from '../lots/parts';
+
+/** Status text; the formalization step is «у нотариуса» for real estate and «оформление сделки» otherwise. */
+export function dealStatusKey(status: DealStatus, category: AssetCategory): string {
+  return status === 'NOTARY_PENDING' ? `deal.step.formalization.${formalizationKind(category)}` : `deal.status.${status}`;
+}
 
 export const dealTone = (s: DealStatus) =>
   (
@@ -100,7 +105,6 @@ export function DealsPage() {
   return (
     <div className="space-y-4">
       <PageTitle>{t('deal.list.title')}</PageTitle>
-      <CabinetNav />
       {d && d.offers.length > 0 && (
         <div className="space-y-3">
           <h2 className="font-semibold">{t('deal.list.offersTitle')}</h2>
@@ -115,7 +119,7 @@ export function DealsPage() {
           <Link key={x.id} to={`/cabinet/deals/${x.id}`} data-testid="deal-card" className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 font-medium">{x.lotTitle}</div>
-              <Badge tone={dealTone(x.status)}>{t(`deal.status.${x.status}`)}</Badge>
+              <Badge tone={dealTone(x.status)}>{t(dealStatusKey(x.status, x.category))}</Badge>
             </div>
             <div className="mt-1 text-sm text-slate-600">
               {t(x.role === 'SELLER' ? 'deal.list.roleSeller' : 'deal.list.roleBuyer')}

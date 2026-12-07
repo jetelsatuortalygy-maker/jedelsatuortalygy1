@@ -3,11 +3,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, Field, Input, Modal, Money, PageTitle, Spinner, Textarea, currentLang, formatDateTime, newIdempotencyKey, useErrorText, useMeta } from '@jso/ui';
-import { almatyInputToDate, dateToAlmatyInput } from '@jso/shared';
+import { almatyInputToDate, dateToAlmatyInput, formatTiyn } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useAdminMe } from '../../lib/auth';
 import { useReasonDialog } from '../../lib/useReason';
-import { dealTone, type AdminDeal } from './types';
+import { formalizationKind } from '@jso/shared';
+import { dealStatusKey, dealTone, type AdminDeal } from './types';
 
 function Row({ label, children, testid }: { label: string; children: React.ReactNode; testid?: string }) {
   return (
@@ -37,7 +38,7 @@ function MeetingForm({ deal, onSaved }: { deal: AdminDeal; onSaved: () => Promis
         <Field label={t('deal.page.meetingAt')}>
           <Input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} data-testid="meeting-at" />
         </Field>
-        <Field label={t('deal.page.meetingNotary')}>
+        <Field label={t(`deal.step.place.${formalizationKind(deal.category)}`)}>
           <Input value={notary} onChange={(e) => setNotary(e.target.value)} data-testid="meeting-notary" />
         </Field>
         <Field label={t('deal.page.meetingAddress')}>
@@ -236,7 +237,7 @@ export function DealCardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={dealTone[d.status]}>
               <span data-testid="deal-status" data-status={d.status}>
-                {t(`deal.status.${d.status}`)}
+                {t(dealStatusKey(d.status, d.category))}
               </span>
             </Badge>
             {demo && skippable && (
@@ -249,6 +250,16 @@ export function DealCardPage() {
       >
         {t('deal.admin.cardTitle')}: {d.lotTitle}
       </PageTitle>
+      {(d.sellerBank || (d.saleBasis && d.saleBasis !== 'OWNER')) && (
+        <p className="flex flex-wrap items-center gap-2 text-sm" data-testid="deal-bank">
+          {d.sellerBank && (
+            <Badge tone="blue" icon="landmark">
+              {t('bank.admin.sellerBank', { name: d.sellerBank })}
+            </Badge>
+          )}
+          {d.saleBasis && d.saleBasis !== 'OWNER' && <span className="text-slate-600">{t('bank.deal.basis')}: {t(`bank.basis.${d.saleBasis}.title`)}</span>}
+        </p>
+      )}
       {err && <Alert tone="red">{err}</Alert>}
       {d.tasks.length > 0 && (
         <div data-testid="deal-card-tasks">
@@ -311,6 +322,32 @@ export function DealCardPage() {
           <Row label={t('deal.page.fee', { percent: m.feeBp / 100 })} testid="deal-fee">
             <Money tiyn={m.feeTiyn} />
           </Row>
+          {(m.listingFeeTiyn ?? 0) > 0 && (
+            <>
+              <Row label={t('fee.deal.fromListing')} testid="deal-fee-from-listing">
+                <Money tiyn={m.feeFromListingTiyn ?? 0} />
+              </Row>
+              {m.feeFromDepositTiyn !== null && (
+                <Row label={t('fee.deal.fromDeposit')} testid="deal-fee-from-deposit">
+                  <Money tiyn={m.feeFromDepositTiyn} />
+                </Row>
+              )}
+              {(m.listingReturnedTiyn ?? 0) > 0 && (
+                <Row label={t('fee.deal.listingReturned')}>
+                  <Money tiyn={m.listingReturnedTiyn ?? 0} />
+                </Row>
+              )}
+            </>
+          )}
+          {(m.listingFeeForfeitedTiyn ?? 0) > 0 && (
+            <div className="my-2 rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn" data-testid="deal-fee-kept">
+              {t('fee.admin.dealKept', {
+                amount: formatTiyn(BigInt(m.listingFeeForfeitedTiyn ?? 0)),
+                buyer: formatTiyn(BigInt(m.compensationTiyn ?? 0)),
+                platform: formatTiyn(BigInt((m.listingFeeForfeitedTiyn ?? 0) - (m.compensationTiyn ?? 0))),
+              })}
+            </div>
+          )}
           {m.sellerNetTiyn !== null && (!d.closed || d.status === 'COMPLETED') && (
             <Row label={t('deal.admin.toSeller')} testid="deal-net">
               <Money tiyn={m.sellerNetTiyn} />

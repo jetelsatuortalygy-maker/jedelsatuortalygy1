@@ -28,10 +28,10 @@ export const web = {
       zh: '每次出价后计时{{sec}}秒，无新出价则拍卖结束。',
     },
     deposit: {
-      ru: 'Задаток — {{pct}}% от стартовой цены, оплачивается картой до начала торгов. Проигравшим возвращается.',
-      kk: 'Кепілақы — бастапқы бағаның {{pct}}%, сауда басталғанға дейін картамен төленеді. Ұтылғандарға қайтарылады.',
-      en: 'Deposit is {{pct}}% of the start price, paid by card before the auction starts. Refunded to non-winners.',
-      zh: '保证金为起拍价的{{pct}}%，须在拍卖开始前用银行卡支付，未中标者退还。',
+      ru: 'Задаток — {{pct}}% от стартовой (минимальной) цены, оплачивается картой до стопа заявок. Проигравшим возвращается.',
+      kk: 'Кепілақы — бастапқы (ең төменгі) бағаның {{pct}}%, өтінім қабылдау тоқтатылғанға дейін картамен төленеді. Ұтылғандарға қайтарылады.',
+      en: 'Deposit is {{pct}}% of the start (minimum) price, paid by card before applications close. Refunded to non-winners.',
+      zh: '保证金为起拍价（最低价）的{{pct}}%，须在报名截止前用银行卡支付，未中标者退还。',
     },
     fee: {
       ru: 'Комиссия платформы — {{pct}}% от цены продажи (или {{selfPct}}%, если продавец рекламирует сам). Платит продавец.',
@@ -40,10 +40,10 @@ export const web = {
       zh: '平台佣金为成交价的{{pct}}%（卖方自行宣传则为{{selfPct}}%），由卖方支付。',
     },
     sellerDeadline: {
-      ru: 'Продавец отвечает в течение {{hours}} ч после торгов. Отказ или молчание {{banHours}} ч — бессрочный бан и карантин квартиры на {{months}} мес.',
-      kk: 'Сатушы саудадан кейін {{hours}} сағат ішінде жауап береді. Бас тарту немесе {{banHours}} сағат үнсіздік — мерзімсіз бұғаттау және пәтерге {{months}} ай карантин.',
-      en: 'The seller answers within {{hours}} h after the auction. Refusal or {{banHours}} h of silence means a permanent ban and a {{months}}-month quarantine of the flat.',
-      zh: '卖方须在拍卖后{{hours}}小时内答复。拒绝或沉默{{banHours}}小时将被永久封禁，房产隔离{{months}}个月。',
+      ru: 'Продавец отвечает в течение {{hours}} ч после торгов. Отказ или молчание {{banHours}} ч — бессрочный бан и карантин актива на {{months}} мес.',
+      kk: 'Сатушы саудадан кейін {{hours}} сағат ішінде жауап береді. Бас тарту немесе {{banHours}} сағат үнсіздік — мерзімсіз бұғаттау және активке {{months}} ай карантин.',
+      en: 'The seller answers within {{hours}} h after the auction. Refusal or {{banHours}} h of silence means a permanent ban and a {{months}}-month quarantine of the asset.',
+      zh: '卖方须在拍卖后{{hours}}小时内答复。拒绝或沉默{{banHours}}小时将被永久封禁，资产隔离{{months}}个月。',
     },
     notary: {
       ru: 'Остаток цены покупатель платит у нотариуса лично в течение {{days}} дней, в присутствии представителя платформы.',

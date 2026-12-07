@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Badge, Card, Money, PageTitle } from '@jso/ui';
+import { ASSET_ICON, Badge, Card, Icon, Money, PageTitle, useAssetSummary } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../../lib/api';
-import type { SellerLotRow } from '../../lib/types';
-import { CabinetNav } from '../cabinet/CabinetPage';
+import { useMe } from '../../lib/auth';
+import type { SellerLotRow, SellerPortfolio } from '../../lib/types';
 
 export const lotTone = (s: string) =>
   (
@@ -23,7 +23,12 @@ export const lotTone = (s: string) =>
 
 export function SellerLotsPage() {
   const { t } = useTranslation();
+  const summary = useAssetSummary();
   const q = useQuery({ queryKey: ['seller-lots'], queryFn: () => api.get<SellerLotRow[]>('/seller/lots') });
+  // Stage 12: acting for a bank, «Мои лоты» starts with the summary of the bank's portfolio.
+  const me = useMe().data;
+  const acting = me && me.actingSubject !== 'PERSON' ? me.organizations.find((o) => o.id === me.actingSubject) : undefined;
+  const isBank = acting?.kind === 'BANK';
   return (
     <div className="space-y-4">
       <PageTitle
@@ -39,7 +44,7 @@ export function SellerLotsPage() {
       >
         {t('lots.seller.myLots')}
       </PageTitle>
-      <CabinetNav />
+      {isBank && <Portfolio orgName={acting.name} />}
       {q.data?.length === 0 && <Card>{t('lots.seller.noLots')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="seller-lots">
         {(q.data ?? []).map((l) => (
@@ -52,9 +57,16 @@ export function SellerLotsPage() {
               <div className="font-medium">{l.title}</div>
               <Badge tone={lotTone(l.status)}>{t(`lots.lotStatus.${l.status}`)}</Badge>
             </div>
-            <div className="mt-1 text-sm text-slate-600">
-              {l.city} · {t('lots.card.rooms', { n: l.rooms })} · {t('lots.card.area', { v: l.areaM2 })}
+            {l.saleBasis && l.saleBasis !== 'OWNER' && (
+              <div className="mt-1 text-xs font-medium text-ink-2" data-testid="lot-basis">
+                {t(`bank.basis.${l.saleBasis}.title`)}
+              </div>
+            )}
+            <div className="mt-1 flex items-center gap-1.5 text-sm font-medium text-seal">
+              <Icon name={ASSET_ICON[l.category]} size={16} />
+              {t(`assets.category.${l.category}.one`)}
             </div>
+            <div className="mt-0.5 text-sm text-slate-600">{[summary(l.category, l.attrs), l.city].filter(Boolean).join(' · ')}</div>
             <div className="mt-2 text-sm">
               {l.startPriceTenge ? (
                 <Money tenge={l.startPriceTenge} className="font-semibold" />
@@ -70,5 +82,36 @@ export function SellerLotsPage() {
         ))}
       </div>
     </div>
+  );
+}
+
+/** Tiles of the bank's portfolio (GET /me/seller/portfolio): every lot of the organization, whoever created it. */
+function Portfolio({ orgName }: { orgName: string }) {
+  const { t } = useTranslation();
+  const q = useQuery({ queryKey: ['seller-portfolio'], queryFn: () => api.get<SellerPortfolio>('/me/seller/portfolio') });
+  const p = q.data;
+  if (!p) return null;
+  const n = (...s: string[]) => s.reduce((sum, k) => sum + (p.byStatus[k] ?? 0), 0);
+  const tile = (key: string, label: string, value: React.ReactNode) => (
+    <div key={key} className="rounded-xl border border-line bg-white p-3" data-testid={`portfolio-${key}`}>
+      <div className="text-xs text-ink-3">{label}</div>
+      <div className="mt-1 text-lg font-semibold text-ink">{value}</div>
+    </div>
+  );
+  return (
+    <section data-testid="portfolio" aria-label={t('bank.portfolio.title')}>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <h2 className="font-semibold">{t('bank.portfolio.title')}</h2>
+        <Badge tone="blue">{orgName}</Badge>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {tile('moderation', t('bank.portfolio.moderation'), n('SUBMITTED', 'NEEDS_CHANGES', 'APPROVED'))}
+        {tile('published', t('bank.portfolio.published'), n('PUBLISHED'))}
+        {tile('sold', t('bank.portfolio.sold'), p.soldCount)}
+        {tile('drafts', t('bank.portfolio.drafts'), n('DRAFT'))}
+        {tile('base', t('bank.portfolio.baseTotal'), <Money tenge={p.baseTotalTenge} />)}
+        {tile('soldTotal', t('bank.portfolio.soldTotal'), <Money tenge={p.soldTotalTenge} />)}
+      </div>
+    </section>
   );
 }

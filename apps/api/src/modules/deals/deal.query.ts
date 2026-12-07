@@ -1,11 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import type { BackupOffer, Deal } from '@prisma/client';
-import { dealFee, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type DealStatus } from '@jso/shared';
+import type { BackupOffer, Deal, ListingFee } from '@prisma/client';
+import { dealFee, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type AssetCategory, type DealStatus, type SaleBasis } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { ClockService } from '../../common/clock/clock.service';
 import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { titleOf } from '../wallet/participation.service';
+import { categoryOf, saleBasisOf } from '../lots/lot-views';
+import { bankNames } from '../organizations/bank';
 import { DealService, type DealRole } from './deal.service';
 
 interface Contact {
@@ -25,8 +27,22 @@ export class DealQuery {
   ) {}
 
   private async lotInfo(lotIds: string[], lang: string) {
-    const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true, asset: true } });
-    return new Map(lots.map((l) => [l.id, { title: titleOf(l.translations, lang), city: l.asset.city, addressPublic: l.asset.addressPublic, feeBp: l.feePercentBp }]));
+    const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true } });
+    const banks = await bankNames(this.prisma, lots.map((l) => l.sellerOrgId));
+    return new Map(
+      lots.map((l) => [
+        l.id,
+        {
+          title: titleOf(l.translations, lang),
+          category: categoryOf(l),
+          city: l.city,
+          addressPublic: l.addressPublic,
+          feeBp: l.feePercentBp,
+          saleBasis: saleBasisOf(l),
+          bank: l.sellerOrgId ? (banks.get(l.sellerOrgId) ?? null) : null,
+        },
+      ]),
+    );
   }
 
   private async contact(userId: string, orgId: string | null): Promise<Contact> {
@@ -35,31 +51,61 @@ export class DealQuery {
     return { fullName: u.person?.fullName ?? '', phone: u.phones[0] ? this.crypto.decrypt(u.phones[0].phoneEnc) : null, company: org?.name ?? null };
   }
 
-  /** What the seller will get: fee, the released part of the deposit, a possible debt (docs/01 §3). */
-  private money(d: Deal, feeBp: number) {
-    const fee = d.feeTiyn ?? dealFee(d.priceTenge, feeBp);
+  /** The seller's entry fee of the deal's lot: the latest row (PAID while the deal runs, then APPLIED/FORFEITED…). */
+  private listingFee(d: Deal): Promise<ListingFee | null> {
+    return this.prisma.listingFee.findFirst({ where: { lotId: d.lotId }, orderBy: { createdAt: 'desc' } });
+  }
+
+  /**
+   * What the seller will get (docs/01 §3, docs/08 §2.3): the fee, how much of it the entry fee covers, the part taken
+   * from the deposit, what is released to the available balance and a possible debt. On the seller's refusal: the kept
+   * entry fee and the winner's compensation. `viewer` limits the seller's figures to the seller and the admin.
+   */
+  private money(d: Deal, feeBp: number, fee: ListingFee | null, viewer: DealRole | 'ADMIN') {
+    const total = d.feeTiyn ?? dealFee(d.priceTenge, feeBp);
     const deposit = d.depositTiyn;
-    const s = deposit ? settleFee(deposit, fee) : null;
+    const completed = d.status === 'COMPLETED';
+    const listing = completed ? d.listingFeeAppliedTiyn + d.listingFeeReturnedTiyn : fee?.status === 'PAID' ? fee.amountTiyn : 0n;
+    const s = settleFee(deposit ?? 0n, total, listing);
+    const forfeited = fee && fee.status === 'FORFEITED' && fee.dealId === d.id ? fee : null;
+    const sellerSide = viewer !== 'BUYER';
     return {
       depositTiyn: deposit,
       feeBp: d.feeBp ?? feeBp,
-      feeTiyn: fee,
-      sellerNetTiyn: s?.sellerReleased ?? null,
-      feeDebtTiyn: d.status === 'COMPLETED' ? d.feeDebtTiyn : (s?.sellerDebt ?? null),
+      feeTiyn: total,
+      /** The seller's entry fee counted towards the fee (0 when waived or not paid). */
+      listingFeeTiyn: sellerSide ? listing : null,
+      feeFromListingTiyn: sellerSide ? s.feeFromListing : null,
+      feeFromDepositTiyn: sellerSide && deposit ? s.feeFromDeposit : null,
+      listingReturnedTiyn: sellerSide ? s.listingReturned : null,
+      /** Released to the seller's available balance on completion: the rest of the deposit and of the entry fee. */
+      sellerNetTiyn: sellerSide && deposit ? s.sellerReleased + s.listingReturned : null,
+      feeDebtTiyn: completed ? d.feeDebtTiyn : deposit ? s.sellerDebt : null,
       feeDebtPaid: !!d.feeDebtPaidAt,
       /** The buyer pays this to the seller at the notary. */
       remainderTiyn: deposit ? tengeToTiyn(d.priceTenge) - deposit : null,
+      /** The seller refused or kept silent: the entry fee was kept; the winner got this part of it. */
+      listingFeeForfeitedTiyn: sellerSide && forfeited ? forfeited.amountTiyn : null,
+      compensationTiyn: forfeited && (viewer === 'ADMIN' || (viewer === 'BUYER' && forfeited.compensationUserId === d.buyerUserId)) ? forfeited.compensationTiyn : null,
     };
   }
 
-  private base(d: Deal, info: { title: string; city: string; addressPublic: string; feeBp: number } | undefined) {
+  private base(
+    d: Deal,
+    info: { title: string; category: AssetCategory; city: string; addressPublic: string; feeBp: number; saleBasis: SaleBasis; bank: string | null } | undefined,
+  ) {
     return {
       id: d.id,
       lotId: d.lotId,
       auctionId: d.auctionId,
       lotTitle: info?.title ?? '',
+      /** For the label of the formalization step: notary for real estate, «оформление сделки» otherwise. */
+      category: info?.category ?? 'APARTMENT',
       city: info?.city ?? '',
       addressPublic: info?.addressPublic ?? '',
+      /** Stage 12: the basis of the sale and the bank selling the lot (its name is public; null for other sellers). */
+      saleBasis: info?.saleBasis ?? 'OWNER',
+      sellerBank: info?.bank ?? null,
       priceTenge: d.priceTenge,
       attemptNo: d.attemptNo,
       status: d.status,
@@ -116,7 +162,7 @@ export class DealQuery {
       ...this.base(d, info),
       role,
       serverTime: this.clock.now(),
-      money: this.money(d, info?.feeBp ?? 500),
+      money: this.money(d, info?.feeBp ?? 500, await this.listingFee(d), role),
       counterparty: open ? (role === 'SELLER' ? await this.contact(d.buyerUserId, part?.actingOrgId ?? null) : await this.contact(d.sellerUserId, d.sellerOrgId)) : null,
       sellerFrozen: role === 'SELLER' && seller?.status === 'FROZEN',
       penalty: penalty ? { percent: penalty.percent, amountTiyn: penalty.amountTiyn, toSellerTiyn: role === 'SELLER' ? penalty.toSellerTiyn : null, refundTiyn: role === 'BUYER' ? penalty.refundTiyn : null } : null,
@@ -191,7 +237,7 @@ export class DealQuery {
     return {
       ...this.base(d, info),
       serverTime: this.clock.now(),
-      money: this.money(d, info?.feeBp ?? 500),
+      money: this.money(d, info?.feeBp ?? 500, await this.listingFee(d), 'ADMIN'),
       buyer: { ...people.get(d.buyerUserId), pseudonymNo: part?.pseudonymNo ?? null, participationStatus: part?.status ?? null },
       seller: { ...people.get(d.sellerUserId), company: org?.name ?? null },
       buyerRefusedAt: d.buyerRefusedAt,
