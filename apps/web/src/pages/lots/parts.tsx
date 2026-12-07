@@ -1,12 +1,15 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { AssetPlaceholder, Badge, Money, useAssetSummary, useCountdown, useMeta } from '@jso/ui';
+import { AssetPlaceholder, Badge, Money, dutchNow, useAssetSummary, useCountdown, useMeta, useTicker } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { AuctionView, CatalogItem } from '../../lib/types';
 
 const tone = {
   SCHEDULED: 'blue',
+  DUTCH: 'seal',
+  READY: 'green',
+  NO_QUORUM: 'gray',
   WAIT_FIRST_BID: 'seal',
   ACTIVE: 'seal',
   PAUSED: 'yellow',
@@ -16,6 +19,9 @@ const tone = {
 } as const;
 const icon = {
   SCHEDULED: 'calendar',
+  DUTCH: 'activity',
+  READY: 'users',
+  NO_QUORUM: 'ban',
   WAIT_FIRST_BID: 'play',
   ACTIVE: 'play',
   PAUSED: 'pause',
@@ -85,12 +91,23 @@ export function LotTile({ lot }: { lot: CatalogItem }) {
           <div className="mt-0.5 text-sm leading-5 text-ink-3">{[lot.city, lot.addressPublic].filter(Boolean).join(' · ')}</div>
         )}
         <dl className="j-money mt-4">
-          <div>
-            <dt>{t('lots.card.startPrice')}</dt>
-            <dd className="text-xl leading-7">
-              <Money tenge={lot.startPriceTenge} />
-            </dd>
-          </div>
+          {a?.status === 'DUTCH' && !a.dutchFixed && a.dutch ? (
+            <DutchTilePrice auction={a} />
+          ) : a?.dutchFixed && (a.status === 'DUTCH' || a.status === 'READY') ? (
+            <div>
+              <dt>{t('dutch.tileFixed')}</dt>
+              <dd className="text-xl leading-7">
+                <Money tenge={a.dutchFixed.priceTenge} />
+              </dd>
+            </div>
+          ) : (
+            <div>
+              <dt>{t(a?.dutch ? 'dutch.minPrice' : 'lots.card.startPrice')}</dt>
+              <dd className="text-xl leading-7">
+                <Money tenge={lot.startPriceTenge} />
+              </dd>
+            </div>
+          )}
           <div>
             <dt>{t('lots.card.deposit')}</dt>
             <dd>
@@ -99,15 +116,62 @@ export function LotTile({ lot }: { lot: CatalogItem }) {
           </div>
         </dl>
       </div>
-      {a && a.status === 'SCHEDULED' && (
+      {a && (a.status === 'SCHEDULED' || a.status === 'READY') && (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-paper px-5 py-3 text-sm shadow-[inset_0_1px_0_rgba(18,26,43,.07)]">
-          <span className="text-ink-2">{t('lots.card.startsIn')}</span>
-          <span className="text-right">
-            <Countdown to={a.startsAt} className="tnum font-semibold text-ink" />
-            <span className="block text-xs text-ink-3">{t('lots.card.startsAt', { when: formatAlmaty(a.startsAt) })}</span>
+          {a.status === 'SCHEDULED' && a.dutch && Date.parse(a.dutch.startsAt) > Date.now() ? (
+            <>
+              <span className="text-ink-2">{t('dutch.startsIn')}</span>
+              <span className="text-right">
+                <Countdown to={a.dutch.startsAt} className="tnum font-semibold text-ink" />
+                <span className="block text-xs text-ink-3">{formatAlmaty(a.dutch.startsAt)}</span>
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="text-ink-2">{t(a.status === 'READY' ? 'dutch.sessionIn' : 'lots.card.startsIn')}</span>
+              <span className="text-right">
+                <Countdown to={a.startsAt} className="tnum font-semibold text-ink" />
+                <span className="block text-xs text-ink-3">{t('lots.card.startsAt', { when: formatAlmaty(a.startsAt) })}</span>
+              </span>
+            </>
+          )}
+          {a.status === 'SCHEDULED' && a.admittedCount !== null && (
+            <span className="w-full text-xs text-ink-3" data-testid="tile-quorum">
+              {t('dutch.quorum', { n: a.admittedCount, min: a.quorumMin })} · {t('dutch.admissionUntil', { when: formatAlmaty(a.admissionClosesAt) })}
+            </span>
+          )}
+        </div>
+      )}
+      {a && a.status === 'DUTCH' && (
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-paper px-5 py-3 text-sm shadow-[inset_0_1px_0_rgba(18,26,43,.07)]">
+          <span className="font-medium text-ink" data-testid="tile-quorum">
+            {t('dutch.quorum', { n: a.admittedCount ?? 0, min: a.quorumMin })}
           </span>
+          <span className="text-xs text-ink-3">{t('dutch.admissionUntil', { when: formatAlmaty(a.admissionClosesAt) })}</span>
         </div>
       )}
     </Link>
+  );
+}
+
+/** The descent price of a catalog tile, live: the same function as the server, corrected by the /meta clock skew. */
+function DutchTilePrice({ auction }: { auction: AuctionView }) {
+  const { t } = useTranslation();
+  const meta = useMeta(api);
+  const now = useTicker(1000) + (meta.data?.skewMs ?? 0);
+  const p = dutchNow(auction, now);
+  if (!p) return null;
+  return (
+    <div>
+      <dt>
+        {t('dutch.priceNow')}
+        <span className="block text-xs font-normal text-seal" data-testid="tile-discount">
+          {t('dutch.discount', { pct: String(p.discountBp / 100).replace('.', ',') })}
+        </span>
+      </dt>
+      <dd className="text-xl leading-7" data-testid="tile-dutch-price">
+        <Money tenge={p.priceTenge} />
+      </dd>
+    </div>
   );
 }

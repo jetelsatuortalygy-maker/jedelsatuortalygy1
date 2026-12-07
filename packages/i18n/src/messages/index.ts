@@ -10,6 +10,7 @@ import { lots } from './lots';
 import { assets } from './assets';
 import { wallet } from './wallet';
 import { auction } from './auction';
+import { dutch } from './dutch';
 import { deal } from './deal';
 import { fee } from './listing-fee';
 import { security } from './security-ui';
@@ -27,6 +28,7 @@ export const messages = {
   assets,
   wallet,
   auction,
+  dutch,
   deal,
   fee,
   security,

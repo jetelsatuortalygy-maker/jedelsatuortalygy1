@@ -141,11 +141,11 @@ export function Catalog() {
         </label>
         <label className={label}>
           {t('lots.catalog.status')}
-          <Select value={filters.status} onChange={(e) => set('status', e.target.value)}>
+          <Select value={filters.status} onChange={(e) => set('status', e.target.value)} data-testid="f-status">
             <option value="">{t('lots.catalog.statusAll')}</option>
-            {['SCHEDULED', 'RUNNING', 'FINISHED'].map((s) => (
+            {['SCHEDULED', 'DUTCH', 'RUNNING', 'FINISHED'].map((s) => (
               <option key={s} value={s}>
-                {t(s === 'RUNNING' ? 'lots.auctionStatus.ACTIVE' : `lots.auctionStatus.${s}`)}
+                {t(s === 'RUNNING' ? 'lots.auctionStatus.ACTIVE' : s === 'DUTCH' ? 'dutch.filter' : `lots.auctionStatus.${s}`)}
               </option>
             ))}
           </Select>

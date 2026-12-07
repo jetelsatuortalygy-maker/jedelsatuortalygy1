@@ -1,15 +1,24 @@
 import type { AssetCategory } from '@jso/shared';
+import type { AuctionStatus } from '@jso/ui';
 
 export interface AuctionView {
   id: string;
-  status: 'SCHEDULED' | 'WAIT_FIRST_BID' | 'ACTIVE' | 'PAUSED' | 'FINISHED' | 'UNSOLD' | 'WITHDRAWN';
+  status: AuctionStatus;
+  /** Start of the live session. */
   startsAt: string;
   firstBidDeadlineAt: string;
   endsAt: string | null;
+  basePriceTenge: number;
   startPriceTenge: number;
   currentPriceTenge: number | null;
   bidsCount: number;
   cancelReason: string | null;
+  /** Stop of applications (stage 11). */
+  admissionClosesAt: string;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutchFixed: { priceTenge: number; at: string } | null;
+  quorumMin: number;
+  admittedCount: number | null;
 }
 
 /** Public part of a card: private attributes and the ones the moderator hid are absent from `attrs`. */
@@ -107,6 +116,8 @@ export interface PublicRules {
   deadlines: { sellerAnswerHours: number; sellerBanHours: number; notaryDays: number; quarantineMonths: number; bidTimerSeconds: number };
   buyerFeeBp: number;
   listingFee: { enabled: boolean; defaultTenge: number; byCategory: Partial<Record<AssetCategory, number>> };
+  /** Defaults for new lots: quorum, descent steps, the stop of applications (hours before the session). */
+  auction: { quorumMin: number; dutchEnabled: boolean; dutchSteps: number; admissionStopHours: number };
 }
 
 export interface SellerLotRow {
@@ -141,6 +152,11 @@ export interface ParticipationState {
   auctionStatus: string;
   depositTiyn: number;
   admissionOpen: boolean;
+  /** Stop of applications; the descent goes on until it (stage 11). */
+  admissionClosesAt: string;
+  dutch: boolean;
+  quorumMin: number;
+  startPriceTenge: number;
   blocked: string | null;
   documents: Array<{ type: string; version: number; title: string }>;
   participation: ParticipationView | null;
@@ -153,6 +169,7 @@ export interface MyParticipation extends ParticipationView {
   lotId: string;
   lotTitle: string;
   startsAt: string;
+  admissionClosesAt: string;
   auctionStatus: string;
   refundStatus: string | null;
 }

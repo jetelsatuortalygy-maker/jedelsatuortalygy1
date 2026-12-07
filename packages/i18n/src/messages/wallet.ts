@@ -94,10 +94,10 @@ export const wallet = {
       zh: '其他参与者只能看到此名称。保证金已冻结在您的钱包中。',
     },
     closed: {
-      ru: 'Приём заявок закрыт: допуск выдаётся только до начала торгов.',
-      kk: 'Өтінімдер қабылдау жабылды: рұқсат тек сауда басталғанға дейін беріледі.',
-      en: 'Applications are closed: admission is granted only before the auction starts.',
-      zh: '报名已截止：仅在拍卖开始前办理参拍资格。',
+      ru: 'Приём заявок закрыт: допуск выдаётся только до стопа заявок.',
+      kk: 'Өтінімдер қабылдау жабылды: рұқсат тек өтінім қабылдау тоқтатылғанға дейін беріледі.',
+      en: 'Applications are closed: admission is granted only until applications stop.',
+      zh: '报名已截止：参拍资格仅在报名截止前办理。',
     },
     rejected: {
       ru: 'Заявка отклонена',
@@ -152,10 +152,10 @@ export const wallet = {
         zh: '拍卖已结束，您未中拍',
       },
       ADMISSION_CLOSED: {
-        ru: 'Оплата пришла после начала торгов',
-        kk: 'Төлем сауда басталғаннан кейін келді',
-        en: 'The payment arrived after the auction started',
-        zh: '付款在拍卖开始后到账',
+        ru: 'Оплата пришла после стопа заявок',
+        kk: 'Төлем өтінім қабылдау тоқтатылғаннан кейін келді',
+        en: 'The payment arrived after applications closed',
+        zh: '付款在报名截止后到账',
       },
       AMOUNT_MISMATCH: {
         ru: 'Сумма оплаты не совпала с задатком',
@@ -186,6 +186,12 @@ export const wallet = {
         kk: 'Сауда өтпеді',
         en: 'The auction did not take place',
         zh: '拍卖流拍',
+      },
+      NO_QUORUM: {
+        ru: 'Торги отменены: не набрался кворум',
+        kk: 'Сауда болмайды: кворум жиналмады',
+        en: 'The auction was cancelled: no quorum',
+        zh: '拍卖取消：未达法定人数',
       },
       NOT_WINNER: {
         ru: 'Вы не победили в торгах',

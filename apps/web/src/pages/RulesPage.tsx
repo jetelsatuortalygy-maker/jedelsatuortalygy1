@@ -64,6 +64,25 @@ export function RulesPage() {
           </ul>
         )}
       </Card>
+      {r && (
+        // Stage 11 (docs/08 §3): application and deposit → the descent → the live session → the deal.
+        <Card>
+          <h2 className="mb-3 font-semibold">{t('dutch.rules.title')}</h2>
+          <ol className="space-y-3 text-sm text-slate-700" data-testid="rules-steps">
+            {[
+              t('dutch.rules.step1', { hours: r.auction.admissionStopHours }),
+              t('dutch.rules.step2', { pct: pct(r.pricing.startPriceBp), quorum: r.auction.quorumMin }),
+              t('dutch.rules.step3', { step: pct(r.pricing.bidStepBp), sec: r.deadlines.bidTimerSeconds }),
+              t('dutch.rules.step4'),
+            ].map((text, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-seal text-xs font-semibold text-white">{i + 1}</span>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
       <Card>
         <h2 className="mb-3 font-semibold">{t('web.rules.documents')}</h2>
         <ul className="divide-y divide-slate-100">
