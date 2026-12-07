@@ -17,7 +17,7 @@ import {
   summaryFieldKeys,
   type AssetCategory,
 } from './assets';
-import { createLotSchema, updateLotSchema } from '../schemas/lots';
+import { catalogQuerySchema, createLotSchema, updateLotSchema } from '../schemas/lots';
 
 const BIN = '040140000018';
 const BIN2 = '120340002457';
@@ -323,5 +323,28 @@ describe('catalog attribute filters', () => {
     });
     expect(attrFilters('APARTMENT', { rooms: 'two' })).toEqual({ filters: [], invalid: ['rooms'] });
     expect(attrFilters('LAND', { purpose: 'IZHS' }).filters).toEqual([{ key: 'purpose', op: 'eq', value: 'IZHS' }]);
+  });
+});
+
+describe('catalog query', () => {
+  it('keeps typed fields and collects attribute filters', () => {
+    const q = catalogQuerySchema.parse({ category: 'VEHICLE', priceMin: '1000000', make: ' toy ', yearFrom: '2018', foo: 'x', page: '2' });
+    expect(q.category).toBe('VEHICLE');
+    expect(q.priceMin).toBe(1_000_000n);
+    expect(q.page).toBe(2);
+    expect(q.status).toBe('ALL');
+    expect(q.filters).toEqual({ make: 'toy', yearFrom: '2018' });
+    expect(attrFilters('VEHICLE', q.filters)).toEqual({
+      filters: [
+        { key: 'make', op: 'contains', value: 'toy' },
+        { key: 'year', op: 'gte', value: 2018 },
+      ],
+      invalid: [],
+    });
+  });
+
+  it('refuses an unknown category and an over-long filter', () => {
+    expect(catalogQuerySchema.safeParse({ category: 'YACHT' }).success).toBe(false);
+    expect(catalogQuerySchema.safeParse({ make: 'x'.repeat(81) }).success).toBe(false);
   });
 });

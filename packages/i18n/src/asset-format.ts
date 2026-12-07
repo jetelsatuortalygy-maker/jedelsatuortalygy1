@@ -1,5 +1,5 @@
-import { ASSET_FIELDS, formatTenge, type AssetCategory, type AssetField, type Lang } from '@jso/shared';
-import { hasKey, translate } from './translate';
+import { ASSET_FIELDS, formatTenge, type AssetCategory, type AssetField, type ChecklistItem, type Lang } from '@jso/shared';
+import { hasKey, resources, translate, type Dictionary } from './translate';
 
 /** No-break space between a number and its unit. */
 const NBSP = '\u00a0';
@@ -70,4 +70,14 @@ export function assetSummary(lang: Lang, category: AssetCategory, attrs: Record<
     out.push(hasKey(tpl) ? translate(lang, tpl, { v: text }) : text);
   }
   return out;
+}
+
+/** Default moderation checklist of a category in all four languages (docs/08 §1.4), from `assets.checklist.<category>`. */
+export function assetChecklistDefaults(category: AssetCategory): ChecklistItem[] {
+  const tree = (resources.ru.assets as Dictionary | undefined)?.checklist as Dictionary | undefined;
+  const ids = Object.keys((tree?.[category] as Dictionary | undefined) ?? {});
+  return ids.map((id) => {
+    const key = `assets.checklist.${category}.${id}`;
+    return { id, ru: translate('ru', key), kk: translate('kk', key), en: translate('en', key), zh: translate('zh-Hans', key) };
+  });
 }

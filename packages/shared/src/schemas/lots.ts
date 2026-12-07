@@ -106,20 +106,35 @@ export const checklistSchema = z
   .refine((items) => new Set(items.map((i) => i.id)).size === items.length, { message: 'DUPLICATE_ID' });
 export type ChecklistItem = z.infer<typeof checklistItemSchema>;
 
-const filterParams = Object.fromEntries(
-  CATALOG_FILTER_PARAMS.map((p) => [p, z.string().trim().max(80).optional()]),
-) as Record<string, z.ZodOptional<z.ZodString>>;
+const catalogBase = z.object({
+  category: z.enum(ASSET_CATEGORIES).optional(),
+  city: z.string().trim().max(80).optional(),
+  priceMin: z.coerce.bigint().optional(),
+  priceMax: z.coerce.bigint().optional(),
+  status: z.enum(['SCHEDULED', 'RUNNING', 'FINISHED', 'ALL']).default('ALL'),
+  lang: z.enum(LANGS).default('ru'),
+  page: z.coerce.number().int().min(1).default(1),
+});
 
-/** Catalog query. Attribute filters (`rooms`, `make`, `yearFrom`, …) apply only with the matching `category`. */
-export const catalogQuerySchema = z
-  .object({
-    category: z.enum(ASSET_CATEGORIES).optional(),
-    city: z.string().trim().max(80).optional(),
-    priceMin: z.coerce.bigint().optional(),
-    priceMax: z.coerce.bigint().optional(),
-    status: z.enum(['SCHEDULED', 'RUNNING', 'FINISHED', 'ALL']).default('ALL'),
-    lang: z.enum(LANGS).default('ru'),
-    page: z.coerce.number().int().min(1).default(1),
-  })
-  .extend(filterParams);
+/**
+ * Catalog query. Attribute filters (`rooms`, `make`, `yearFrom`, …; see `CATALOG_FILTER_PARAMS`) are collected into
+ * `filters` as trimmed strings; the server checks them against the selected `category` (others are ignored).
+ */
+export const catalogQuerySchema = catalogBase.passthrough().transform((v, ctx) => {
+  const { category, city, priceMin, priceMax, status, lang, page } = v;
+  const filters: Record<string, string> = {};
+  for (const param of CATALOG_FILTER_PARAMS) {
+    const raw: unknown = v[param];
+    if (raw === undefined || raw === '') continue;
+    if (typeof raw !== 'string' || raw.trim().length > 80) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: [param], message: 'INVALID_VALUE' });
+      continue;
+    }
+    if (raw.trim()) filters[param] = raw.trim();
+  }
+  return { category, city, priceMin, priceMax, status, lang, page, filters };
+});
 export type CatalogQuery = z.output<typeof catalogQuerySchema>;
+
+/** Language of a public lot page. */
+export const lotPageQuerySchema = catalogBase.pick({ lang: true });

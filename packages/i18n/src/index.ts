@@ -1,6 +1,6 @@
 export type { T, MessageTree } from './types';
 export { resources, DEFAULT_LANG, hasKey, translate, type Dictionary } from './translate';
-export { assetFieldLabel, assetValueText, assetSummary } from './asset-format';
+export { assetChecklistDefaults, assetFieldLabel, assetValueText, assetSummary } from './asset-format';
 
 /** Flattens a nested dictionary into `a.b.c` keys. */
 export function flattenKeys(obj: unknown, prefix = ''): string[] {

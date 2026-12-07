@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ASSET_CATEGORIES, ASSET_DOCS, ASSET_FIELDS, ERROR_CODES, LANGS, assetField } from '@jso/shared';
-import { assetFieldLabel, assetSummary, assetValueText, flattenKeys, hasKey, resources, translate } from './index';
+import { assetChecklistDefaults, assetFieldLabel, assetSummary, assetValueText, flattenKeys, hasKey, resources, translate } from './index';
 
 describe('dictionaries', () => {
   const ruKeys = flattenKeys(resources.ru).sort();
@@ -36,6 +36,15 @@ describe('asset categories (stage 9)', () => {
       }
       for (const d of ASSET_DOCS[c]) expect(hasKey(`assets.doc.${d.type}`), d.type).toBe(true);
       expect(flattenKeys(resources.ru).some((k) => k.startsWith(`assets.checklist.${c}.`)), c).toBe(true);
+    }
+  });
+
+  it('builds default checklists in four languages, APARTMENT keeps the MVP ids', () => {
+    expect(assetChecklistDefaults('APARTMENT').map((i) => i.id)).toEqual(['title_doc', 'no_encumbrance', 'bank_pledge', 'spouse_consent', 'minors', 'all_owners', 'representative']);
+    for (const c of ASSET_CATEGORIES) {
+      const items = assetChecklistDefaults(c);
+      expect(items.length, c).toBeGreaterThan(2);
+      for (const i of items) for (const l of ['ru', 'kk', 'en', 'zh'] as const) expect(i[l].length, `${c}.${i.id}.${l}`).toBeGreaterThan(1);
     }
   });
 
