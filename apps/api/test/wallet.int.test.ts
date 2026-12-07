@@ -219,7 +219,16 @@ describe('stage 4: ledger, deposit, admission, refunds', () => {
       },
     });
     const a2 = await ctx.prisma.auction.create({
-      data: { lotId: lot2.id, startsAt: src.auction!.startsAt, firstBidDeadlineAt: src.auction!.firstBidDeadlineAt, startPriceTenge: 10_600_000n, rulesVersion: 0 },
+      data: {
+        lotId: lot2.id,
+        startsAt: src.auction!.startsAt,
+        firstBidDeadlineAt: src.auction!.firstBidDeadlineAt,
+        admissionClosesAt: src.auction!.admissionClosesAt,
+        basePriceTenge: 20_000_000n,
+        startPriceBp: 5300,
+        startPriceTenge: 10_600_000n,
+        rulesVersion: 0,
+      },
     });
     const parts = ctx.get(ParticipationService);
     await expect(parts.assertAdmitted(ctx.prisma, auctionId, ids.buyer1)).resolves.toMatchObject({ status: 'ADMITTED' });

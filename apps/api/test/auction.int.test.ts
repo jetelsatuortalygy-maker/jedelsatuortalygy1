@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
-import { adminLogin, agentFor, drain, flushRedis, loginAs, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
+import { adminLogin, agentFor, drain, flushRedis, loginAs, resetDb, seedDemo, createTestApp, type Agent, type TestCtx, mvpAuction } from './helpers';
 import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 import { AuctionEngine } from '../src/modules/auctions/auction.engine';
 import { LedgerService } from '../src/modules/ledger/ledger.service';
@@ -33,8 +33,8 @@ describe('stage 5: auction', () => {
     auctionId = a.id;
     lotId = a.lotId;
     // The seeded auction starts in 24 hours; for the tests it starts in one second with a 30-minute first-bid window.
-    const startsAt = new Date(ctx.clock.now().getTime() + 1000);
-    await ctx.prisma.auction.update({ where: { id: auctionId }, data: { startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000) } });
+    // MVP scenario of this file (guide §9): no descent, applications stop at the start, quorum 1.
+    await mvpAuction(ctx, auctionId);
     b1 = await loginAs(ctx, '930909300005', '+77000000021');
     b2 = await loginAs(ctx, '000101500001', '+77000000022');
     b3 = await loginAs(ctx, '890101300012', '+77000000023');

@@ -23,6 +23,9 @@ export const lots = {
   },
   auctionStatus: {
     SCHEDULED: { ru: 'Торги назначены', kk: 'Сауда тағайындалды', en: 'Scheduled', zh: '即将开拍' },
+    DUTCH: { ru: 'Спуск цены', kk: 'Бағаның төмендеуі', en: 'Price descent', zh: '降价中' },
+    READY: { ru: 'Кворум собран', kk: 'Кворум жиналды', en: 'Quorum reached', zh: '已达法定人数' },
+    NO_QUORUM: { ru: 'Отменены: нет кворума', kk: 'Болмайды: кворум жоқ', en: 'Cancelled: no quorum', zh: '取消：未达法定人数' },
     WAIT_FIRST_BID: { ru: 'Торги начались, ждём первую заявку', kk: 'Сауда басталды, алғашқы өтінімді күтудеміз', en: 'Started, waiting for the first bid', zh: '已开拍，等待首次出价' },
     ACTIVE: { ru: 'Идут торги', kk: 'Сауда жүріп жатыр', en: 'Live', zh: '拍卖中' },
     PAUSED: { ru: 'Пауза', kk: 'Үзіліс', en: 'Paused', zh: '暂停' },
@@ -73,10 +76,10 @@ export const lots = {
       zh: '起拍价为基准价（{{base}}）的{{pct}}%，即卖方最低价：一次出价即成交。',
     },
     depositNote: {
-      ru: 'Задаток оплачивается картой до начала торгов и возвращается, если вы не победили.',
-      kk: 'Кепілақы сауда басталғанға дейін картамен төленеді және жеңбесеңіз қайтарылады.',
-      en: 'The deposit is paid by card before the auction and refunded if you do not win.',
-      zh: '保证金须在拍卖前用银行卡支付，未中标将退还。',
+      ru: 'Задаток оплачивается картой до стопа заявок и возвращается, если вы не победили.',
+      kk: 'Кепілақы өтінім қабылдау тоқтатылғанға дейін картамен төленеді және жеңбесеңіз қайтарылады.',
+      en: 'The deposit is paid by card before applications close and refunded if you do not win.',
+      zh: '保证金须在报名截止前用银行卡支付，未中标将退还。',
     },
     stepNote: {
       ru: 'Шаг ставки +{{pct}}%, таймер {{sec}} с после каждой ставки.',
@@ -92,10 +95,10 @@ export const lots = {
     },
     start: { ru: 'Старт торгов', kk: 'Сауда басталуы', en: 'Auction start', zh: '拍卖开始' },
     participateSoon: {
-      ru: 'Заявка на участие и оплата задатка откроются в кабинете до начала торгов.',
-      kk: 'Қатысуға өтінім және кепілақы төлеу сауда басталғанға дейін кабинетте ашылады.',
-      en: 'Applying and paying the deposit opens in your account before the auction.',
-      zh: '参拍申请和保证金支付将在拍卖前于个人中心开放。',
+      ru: 'Заявка на участие и оплата задатка доступны в кабинете до стопа заявок.',
+      kk: 'Қатысуға өтінім және кепілақы төлеу өтінім қабылдау тоқтатылғанға дейін кабинетте қолжетімді.',
+      en: 'Applying and paying the deposit are available in your account until applications close.',
+      zh: '报名截止前可在个人中心申请参拍并支付保证金。',
     },
     withdrawn: {
       ru: 'Лот снят с торгов.',

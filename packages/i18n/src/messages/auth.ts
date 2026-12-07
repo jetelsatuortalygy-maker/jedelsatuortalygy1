@@ -18,8 +18,8 @@ export const auth = {
     },
     identifier: { ru: 'ИИН или БИН', kk: 'ЖСН немесе БСН', en: 'IIN or BIN', zh: '个人识别号或企业识别号' },
     identifierHint: {
-      ru: '12 цифр. По БИН код придёт директору или представителю ТОО.',
-      kk: '12 сан. БСН бойынша код ЖШС директорына немесе өкіліне келеді.',
+      ru: '12 цифр. По БИН код придёт директору или представителю компании.',
+      kk: '12 сан. БСН бойынша код компания директорына немесе өкіліне келеді.',
       en: '12 digits. For a BIN the code goes to the company director or representative.',
       zh: '12位数字。使用企业识别号时，验证码发送给公司负责人或代表。',
     },
@@ -126,9 +126,9 @@ export const auth = {
       zh: '使用电子签名登录注册，然后绑定手机。',
     },
     company: {
-      ru: 'ТОО добавляется в кабинете после регистрации директора или представителя.',
-      kk: 'ЖШС директор немесе өкіл тіркелгеннен кейін кабинетте қосылады.',
-      en: 'A company (LLP) is added in the cabinet after its director or representative signs up.',
+      ru: 'Компания добавляется в кабинете после регистрации директора или представителя.',
+      kk: 'Компания директор немесе өкіл тіркелгеннен кейін кабинетте қосылады.',
+      en: 'A company is added in the cabinet after its director or representative signs up.',
       zh: '公司在负责人或代表注册后于个人中心添加。',
     },
     iin: { ru: 'ИИН', kk: 'ЖСН', en: 'IIN', zh: '个人识别号' },
@@ -187,9 +187,9 @@ export const auth = {
     actingAs: { ru: 'Действую как', kk: 'Ретінде әрекет етемін', en: 'Acting as', zh: '当前身份' },
     asPerson: { ru: 'Физлицо', kk: 'Жеке тұлға', en: 'Individual', zh: '个人' },
     companies: {
-      ru: 'Мои компании (ТОО)',
-      kk: 'Менің компанияларым (ЖШС)',
-      en: 'My companies (LLP)',
+      ru: 'Мои компании',
+      kk: 'Менің компанияларым',
+      en: 'My companies',
       zh: '我的公司',
     },
     noCompanies: {
@@ -198,7 +198,7 @@ export const auth = {
       en: 'No companies yet.',
       zh: '暂无公司。',
     },
-    addCompany: { ru: 'Добавить ТОО', kk: 'ЖШС қосу', en: 'Add company', zh: '添加公司' },
+    addCompany: { ru: 'Добавить компанию', kk: 'Компания қосу', en: 'Add company', zh: '添加公司' },
     bin: { ru: 'БИН', kk: 'БСН', en: 'BIN', zh: '企业识别号' },
     poa: {
       ru: 'Доверенность (PDF или фото)',
@@ -214,8 +214,8 @@ export const auth = {
       zh: '提交审核',
     },
     poaNeeded: {
-      ru: 'Вы не директор этого ТОО. Загрузите доверенность — администратор проверит её в тот же день.',
-      kk: 'Сіз бұл ЖШС директоры емессіз. Сенімхатты жүктеңіз — әкімші оны сол күні тексереді.',
+      ru: 'Вы не директор этой компании. Загрузите доверенность — администратор проверит её в тот же день.',
+      kk: 'Сіз бұл компанияның директоры емессіз. Сенімхатты жүктеңіз — әкімші оны сол күні тексереді.',
       en: 'You are not the director. Upload a power of attorney and an administrator will check it the same day.',
       zh: '您不是该公司负责人，请上传授权书，管理员将当天审核。',
     },

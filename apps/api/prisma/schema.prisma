@@ -246,15 +246,24 @@ model IdentityVerification {
 }
 
 model Organization {
-  id              String   @id @default(uuid(7)) @db.Uuid
-  binEnc          Bytes    @map("bin_enc")
-  binHash         String   @unique @map("bin_hash")
-  name            String
-  status          String   @default("ACTIVE") // ACTIVE | INACTIVE
-  directorIinHash String?  @map("director_iin_hash")
-  directorName    String?  @map("director_name")
-  verifiedAt      DateTime @map("verified_at") @db.Timestamptz(3)
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  binEnc           Bytes     @map("bin_enc")
+  binHash          String    @unique @map("bin_hash")
+  name             String
+  status           String    @default("ACTIVE") // ACTIVE | INACTIVE
+  directorIinHash  String?   @map("director_iin_hash")
+  directorName     String?   @map("director_name")
+  verifiedAt       DateTime  @map("verified_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Stage 12 (docs/08 §4): COMPANY | BANK. A bank is marked by an administrator after checking its licence.
+  kind             String    @default("COMPANY")
+  bankLicenseNo    String?   @map("bank_license_no")
+  bankAccreditedAt DateTime? @map("bank_accredited_at") @db.Timestamptz(3)
+  bankAccreditedBy String?   @map("bank_accredited_by") @db.Uuid
+  /// Reason written by the administrator at accreditation.
+  bankNote         String?   @map("bank_note")
+  /// A member added it as a bank («это банк»): waiting for the accreditation (S148). Cleared by accreditation/revocation.
+  bankRequestedAt  DateTime? @map("bank_requested_at") @db.Timestamptz(3)
 
   members OrganizationMember[]
 
@@ -436,6 +445,8 @@ model Lot {
   sellerUserId            String           @map("seller_user_id") @db.Uuid
   seller                  User             @relation(fields: [sellerUserId], references: [id])
   sellerOrgId             String?          @map("seller_org_id") @db.Uuid
+  /// Basis of the sale (docs/08 §4): OWNER | PLEDGE | BANK_OWNED; the bank bases only for a bank organization.
+  saleBasis               String           @default("OWNER") @map("sale_basis")
   status                  String           @default("DRAFT") // DRAFT | SUBMITTED | NEEDS_CHANGES | APPROVED | PUBLISHED | CLOSED | REJECTED | WITHDRAWN
   proposedBaseTenge       BigInt           @map("proposed_base_tenge")
   approvedBaseTenge       BigInt?          @map("approved_base_tenge")
@@ -488,7 +499,8 @@ model Auction {
   id                      String           @id @default(uuid(7)) @db.Uuid
   lotId                   String           @unique @map("lot_id") @db.Uuid
   lot                     Lot              @relation(fields: [lotId], references: [id])
-  status                  String           @default("SCHEDULED") // SCHEDULED | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | WITHDRAWN
+  status                  String           @default("SCHEDULED") // SCHEDULED | DUTCH | READY | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | NO_QUORUM | WITHDRAWN
+  /// Start of the live session (English Up).
   startsAt                DateTime         @map("starts_at") @db.Timestamptz(3)
   firstBidDeadlineAt      DateTime         @map("first_bid_deadline_at") @db.Timestamptz(3)
   endsAt                  DateTime?        @map("ends_at") @db.Timestamptz(3)
@@ -508,6 +520,20 @@ model Auction {
   startedAt               DateTime?        @map("started_at") @db.Timestamptz(3)
   runnerUpParticipationId String?          @map("runner_up_participation_id") @db.Uuid
   pausedFrom              String?          @map("paused_from") // status to return to on resume
+  /// Approved base price: the descent starts here (docs/08 §3.2).
+  basePriceTenge          BigInt           @map("base_price_tenge")
+  /// Rate of the start price (5300 = 53%): the descent ends exactly at the start price.
+  startPriceBp            Int              @map("start_price_bp")
+  /// Start of the descent; null — published without it.
+  dutchStartsAt           DateTime?        @map("dutch_starts_at") @db.Timestamptz(3)
+  dutchSteps              Int?             @map("dutch_steps")
+  /// Stop of applications: no admission after it; the quorum is counted at this moment.
+  admissionClosesAt       DateTime         @map("admission_closes_at") @db.Timestamptz(3)
+  quorumMin               Int              @default(1) @map("quorum_min")
+  /// When an admitted buyer fixed the price on the descent (bid №1, kind DUTCH).
+  dutchFixedAt            DateTime?        @map("dutch_fixed_at") @db.Timestamptz(3)
+  /// Admitted buyers at the stop of applications.
+  admittedAtClose         Int?             @map("admitted_at_close")
   participations          Participation[]
   bids                    Bid[]
   protocol                AuctionProtocol?
@@ -515,6 +541,8 @@ model Auction {
 
   @@index([status, startsAt])
   @@index([status, endsAt])
+  @@index([status, admissionClosesAt])
+  @@index([status, dutchStartsAt])
   @@map("auctions")
 }
 
@@ -531,6 +559,8 @@ model Bid {
   endsAt          DateTime      @map("ends_at") @db.Timestamptz(3)
   idempotencyKey  String        @map("idempotency_key")
   auctionVersion  Int           @map("auction_version")
+  /// DUTCH — the price fixed on the descent (bid №1); ENGLISH — a raise in the live session.
+  kind            String        @default("ENGLISH")
 
   @@unique([auctionId, seq])
   @@unique([auctionId, idempotencyKey])

@@ -55,12 +55,12 @@ export const ds = {
       en: 'Checks the documents and details. Only then does the lot appear in the catalog.',
       zh: '核对文件和资产信息，通过后拍品才会进入目录。',
     },
-    s3t: { ru: 'Открытые торги на повышение', kk: 'Бағаны көтеру бойынша ашық сауда', en: 'Open ascending auction', zh: '公开增价拍卖' },
+    s3t: { ru: 'Спуск цены и торги на повышение', kk: 'Бағаның төмендеуі және көтеру саудасы', en: 'Price descent, then an ascending auction', zh: '先降价，再增价竞拍' },
     s3x: {
-      ru: 'Каждая ставка +3%. Если 50 секунд никто не ставит, торги заканчиваются.',
-      kk: 'Әр ұсыныс +3%. 50 секунд ешкім ұсыныс жасамаса, сауда аяқталады.',
-      en: 'Each bid is +3%. If nobody bids for 50 seconds, the auction ends.',
-      zh: '每次出价加价3%。若50秒内无人出价，拍卖结束。',
+      ru: 'Сначала цена снижается, и её можно зафиксировать. Затем очная сессия: каждая ставка +3%, если 50 секунд никто не ставит — торги заканчиваются.',
+      kk: 'Алдымен баға төмендейді, оны бекітуге болады. Содан кейін бетпе-бет сессия: әр ұсыныс +3%, 50 секунд ешкім ұсыныс жасамаса — сауда аяқталады.',
+      en: 'First the price goes down and can be fixed. Then the live session: each bid is +3%; if nobody bids for 50 seconds, the auction ends.',
+      zh: '先进入降价阶段，可随时锁定价格；随后现场竞价：每次加价3%，50秒内无人出价即结束。',
     },
     s4t: { ru: 'Оформление сделки', kk: 'Мәмілені ресімдеу', en: 'Closing the deal', zh: '办理交易' },
     s4x: {

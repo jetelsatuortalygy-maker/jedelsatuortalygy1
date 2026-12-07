@@ -1,4 +1,4 @@
-import { expect, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 
 // A deployed stand can be tested too: E2E_WEB_URL=https://… E2E_ADMIN_URL=https://… E2E_API_URL=https://…/api/v1
 export const API = process.env.E2E_API_URL ?? 'http://localhost:3100/api/v1';
@@ -65,6 +65,31 @@ export async function adminDemoLogin(page: Page, key = 'owner') {
   await page.getByTestId('demo-tab-accounts').click();
   await page.getByTestId(`demo-login-${key}`).click();
   await expect(page.getByTestId('admin-logout')).toBeVisible();
+}
+
+/** Production auction settings (docs/08 §3, `DEFAULT_AUCTION_SETTINGS`): quorum 5, the descent on, the stop 12 h before. */
+export const PRODUCTION_AUCTION = { quorumMin: 5, dutchEnabled: true, dutchSteps: 47, admissionStopHours: 12 };
+/** MVP-style scenarios (stages 3–10): no descent, applications until the session starts, one admitted is enough. */
+export const MVP_AUCTION = { ...PRODUCTION_AUCTION, quorumMin: 1, dutchEnabled: false, admissionStopHours: 0 };
+
+/** The owner changes the auction settings through the admin API (the same call as the settings page). */
+export async function setAuctionSettings(browser: Browser, value: typeof PRODUCTION_AUCTION) {
+  const ctx = await browser.newContext({ locale: 'ru-RU' });
+  const owner = await ctx.newPage();
+  await adminDemoLogin(owner, 'owner');
+  const csrf = (await ctx.cookies()).find((c) => c.name === 'jso_admin_csrf')?.value ?? '';
+  const res = await owner.request.put(`${ADMIN}/api/v1/admin/settings/auction`, { data: { value }, headers: { 'x-csrf-token': csrf } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+  await ctx.close();
+}
+
+/**
+ * For the spec file that calls it (never globally): lots published by its tests go without the descent and with
+ * quorum 1, as in the MVP; the production settings are put back after the file.
+ */
+export function useMvpAuctionSettings() {
+  test.beforeAll(async ({ browser }) => setAuctionSettings(browser, MVP_AUCTION));
+  test.afterAll(async ({ browser }) => setAuctionSettings(browser, PRODUCTION_AUCTION));
 }
 
 export interface PublishOptions {
@@ -184,17 +209,17 @@ export async function siteDemoLogin(page: Page, key: string) {
 const DEPOSIT = '1 590 000';
 
 /** Buyer opens the lot, accepts the terms and goes to the (simulated) bank page. */
-export async function goToPayment(page: Page, lotId: string) {
+export async function goToPayment(page: Page, lotId: string, deposit = DEPOSIT) {
   await page.goto(`/lots/${lotId}`);
   await page.getByTestId('participate').click();
   await expect(page).toHaveURL(new RegExp(`/lots/${lotId}/participate`));
-  await expect(page.getByText(DEPOSIT).first()).toBeVisible();
+  await expect(page.getByText(deposit).first()).toBeVisible();
   await expect(page.getByTestId('pay-deposit')).toBeDisabled(); // nothing without accepting the documents
   await page.getByTestId('accept-DEPOSIT_TERMS').check();
   await page.getByTestId('accept-PUBLIC_OFFER').check();
   await page.getByTestId('pay-deposit').click();
   await expect(page).toHaveURL(/\/demo\/pay\//);
-  await expect(page.getByText(DEPOSIT).first()).toBeVisible();
+  await expect(page.getByText(deposit).first()).toBeVisible();
 }
 
 export async function buyerPage(browser: Browser, key: string, opts: BrowserContextOptions = {}) {
@@ -223,7 +248,7 @@ export async function finishedAuction(browser: Browser, seller: Page, title: str
     await b.getByTestId('demo-pay-success').click();
     await expect(b.getByTestId('admitted-name')).toBeVisible();
     await b.getByTestId('to-auction').click();
-    await expect(b.getByTestId('auction-price')).toBeVisible();
+    await expect(b.getByTestId('dutch-panel')).toBeVisible(); // before the session: the start price, the quorum
     pages.push(b);
   }
   const [runnerUp, winner] = pages as [Page, Page];

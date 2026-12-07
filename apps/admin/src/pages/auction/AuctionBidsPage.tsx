@@ -8,7 +8,7 @@ import { api } from '../../lib/api';
 interface AdminBids extends AuctionSnapshot {
   lotTitle: string;
   protocolNumber: string | null;
-  bids: Array<{ seq: number; amountTenge: number; pseudonymNo: number; acceptedAt: string; endsAt: string; userId: string; fullName: string; maskedIin: string | null }>;
+  bids: Array<{ seq: number; amountTenge: number; pseudonymNo: number; acceptedAt: string; endsAt: string; kind: 'ENGLISH' | 'DUTCH'; userId: string; fullName: string; maskedIin: string | null }>;
 }
 
 /** All accepted bids of one auction with the real people behind the pseudonyms, and the protocol. */
@@ -71,6 +71,11 @@ export function AuctionBidsPage() {
             </Td>
             <Td className="font-semibold">
               <Money tenge={b.amountTenge} />
+              {b.kind === 'DUTCH' && (
+                <div className="mt-1" data-testid="admin-bid-dutch">
+                  <Badge tone="seal">{t('dutch.historyFix')}</Badge>
+                </div>
+              )}
             </Td>
             <Td className="whitespace-nowrap">{formatAlmaty(b.acceptedAt, true)}</Td>
             <Td className="whitespace-nowrap">{formatAlmaty(b.endsAt, true)}</Td>

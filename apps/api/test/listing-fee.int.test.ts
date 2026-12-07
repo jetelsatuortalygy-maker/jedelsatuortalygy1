@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { requiredDocTypes, formatTiyn, type AssetCategory } from '@jso/shared';
-import { adminLogin, agentFor, drain, flushRedis, loginAs, payListingFee, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
+import { adminLogin, agentFor, drain, flushRedis, loginAs, payListingFee, resetDb, seedDemo, createTestApp, mvpAuction, type Agent, type TestCtx } from './helpers';
 import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 import { seedDemoAssets } from '../src/seed/demo-assets';
 import { AuctionEngine } from '../src/modules/auctions/auction.engine';
@@ -396,8 +396,7 @@ describe('stage 10: the seller’s entry fee', () => {
 
   it('no first bid: «Торги не состоялись» returns the entry fee in full with the deposits', async () => {
     const auction = await ctx.prisma.auction.findFirstOrThrow({ where: { lot: { asset: { registryKey: DEMO_CADASTRAL.published } } } });
-    const startsAt = new Date(ctx.clock.now().getTime() + 1000);
-    await ctx.prisma.auction.update({ where: { id: auction.id }, data: { startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000) } });
+    await mvpAuction(ctx, auction.id);
     const engine = ctx.get(AuctionEngine);
     ctx.clock.advance(1500);
     await engine.tick();
@@ -432,9 +431,8 @@ describe('stage 10: the seller’s entry fee', () => {
     const PRICE = 2_000_000;
     const F = 10_000_000; // 5% of 2 000 000 ₸
     // The car goes on sale at 2 000 000 ₸ right now.
-    const startsAt = new Date(ctx.clock.now().getTime() + 1000);
     await ctx.prisma.lot.update({ where: { id: camry.id }, data: { startPriceTenge: PRICE } });
-    await ctx.prisma.auction.update({ where: { id: auctionId }, data: { startPriceTenge: PRICE, startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000) } });
+    await mvpAuction(ctx, auctionId, { data: { startPriceTenge: PRICE } });
     const [entryFee] = await feeRows(camry.id);
     expect(entryFee).toMatchObject({ status: 'PAID', amountTiyn: BigInt(CAR_FEE) });
     const sellerBefore = await ledger().userBalances(ids.seller!);

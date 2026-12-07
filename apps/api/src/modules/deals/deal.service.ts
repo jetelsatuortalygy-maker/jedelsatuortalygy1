@@ -922,6 +922,8 @@ export class DealService implements OnModuleInit {
         attrs: lot.attrs as Prisma.InputJsonValue,
         sellerUserId: lot.sellerUserId,
         sellerOrgId: lot.sellerOrgId,
+        // Stage 12 (guide §8): the sale basis is part of the card and moves with it.
+        saleBasis: lot.saleBasis,
         status: 'SUBMITTED',
         proposedBaseTenge: lot.approvedBaseTenge ?? lot.proposedBaseTenge,
         selfAdvertising: lot.selfAdvertising,

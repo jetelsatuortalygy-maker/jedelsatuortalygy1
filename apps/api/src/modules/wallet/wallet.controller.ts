@@ -5,6 +5,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
   adminJournalQuerySchema,
+  adminListingFeeRefundSchema,
   adminPaymentsQuerySchema,
   adminRefundsQuerySchema,
   applySchema,
@@ -236,6 +237,17 @@ export class AdminWalletController {
   @HttpCode(200)
   waive(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
     return this.fees.adminWaive(a.userId, id, listingFeeWaiveSchema.parse(body).reason, ip);
+  }
+
+  /**
+   * «Вернуть взнос продавца» (S146): a PAID fee of a lot no auction depends on goes back to the seller's card, with a
+   * reason (audited). Repeating with the same Idempotency-Key gives the same answer.
+   */
+  @Post('lots/:id/listing-fee/refund')
+  @Idempotent()
+  @HttpCode(200)
+  adminRefund(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
+    return this.fees.adminRefund(a.userId, id, adminListingFeeRefundSchema.parse(body).reason, ip);
   }
 
   @Get('lots/:id/participations')

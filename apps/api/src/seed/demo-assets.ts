@@ -1,13 +1,16 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
+  DEFAULT_AUCTION_SETTINGS,
   DEFAULT_PRICING,
   assetAttrsSchema,
   assetRegistryKey,
   deposit,
+  lotChecklist,
   publicFieldKeys,
   startPrice,
   type AssetCategory,
   type Lang,
+  type SaleBasis,
 } from '@jso/shared';
 import { assetChecklistDefaults } from '@jso/i18n';
 import { sellerSubject } from '../modules/sanctions/subjects';
@@ -17,13 +20,16 @@ import { seedPaidListingFee } from './demo-fees';
 
 type Texts = Record<Lang, readonly [title: string, description: string]>;
 
-interface DemoAsset {
+export interface DemoAsset {
   /** Short tag for payment ids and photo names. */
   tag: string;
   category: AssetCategory;
   sellerKey: string;
   /** List on behalf of the seller's company (ТОО «Демо Недвижимость»). */
   asCompany?: boolean;
+  /** Stage 12: list on behalf of the seller's bank (АО «Демо Банк»): no entry fee (WAIVED, reason BANK). */
+  asBank?: boolean;
+  saleBasis?: SaleBasis;
   city: string;
   addressPublic?: string;
   addressFull?: string;
@@ -32,6 +38,8 @@ interface DemoAsset {
   status: 'DRAFT' | 'SUBMITTED' | 'PUBLISHED';
   /** Hours from the seed to the start of the auction (published lots). */
   startsInHours?: number;
+  /** Hours from the seed to the start of the price descent (negative — it is already going). */
+  dutchInHours?: number;
   buyers?: readonly string[];
   docs: readonly string[];
   photos?: { colors: string[]; label: string };
@@ -63,6 +71,8 @@ const DEMO_ASSETS: DemoAsset[] = [
     baseTenge: 12_000_000n,
     status: 'PUBLISHED',
     startsInHours: 48,
+    // Two admitted of the five needed: «закрыть приём заявок сейчас» shows the cancelled auction (no quorum).
+    dutchInHours: -2,
     buyers: ['buyer1', 'buyer2'],
     docs: ['vehicle_registration', 'no_pledge_cert'],
     photos: { colors: ['#3d5a80', '#98c1d9', '#293241'], label: 'Автомобиль' },
@@ -106,6 +116,7 @@ const DEMO_ASSETS: DemoAsset[] = [
     baseTenge: 60_000_000n,
     status: 'PUBLISHED',
     startsInHours: 72,
+    dutchInHours: 12,
     docs: ['charter', 'registration_cert', 'participants_waiver', 'financials'],
     texts: {
       ru: ['Доля 30% в логистической компании', 'Компания работает с 2015 года: склад класса А 6 000 м², 42 сотрудника, выручка за прошлый год 850 млн ₸. Остальные участники отказались от преимущественного права.'],
@@ -149,6 +160,7 @@ const DEMO_ASSETS: DemoAsset[] = [
     baseTenge: 18_000_000n,
     status: 'PUBLISHED',
     startsInHours: 120,
+    dutchInHours: -3,
     docs: ['land_act', 'encumbrance_cert', 'purpose_cert'],
     photos: { colors: ['#606c38', '#a3b18a', '#dda15e'], label: 'Участок' },
     texts: {
@@ -161,14 +173,22 @@ const DEMO_ASSETS: DemoAsset[] = [
 ];
 
 /** Idempotent demo lots of the new asset kinds (stage 9). Skips a lot whose asset already has one. */
-export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, string>, store?: StoreFn): Promise<void> {
+export function seedDemoAssets(prisma: PrismaClient, ids: Record<string, string>, store?: StoreFn): Promise<void> {
+  return seedAssetList(prisma, ids, DEMO_ASSETS, store);
+}
+
+/** Seeds the given demo lots (stage 9 kinds, stage 12 bank lots). Skips a lot whose asset already has one. */
+export async function seedAssetList(prisma: PrismaClient, ids: Record<string, string>, list: readonly DemoAsset[], store?: StoreFn): Promise<void> {
   const now = Date.now();
-  for (const d of DEMO_ASSETS) {
+  for (const d of list) {
     const sellerUserId = ids[d.sellerKey];
     if (!sellerUserId) continue;
-    const sellerOrgId = d.asCompany
-      ? ((await prisma.organizationMember.findFirst({ where: { userId: sellerUserId, status: 'ACTIVE' } }))?.orgId ?? null)
-      : null;
+    const sellerOrgId =
+      d.asCompany || d.asBank
+        ? ((await prisma.organizationMember.findFirst({ where: { userId: sellerUserId, status: 'ACTIVE', org: { kind: d.asBank ? 'BANK' : 'COMPANY' } } }))?.orgId ?? null)
+        : null;
+    if (d.asBank && !sellerOrgId) continue;
+    const saleBasis = d.saleBasis ?? 'OWNER';
     const attrs = assetAttrsSchema(d.category).parse(d.attrs);
     const subject = await sellerSubject(prisma, { sellerUserId, sellerOrgId });
     const asset = await upsertAsset(prisma, d.category, assetRegistryKey(d.category, attrs, subject.hash));
@@ -184,6 +204,7 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
         ...lotCard({ category: d.category, city: d.city, addressPublic: d.addressPublic, addressFull: d.addressFull, attrs: attrs as Prisma.InputJsonObject }),
         sellerUserId,
         sellerOrgId,
+        saleBasis,
         status: d.status,
         proposedBaseTenge: d.baseTenge,
         feePercentBp: DEFAULT_PRICING.feeBp,
@@ -196,22 +217,42 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
               startPriceTenge: start,
               depositTiyn: dep,
               publishedAt: new Date(now - 2 * 3_600_000),
-              moderationChecklistJson: Object.fromEntries(assetChecklistDefaults(d.category).map((i) => [i.id, true])),
+              moderationChecklistJson: Object.fromEntries(lotChecklist(assetChecklistDefaults(d.category), saleBasis).map((i) => [i.id, true])),
             }
           : { moderationChecklistJson: {} }),
         translations: { create: texts.map(([lang, [title, description]]) => ({ lang, source: lang === 'ru', title, description })) },
       },
     });
     // Lots in moderation or on sale have paid the seller's entry fee; the draft has not (the demo seller pays it).
-    if (d.status !== 'DRAFT') await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: sellerUserId, category: d.category, tag: d.tag, paidAt: new Date(now - 6 * 3_600_000) });
+    // A bank pays none: the fee was waived when the lot was sent (docs/08 §4).
+    if (d.status !== 'DRAFT' && d.asBank)
+      await prisma.listingFee.create({
+        data: { lotId: lot.id, userId: sellerUserId, amountTiyn: 0n, status: 'WAIVED', waiveReason: 'BANK', settledAt: new Date(now - 5 * 3_600_000), settleReason: 'WAIVED' },
+      });
+    else if (d.status !== 'DRAFT') await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: sellerUserId, category: d.category, tag: d.tag, paidAt: new Date(now - 6 * 3_600_000) });
     if (store) {
       if (d.photos) await seedLotPhotos(prisma, lot.id, sellerUserId, store, d.photos.colors, d.photos.label, d.category);
       await seedLotDocs(prisma, lot.id, sellerUserId, store, d.docs);
     }
     if (!published) continue;
+    // Stage 11: the descent is on for every seeded lot, with the dates spread out (guide §8).
     const startsAt = new Date(now + (d.startsInHours ?? 48) * 3_600_000);
+    const dutchStartsAt = d.dutchInHours === undefined ? null : new Date(now + d.dutchInHours * 3_600_000);
     const auction = await prisma.auction.create({
-      data: { lotId: lot.id, status: 'SCHEDULED', startsAt, firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000), startPriceTenge: start, rulesVersion: 0 },
+      data: {
+        lotId: lot.id,
+        status: dutchStartsAt && dutchStartsAt.getTime() <= now ? 'DUTCH' : 'SCHEDULED',
+        startsAt,
+        firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000),
+        admissionClosesAt: new Date(startsAt.getTime() - DEFAULT_AUCTION_SETTINGS.admissionStopHours * 3_600_000),
+        dutchStartsAt,
+        dutchSteps: dutchStartsAt ? DEFAULT_AUCTION_SETTINGS.dutchSteps : null,
+        quorumMin: DEFAULT_AUCTION_SETTINGS.quorumMin,
+        basePriceTenge: d.baseTenge,
+        startPriceBp: DEFAULT_PRICING.startPriceBp,
+        startPriceTenge: start,
+        rulesVersion: 0,
+      },
     });
     if (d.buyers?.length) await admitDemoBuyers(prisma, ids, { auctionId: auction.id, depositTiyn: dep, buyers: d.buyers, tag: d.tag, now });
   }

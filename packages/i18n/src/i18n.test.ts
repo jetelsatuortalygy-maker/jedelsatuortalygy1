@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSET_CATEGORIES, ASSET_DOCS, ASSET_FIELDS, ERROR_CODES, LANGS, assetField } from '@jso/shared';
+import { ASSET_CATEGORIES, ASSET_DOCS, ASSET_FIELDS, ERROR_CODES, LANGS, SALE_BASES, SALE_BASIS_DOCS, assetField } from '@jso/shared';
 import { assetChecklistDefaults, assetFieldLabel, assetSummary, assetValueText, flattenKeys, hasKey, resources, translate } from './index';
 
 describe('dictionaries', () => {
@@ -41,6 +41,14 @@ describe('asset categories (stage 9)', () => {
     }
   });
 
+  it('every sale basis and its documents have labels (stage 12)', () => {
+    for (const b of SALE_BASES) {
+      for (const k of ['title', 'hint']) expect(hasKey(`bank.basis.${b}.${k}`), `${b}.${k}`).toBe(true);
+      for (const d of SALE_BASIS_DOCS[b]) expect(hasKey(`assets.doc.${d.type}`), d.type).toBe(true);
+    }
+    for (const t of ['BANK_ACCREDITED', 'BANK_REVOKED']) for (const k of ['title', 'body']) expect(hasKey(`notifications.${t}.${k}`), t).toBe(true);
+  });
+
   it('builds default checklists in four languages, APARTMENT keeps the MVP ids', () => {
     expect(assetChecklistDefaults('APARTMENT').map((i) => i.id)).toEqual(['title_doc', 'no_encumbrance', 'bank_pledge', 'spouse_consent', 'minors', 'all_owners', 'representative']);
     for (const c of ASSET_CATEGORIES) {
@@ -51,9 +59,10 @@ describe('asset categories (stage 9)', () => {
   });
 
   it('resolves $t() nesting after interpolation', () => {
-    expect(translate('ru', 'notifications.AUCTION_SCHEDULED.body', { category: 'VEHICLE', city: 'Алматы', when: '10.12 12:00' })).toBe(
-      'Автомобиль, Алматы. Старт торгов: 10.12 12:00 (время Алматы).',
+    expect(translate('ru', 'notifications.AUCTION_SCHEDULED.body', { category: 'VEHICLE', city: 'Алматы', when: '10.12 12:00', until: '10.12 00:00' })).toBe(
+      'Автомобиль, Алматы. Старт торгов: 10.12 12:00, заявки принимаются до 10.12 00:00 (время Алматы).',
     );
+    expect(translate('kk', 'notifications.AUCTION_SCHEDULED_DUTCH.body', { category: 'APARTMENT', city: 'Алматы', when: 'a', until: 'b' })).toContain('b дейін');
     expect(translate('en', 'notifications.AUCTION_SCHEDULED.body', { category: 'LAND', city: 'Almaty', when: 'x' })).toContain('Land plot');
   });
 

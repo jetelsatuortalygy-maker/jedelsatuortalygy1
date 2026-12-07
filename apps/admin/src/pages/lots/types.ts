@@ -1,13 +1,22 @@
-import type { AssetCategory } from '@jso/shared';
+import type { AssetCategory, AuctionSettings, SaleBasis } from '@jso/shared';
 
 export interface AdminAuction {
   id: string;
   status: string;
+  /** Start of the live session. */
   startsAt: string;
   firstBidDeadlineAt: string;
+  basePriceTenge: number;
   startPriceTenge: number;
+  currentPriceTenge: number | null;
   bidsCount: number;
   cancelReason: string | null;
+  /** Stage 11 (docs/08 §3): the stop of applications, the descent, the quorum. */
+  admissionClosesAt: string;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutchFixed: { priceTenge: number; at: string } | null;
+  quorumMin: number;
+  admittedCount: number | null;
 }
 
 export interface AdminLot {
@@ -40,13 +49,25 @@ export interface AdminLot {
   publishedAt: string | null;
   withdrawRequestedAt: string | null;
   withdrawRequestReason: string | null;
-  seller: { id: string; fullName: string; maskedIin: string | null; status: string; org: { id: string; name: string; maskedBin: string } | null };
+  seller: {
+    id: string;
+    fullName: string;
+    maskedIin: string | null;
+    status: string;
+    org: { id: string; name: string; maskedBin: string; kind?: 'COMPANY' | 'BANK'; bankLicenseNo?: string | null } | null;
+  };
+  /** Stage 12: the basis of sale, its checklist items (added to the category's), every document type of the lot. */
+  saleBasis: SaleBasis;
+  saleBasisChecklist: Array<{ id: string; ru: string; kk: string; en: string; zh: string; checked: boolean }>;
+  docTypes: Array<{ type: string; required: boolean }>;
   quarantine: { endsAt: string; reason: string } | null;
   translations: Array<{ lang: string; title: string; description: string; source: boolean }>;
   checklist: Array<{ id: string; ru: string; kk: string; en: string; zh: string; checked: boolean }>;
   /** `selfAdsEnabled`: the 2% choice is available only while the owner keeps it on (docs/08 §2.4). */
   pricing: { startPriceBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number; selfAdsEnabled: boolean };
   listingFee: AdminListingFee;
+  /** Defaults of the publication form (`platform_settings.auction`). */
+  auctionDefaults: AuctionSettings;
   auction: AdminAuction | null;
   files: Array<{ id: string; kind: string; docType: string | null; name: string; mime: string; url: string; previewUrl: string | null }>;
 }
@@ -59,6 +80,8 @@ export interface AdminListingFee {
   status: 'NONE' | 'PENDING' | 'PAID' | 'WAIVED' | 'REFUNDED' | 'APPLIED' | 'FORFEITED' | 'TRANSFERRED';
   payable: boolean;
   refundable: boolean;
+  /** «Вернуть взнос продавца» by an administrator: PAID and no auction depends on it (S146). */
+  adminRefundable?: boolean;
   waiveReason: string | null;
   paidAt: string | null;
   settledAt: string | null;
@@ -83,6 +106,9 @@ export interface AdminLotRow {
   city: string;
   attrs: Record<string, unknown>;
   sellerName: string;
+  /** Stage 12: the basis of sale and the bank that sells (null — not a bank). */
+  saleBasis?: SaleBasis;
+  bank?: string | null;
   proposedBaseTenge: number;
   startPriceTenge: number | null;
   withdrawRequestedAt: string | null;

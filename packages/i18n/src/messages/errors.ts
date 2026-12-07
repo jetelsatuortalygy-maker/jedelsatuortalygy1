@@ -263,10 +263,10 @@ export const errors = {
     zh: '楼层不能高于总楼层数。',
   },
   INVALID_SCHEDULE: {
-    ru: 'Срок первой заявки должен быть позже времени старта.',
-    kk: 'Алғашқы өтінім мерзімі басталу уақытынан кейін болуы керек.',
-    en: 'The first bid deadline must be after the start time.',
-    zh: '首次出价截止时间须晚于开始时间。',
+    ru: 'Расписание торгов не сходится: приём заявок должен закончиться не раньше чем через минуту и не позже начала очной сессии, срок первой ставки — позже начала, а на спуск нужно не меньше секунды на каждую ступень.',
+    kk: 'Сауда кестесі сәйкес келмейді: өтінім қабылдау кемінде бір минуттан кейін және бетпе-бет сессия басталғанға дейін аяқталуы керек, алғашқы бәсеке мерзімі басталудан кейін болуы керек, ал бағаның төмендеуіне әр сатыға кемінде бір секунд қажет.',
+    en: 'The schedule does not add up: applications must close at least a minute from now and no later than the start of the live session, the first-bid deadline must be after the start, and the price descent needs at least one second per step.',
+    zh: '拍卖时间安排有误：报名截止时间须在一分钟之后且不晚于现场竞价开始；首次出价截止须晚于开始时间；降价阶段每一级至少需要一秒。',
   },
   START_IN_PAST: {
     ru: 'Время старта торгов должно быть в будущем.',
@@ -329,10 +329,10 @@ export const errors = {
     zh: '撤回申请已提交。',
   },
   ADMISSION_CLOSED: {
-    ru: 'Приём заявок закрыт. Допуск выдаётся только до начала торгов.',
-    kk: 'Өтінімдер қабылдау жабылды. Рұқсат тек сауда басталғанға дейін беріледі.',
-    en: 'Applications are closed. Admission is granted only before the auction starts.',
-    zh: '报名已截止，仅在拍卖开始前办理参拍资格。',
+    ru: 'Приём заявок закрыт. Заявки и задатки принимаются только до времени стопа заявок.',
+    kk: 'Өтінімдер қабылдау жабылды. Өтінімдер мен кепілақылар тек өтінім қабылдау тоқтатылатын уақытқа дейін қабылданады.',
+    en: 'Applications are closed. Applications and deposits are accepted only until the application deadline.',
+    zh: '报名已截止。报名和保证金仅在报名截止时间之前受理。',
   },
   PROFILE_NOT_VERIFIED: {
     ru: 'Сначала подтвердите профиль и номер телефона.',
@@ -609,5 +609,41 @@ export const errors = {
     kk: 'Бұл лот үшін сатушы жарнасы талап етілмейді.',
     en: 'No seller entry fee is required for this lot.',
     zh: '该拍品无需支付卖方入场费。',
+  },
+  DUTCH_NOT_ACTIVE: {
+    ru: 'Зафиксировать цену можно только во время спуска, до стопа заявок.',
+    kk: 'Бағаны тек баға төмендеп жатқанда, өтінім қабылдау тоқтағанға дейін бекітуге болады.',
+    en: 'The price can be fixed only while it is going down, before applications close.',
+    zh: '仅可在降价阶段、报名截止之前锁定价格。',
+  },
+  DUTCH_ALREADY_FIXED: {
+    ru: 'Цену уже зафиксировал другой участник. Перебить её можно в очной сессии.',
+    kk: 'Бағаны басқа қатысушы бекітіп қойды. Оны бетпе-бет сессияда асыруға болады.',
+    en: 'Another participant has already fixed the price. You can outbid them in the live session.',
+    zh: '其他竞买人已锁定价格，您可在现场竞价中加价超越。',
+  },
+  SALE_BASIS_NOT_ALLOWED: {
+    ru: 'Залоговое имущество и имущество на балансе банка может выставлять только аккредитованный банк — от имени банка.',
+    kk: 'Кепіл мүлкін және банк балансындағы мүлікті тек аккредиттелген банк — банк атынан қоя алады.',
+    en: 'Only an accredited bank, acting as the bank, can list pledged property or bank-owned property.',
+    zh: '只有经认证的银行（以银行名义）才能挂出抵押财产或银行自有财产。',
+  },
+  BANK_HAS_ACTIVE_LOTS: {
+    ru: 'У банка есть незавершённые лоты залогового имущества или имущества на балансе банка. Сначала их нужно завершить или снять.',
+    kk: 'Банкте аяқталмаған кепіл мүлкі немесе банк балансындағы мүлік лоттары бар. Алдымен оларды аяқтау немесе алып тастау керек.',
+    en: 'The bank still has open lots of pledged or bank-owned property. They must be finished or withdrawn first.',
+    zh: '该银行仍有未完成的抵押财产或银行自有财产拍品，需先完成或撤下。',
+  },
+  ORG_ALREADY_BANK: {
+    ru: 'Эта организация уже отмечена как банк.',
+    kk: 'Бұл ұйым банк ретінде белгіленіп қойған.',
+    en: 'This organization is already marked as a bank.',
+    zh: '该机构已被标记为银行。',
+  },
+  ORG_NOT_BANK: {
+    ru: 'Эта организация не отмечена как банк.',
+    kk: 'Бұл ұйым банк ретінде белгіленбеген.',
+    en: 'This organization is not marked as a bank.',
+    zh: '该机构未被标记为银行。',
   },
 } satisfies MessageTree;

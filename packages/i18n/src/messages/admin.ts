@@ -180,7 +180,7 @@ export const admin = {
     disputes: { ru: 'Споры', kk: 'Даулар', en: 'Disputes', zh: '争议' },
     sanctions: { ru: 'Санкции', kk: 'Санкциялар', en: 'Sanctions', zh: '制裁' },
     users: { ru: 'Пользователи', kk: 'Пайдаланушылар', en: 'Users', zh: '用户' },
-    organizations: { ru: 'Доверенности ТОО', kk: 'ЖШС сенімхаттары', en: 'Company proxies', zh: '公司授权' },
+    organizations: { ru: 'Организации', kk: 'Ұйымдар', en: 'Organizations', zh: '机构' },
     verifications: { ru: 'Верификации', kk: 'Верификациялар', en: 'Verifications', zh: '身份验证' },
     audit: { ru: 'Аудит', kk: 'Аудит', en: 'Audit log', zh: '审计日志' },
     legal: { ru: 'Юр. документы', kk: 'Заң құжаттары', en: 'Legal documents', zh: '法律文件' },

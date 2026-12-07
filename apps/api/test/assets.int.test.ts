@@ -7,9 +7,6 @@ import { CryptoService } from '../src/common/crypto/crypto.service';
 import { seedDemoDeal } from '../src/seed/demo-deal';
 import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 
-/** Signed file links carry the current second (`exp`) and its signature: compare cards without them. */
-const unsigned = (body: unknown): unknown => JSON.parse(JSON.stringify(body).replace(/exp=\d+&sig=[\w-]+/g, 'exp=&sig='));
-
 /** A valid card of each kind (docs/08 §1.2). Private values are unique strings to search for in public answers. */
 const CARDS: Record<AssetCategory, Record<string, unknown>> = {
   APARTMENT: {
@@ -338,7 +335,9 @@ describe('stage 9: asset categories end to end', () => {
       ];
       const lotA = await submitted(a, card(category));
       await publish(adm, lotA);
-      const publicBefore = unsigned((await agentFor(ctx).get(`/api/v1/lots/${lotA}`).expect(200)).body);
+      // The card as the public sees it; signed file links carry their own expiry second, so they are compared without it.
+      const publicCard = async () => JSON.parse(JSON.stringify((await agentFor(ctx).get(`/api/v1/lots/${lotA}`).expect(200)).body).replace(/\?exp=\d+&sig=[\w-]+/g, ''));
+      const publicBefore = await publicCard();
 
       // Seller B knows the key and creates a draft with another card: B sees only what B entered.
       const created = await b.post('/api/v1/seller/lots', card(category, rival)).expect(201);
@@ -368,7 +367,7 @@ describe('stage 9: asset categories end to end', () => {
       const admB = (await adm.get(`/api/v1/admin/lots/${lotB}`).expect(200)).body;
       expect(admB).toMatchObject({ city: 'Тараз', addressPublic: 'центр' });
       expect(admB.assetId).toBe(admA.assetId); // one asset, two cards
-      expect(unsigned((await agentFor(ctx).get(`/api/v1/lots/${lotA}`).expect(200)).body)).toEqual(publicBefore);
+      expect(await publicCard()).toEqual(publicBefore);
 
       // B cannot put the same asset on sale while A's lot is active.
       if (category === 'VEHICLE' || category === 'APARTMENT')
@@ -379,7 +378,7 @@ describe('stage 9: asset categories end to end', () => {
         .post(`/api/v1/seller/lots/${lotB}/submit`)
         .expect(409)
         .expect((r) => expect(r.body.code).toBe('ASSET_HAS_ACTIVE_LOT'));
-      expect(unsigned((await agentFor(ctx).get(`/api/v1/lots/${lotA}`).expect(200)).body)).toEqual(publicBefore);
+      expect(await publicCard()).toEqual(publicBefore);
     },
   );
 
@@ -538,7 +537,7 @@ describe('stage 9: asset categories end to end', () => {
 
     // the mass announcement names the kind of asset
     await drain(ctx);
-    const n = await ctx.prisma.notification.findFirstOrThrow({ where: { type: 'AUCTION_SCHEDULED', lotId: car } });
+    const n = await ctx.prisma.notification.findFirstOrThrow({ where: { type: 'AUCTION_SCHEDULED_DUTCH', lotId: car } });
     expect(n.payloadJson).toMatchObject({ category: 'VEHICLE', city: 'Алматы' });
   });
 

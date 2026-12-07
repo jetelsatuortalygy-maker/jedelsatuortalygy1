@@ -40,8 +40,9 @@ export default defineConfig({
     timezoneId: 'Asia/Almaty',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'mobile', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } }, grep: /@mobile|@screens/ },
+    // @phone: a scenario that only makes sense on a phone screen (runs in the mobile project only).
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, grepInvert: /@phone/ },
+    { name: 'mobile', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } }, grep: /@mobile|@screens|@phone/ },
   ],
   webServer: STAND ? [] : [
     {

@@ -60,7 +60,11 @@ export const edsRegisterSchema = z.object({
   fingerprint: fingerprintSchema,
 });
 
-export const createOrganizationSchema = z.object({ bin: binSchema });
+/**
+ * Add an organization by БИН. `bank: true` (stage 12) — «это банк»: the organization asks for bank accreditation, which
+ * an administrator grants after checking the licence (until then it is an ordinary company).
+ */
+export const createOrganizationSchema = z.object({ bin: binSchema, bank: z.boolean().optional() });
 export const submitPoaSchema = z.object({ poaFileId: z.string().uuid(), validUntil: z.coerce.date() });
 export const actingSubjectSchema = z.object({ subject: z.union([z.literal('PERSON'), z.string().uuid()]) });
 

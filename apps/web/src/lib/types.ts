@@ -1,15 +1,24 @@
-import type { AssetCategory } from '@jso/shared';
+import type { AssetCategory, SaleBasis } from '@jso/shared';
+import type { AuctionStatus } from '@jso/ui';
 
 export interface AuctionView {
   id: string;
-  status: 'SCHEDULED' | 'WAIT_FIRST_BID' | 'ACTIVE' | 'PAUSED' | 'FINISHED' | 'UNSOLD' | 'WITHDRAWN';
+  status: AuctionStatus;
+  /** Start of the live session. */
   startsAt: string;
   firstBidDeadlineAt: string;
   endsAt: string | null;
+  basePriceTenge: number;
   startPriceTenge: number;
   currentPriceTenge: number | null;
   bidsCount: number;
   cancelReason: string | null;
+  /** Stop of applications (stage 11). */
+  admissionClosesAt: string;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutchFixed: { priceTenge: number; at: string } | null;
+  quorumMin: number;
+  admittedCount: number | null;
 }
 
 /** Public part of a card: private attributes and the ones the moderator hid are absent from `attrs`. */
@@ -18,6 +27,14 @@ export interface PublicFields {
   city: string | null;
   addressPublic: string | null;
   attrs: Record<string, unknown>;
+  /** Stage 12: basis of the sale; the bank's name is public, any other seller stays anonymous (`null`). */
+  saleBasis?: SaleBasis;
+  seller?: PublicSeller | null;
+}
+
+export interface PublicSeller {
+  kind: 'BANK';
+  name: string;
 }
 
 export interface CatalogItem extends PublicFields {
@@ -80,6 +97,10 @@ export interface SellerLot {
   missingDocs: string[];
   files: FileRef[];
   listingFee: ListingFeeView;
+  /** Stage 12: basis of the sale, the lot's document types (category + basis), the organization it is sold for. */
+  saleBasis: SaleBasis;
+  docTypes: Array<{ type: string; required: boolean }>;
+  sellerOrgId: string | null;
 }
 
 /** The seller's entry fee of a lot (docs/08 §2). */
@@ -107,6 +128,8 @@ export interface PublicRules {
   deadlines: { sellerAnswerHours: number; sellerBanHours: number; notaryDays: number; quarantineMonths: number; bidTimerSeconds: number };
   buyerFeeBp: number;
   listingFee: { enabled: boolean; defaultTenge: number; byCategory: Partial<Record<AssetCategory, number>> };
+  /** Defaults for new lots: quorum, descent steps, the stop of applications (hours before the session). */
+  auction: { quorumMin: number; dutchEnabled: boolean; dutchSteps: number; admissionStopHours: number };
 }
 
 export interface SellerLotRow {
@@ -121,6 +144,18 @@ export interface SellerLotRow {
   rejectionReason: string | null;
   auction: AuctionView | null;
   updatedAt: string;
+  saleBasis?: SaleBasis;
+  sellerOrgId?: string | null;
+}
+
+/** GET /me/seller/portfolio — the summary of an organization's lots (stage 12). */
+export interface SellerPortfolio {
+  organization: { id: string; name: string; kind: 'COMPANY' | 'BANK' };
+  byStatus: Record<string, number>;
+  baseTotalTenge: number;
+  soldTotalTenge: number;
+  soldCount: number;
+  dealsOpen: number;
 }
 
 export interface ParticipationView {
@@ -141,6 +176,11 @@ export interface ParticipationState {
   auctionStatus: string;
   depositTiyn: number;
   admissionOpen: boolean;
+  /** Stop of applications; the descent goes on until it (stage 11). */
+  admissionClosesAt: string;
+  dutch: boolean;
+  quorumMin: number;
+  startPriceTenge: number;
   blocked: string | null;
   documents: Array<{ type: string; version: number; title: string }>;
   participation: ParticipationView | null;
@@ -153,6 +193,7 @@ export interface MyParticipation extends ParticipationView {
   lotId: string;
   lotTitle: string;
   startsAt: string;
+  admissionClosesAt: string;
   auctionStatus: string;
   refundStatus: string | null;
 }
@@ -204,6 +245,9 @@ export interface DealBase {
   reviewReason: string | null;
   sellerConfirmed: boolean;
   buyerConfirmed: boolean;
+  /** Stage 12: the basis of the sale and the bank that sells (its name is public). */
+  saleBasis?: SaleBasis;
+  sellerBank?: string | null;
 }
 
 export interface BackupOfferView {

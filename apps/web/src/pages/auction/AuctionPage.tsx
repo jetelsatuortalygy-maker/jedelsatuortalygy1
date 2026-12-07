@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, ApiError, Badge, Button, Icon, Modal, Money, PageTitle, Spinner, cx, currentLang, newIdempotencyKey, useAuctionLive, useErrorText, useMsLeft, type AuctionSnapshot, type MySnapshot } from '@jso/ui';
+import { Alert, ApiError, Badge, Button, Icon, Modal, Money, PageTitle, Spinner, cx, currentLang, newIdempotencyKey, useAuctionLive, useErrorText, useMsLeft, type AuctionSnapshot, type BidView, type MySnapshot } from '@jso/ui';
 import { formatAlmaty, formatTenge } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
 import { AuctionBadge } from '../lots/parts';
+import { DutchPanel, isPreSession } from './DutchPanel';
 
 const name = (t: (k: string, o?: Record<string, unknown>) => string, no: number | null | undefined) => (no ? t('wallet.participate.pseudonym', { n: no }) : '—');
 const clock = (ms: number) => {
@@ -63,7 +64,11 @@ export function AuctionPage() {
       )}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] [&>*]:min-w-0">
         <div className="space-y-4">
-          <Board s={s} skewMs={live.skewMs} apply={live.apply} />
+          {isPreSession(s.status) ? (
+            <DutchPanel s={s} skewMs={live.skewMs} apply={live.apply} depositTiyn={lot.data.depositTiyn} lotOpen={lot.data.status === 'PUBLISHED'} />
+          ) : (
+            <Board s={s} skewMs={live.skewMs} apply={live.apply} />
+          )}
         </div>
         <div className="space-y-4">
           <History s={s} items={live.history} canSee={live.canSeeHistory} />
@@ -145,8 +150,11 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
   const price = s.currentPriceTenge ?? s.startPriceTenge;
 
   const ratio = s.status === 'ACTIVE' ? Math.max(0, Math.min(1, msLeft / (s.timerSeconds * 1000))) : 1;
-  const timerLabel = t(s.status === 'ACTIVE' ? 'auction.page.timeLeft' : s.status === 'WAIT_FIRST_BID' ? 'auction.page.firstBidLeft' : 'auction.page.startsIn');
-  const timerText = s.status === 'ACTIVE' ? String(secondsLeft) : clock(msLeft);
+  // A price fixed on the descent starts the session ACTIVE with the whole first-bid window ahead (docs/08 §3.4).
+  const longWindow = s.status === 'ACTIVE' && msLeft > s.timerSeconds * 1000;
+  const timerLabel = t(longWindow ? 'dutch.windowLeft' : s.status === 'ACTIVE' ? 'auction.page.timeLeft' : s.status === 'WAIT_FIRST_BID' ? 'auction.page.firstBidLeft' : 'auction.page.startsIn');
+  const timerText = s.status === 'ACTIVE' && !longWindow ? String(secondsLeft) : clock(msLeft);
+  const timerUnit = s.status === 'ACTIVE' && !longWindow;
   return (
     <>
       <section
@@ -168,14 +176,14 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
           {target && s.status !== 'PAUSED' && (
             <div className="flex w-full items-center gap-4 md:w-auto md:flex-col md:items-end md:gap-1.5" role="timer">
               <div className="hidden md:block">
-                <TimerRing ratio={ratio} hot={hot} text={timerText} unit={s.status === 'ACTIVE' ? t('auction.page.seconds') : undefined} testSeconds={secondsLeft} />
+                <TimerRing ratio={ratio} hot={hot} text={timerText} unit={timerUnit ? t('auction.page.seconds') : undefined} testSeconds={secondsLeft} />
               </div>
               <div className="flex w-full flex-col gap-1.5 md:hidden">
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm text-ink-2">{timerLabel}</span>
                   <span className={cx('tnum text-[28px] font-semibold leading-9', hot ? 'text-bad' : 'text-ink')}>
                     {timerText}
-                    {s.status === 'ACTIVE' && <span className="ml-1 text-base font-medium text-ink-3">{t('auction.page.seconds')}</span>}
+                    {timerUnit && <span className="ml-1 text-base font-medium text-ink-3">{t('auction.page.seconds')}</span>}
                   </span>
                 </div>
                 {s.status === 'ACTIVE' && (
@@ -320,7 +328,7 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
   );
 }
 
-function History({ s, items, canSee }: { s: MySnapshot; items: Array<{ seq: number; amountTenge: number; pseudonymNo: number; acceptedAt: string }>; canSee: boolean }) {
+function History({ s, items, canSee }: { s: MySnapshot; items: BidView[]; canSee: boolean }) {
   const { t } = useTranslation();
   return (
     <section className="rounded-2xl bg-white p-5 shadow-line md:p-6">
@@ -338,6 +346,13 @@ function History({ s, items, canSee }: { s: MySnapshot; items: Array<{ seq: numb
               <span className="min-w-0">
                 <span className="font-medium">{name(t, b.pseudonymNo)}</span>
                 {s.me?.pseudonymNo === b.pseudonymNo && <span className="ml-1 text-xs text-brand-700">({t('auction.page.you')})</span>}
+                {b.kind === 'DUTCH' && (
+                  <span className="ml-1.5 align-middle">
+                    <Badge tone="seal" icon="activity">
+                      <span data-testid="history-dutch">{t('dutch.historyFix')}</span>
+                    </Badge>
+                  </span>
+                )}
                 <span className="block text-xs text-slate-400">{formatAlmaty(b.acceptedAt, true)}</span>
               </span>
               <Money tenge={b.amountTenge} className="font-semibold" />

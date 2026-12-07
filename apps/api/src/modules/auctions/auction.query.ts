@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Auction } from '@prisma/client';
-import { AUCTION_LIVE, type AuctionStatus } from '@jso/shared';
+import { AUCTION_LIVE, AUCTION_UPCOMING, type AuctionStatus } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { DomainError } from '../../common/errors/domain-error';
@@ -8,7 +8,7 @@ import { RealtimeGateway } from '../../common/realtime/realtime.gateway';
 import { FilesService } from '../files/files.service';
 import { titleOf } from '../wallet/participation.service';
 import { AuctionEngine, type ProtocolJson } from './auction.engine';
-import type { BidView } from './auction.snapshot';
+import { bidKind, type BidView } from './auction.snapshot';
 
 export type Viewer = 'GUEST' | 'BIDDER' | 'SELLER';
 
@@ -76,7 +76,7 @@ export class AuctionQuery {
 
   private async bidViews(auctionId: string): Promise<BidView[]> {
     const bids = await this.prisma.bid.findMany({ where: { auctionId }, orderBy: { seq: 'desc' }, include: { participation: { select: { pseudonymNo: true } } } });
-    return bids.map((b) => ({ seq: b.seq, amountTenge: Number(b.amountTenge), pseudonymNo: b.participation.pseudonymNo ?? 0, acceptedAt: b.acceptedAt.toISOString() }));
+    return bids.map((b) => ({ seq: b.seq, amountTenge: Number(b.amountTenge), pseudonymNo: b.participation.pseudonymNo ?? 0, acceptedAt: b.acceptedAt.toISOString(), kind: bidKind(b.kind) }));
   }
 
   /** Depersonalized history, newest first. Only for admitted bidders and the seller. */
@@ -98,30 +98,33 @@ export class AuctionQuery {
 
   // ───────────────────────── admin ─────────────────────────
 
-  /** Live monitor: everything running or paused, what starts within a day, what ended within the last hour. */
+  /**
+   * Live monitor: everything running or paused, every descent, what starts within two days, what ended within the
+   * last hour (a cancelled session for lack of quorum included).
+   */
   async monitor() {
     const now = Date.now();
     const rows = await this.prisma.auction.findMany({
       where: {
         OR: [
-          { status: { in: [...AUCTION_LIVE] } },
+          { status: { in: [...AUCTION_LIVE, 'DUTCH'] } },
           // 48 h: an auction set for «tomorrow afternoon» must be on the monitor already in the morning of the day before.
-          { status: 'SCHEDULED', startsAt: { lte: new Date(now + 48 * 3600_000) }, lot: { status: 'PUBLISHED' } },
-          { status: { in: ['FINISHED', 'UNSOLD'] }, finishedAt: { gte: new Date(now - 3600_000) } },
+          { status: { in: ['SCHEDULED', 'READY'] }, startsAt: { lte: new Date(now + 48 * 3600_000) }, lot: { status: 'PUBLISHED' } },
+          { status: { in: ['FINISHED', 'UNSOLD', 'NO_QUORUM'] }, finishedAt: { gte: new Date(now - 3600_000) } },
         ],
       },
       include: { lot: { include: { translations: true } }, participations: { where: { pseudonymNo: { not: null } }, select: { id: true, pseudonymNo: true } } },
       orderBy: [{ startsAt: 'asc' }],
       take: 100,
     });
-    const order: Record<string, number> = { ACTIVE: 0, WAIT_FIRST_BID: 1, PAUSED: 2, SCHEDULED: 3, FINISHED: 4, UNSOLD: 5 };
+    const order: Record<string, number> = { ACTIVE: 0, WAIT_FIRST_BID: 1, PAUSED: 2, DUTCH: 3, READY: 4, SCHEDULED: 5, FINISHED: 6, UNSOLD: 7, NO_QUORUM: 8 };
     const items = await Promise.all(
       rows.map(async (a) => ({
         ...(await this.engine.snapshotOf(a)),
         lotTitle: titleOf(a.lot.translations),
         admitted: a.participations.length,
         leaderNo: a.participations.find((p) => p.id === a.leaderParticipationId)?.pseudonymNo ?? null,
-        online: (AUCTION_LIVE as readonly string[]).includes(a.status)
+        online: ([...AUCTION_LIVE, ...AUCTION_UPCOMING] as readonly string[]).includes(a.status)
           ? { viewers: await this.gateway.roomSize(`auction:${a.id}:public`), bidders: await this.gateway.roomSize(`auction:${a.id}:participants`) }
           : { viewers: 0, bidders: 0 },
         pausedAt: a.pausedAt,
@@ -155,6 +158,7 @@ export class AuctionQuery {
           pseudonymNo: b.participation.pseudonymNo ?? 0,
           acceptedAt: b.acceptedAt.toISOString(),
           endsAt: b.endsAt.toISOString(),
+          kind: bidKind(b.kind),
           userId: b.participation.userId,
           fullName: person?.fullName ?? '',
           maskedIin: iin ? maskIin(iin) : null,

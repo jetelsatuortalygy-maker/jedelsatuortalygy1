@@ -19,6 +19,9 @@ export interface MeView {
     status: string;
     validUntil: string | null;
     decisionReason: string | null;
+    /** Stage 12: BANK — accredited by an administrator; `bankRequested` — added as a bank, waits for it. */
+    kind?: 'COMPANY' | 'BANK';
+    bankRequested?: boolean;
   }>;
 }
 

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, adminDemoLogin, dealStatus, finishedAuction } from './helpers';
+import { ADMIN, adminDemoLogin, dealStatus, finishedAuction, useMvpAuctionSettings } from './helpers';
 
 const T = { timeout: 20_000 };
 
@@ -7,6 +7,9 @@ const T = { timeout: 20_000 };
  * Runs last on purpose (the file name): it ends with permanent bans of demo accounts (buyer 3 and the seller).
  */
 test.describe('stage 6: defaults and bans', () => {
+  // MVP-style auctions in this file: no descent, applications until the start, quorum 1 (stage 11 defaults are back after it).
+  useMvpAuctionSettings();
+
   test('§21.3: buyer refuses → two admins, 50% penalty split → offer to the runner-up → new deal → seller refuses and is banned (AT06–AT09, AT21)', async ({ page, browser }) => {
     test.setTimeout(360_000);
     const title = `Квартира дефолт ${Date.now()}`;

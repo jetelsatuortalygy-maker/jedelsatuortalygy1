@@ -10,6 +10,10 @@ export const SIM_IIN = {
 export const SIM_COMPANIES: Record<string, { name: string; directorIin: string; founders: string[] }> = {
   '150540000126': { name: 'ТОО «Демо Недвижимость»', directorIin: '910707300003', founders: ['910707300003'] },
   '190640000157': { name: 'ТОО «Связанная Компания»', directorIin: '800101300958', founders: ['800101300958', '870404400002'] },
+  // Stage 12 (docs/05): the demo bank (accredited by the seed; its director is the «Сотрудник банка» demo account) and
+  // a second bank that nobody has added yet (the e2e scenario registers its director and the admin accredits it).
+  '940540000305': { name: 'АО «Демо Банк»', directorIin: '860606400019', founders: [] },
+  '940540000317': { name: 'АО «Тест Банк»', directorIin: '860606400029', founders: [] },
 };
 
 const FIRST = ['Айгерим', 'Ерлан', 'Асель', 'Нурлан', 'Дана', 'Арман', 'Гульнара', 'Бауыржан', 'Сауле', 'Данияр', 'Мадина', 'Тимур'];
@@ -27,7 +31,12 @@ export const SIM_NAMES: Record<string, string> = {
   '000101500001': 'Нурлан Покупатель-2',
   '890101300012': 'Асель Покупатель-3',
   '990101300013': 'Тимур Покупатель-4',
+  '960606300013': 'Мадина Покупатель-5',
+  '970707300034': 'Данияр Покупатель-6',
+  '980808300055': 'Сауле Покупатель-7',
   '800101300958': 'Забанен Забанович',
+  '860606400019': 'Жанар Банкова',
+  '860606400029': 'Самат Кредитов',
 };
 
 export function simulatedName(iin: string): string {

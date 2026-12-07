@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put } from '
 import { ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { ASSET_CATEGORIES, checklistSchema, iinSchema, LANGS, listingFeeSettingsSchema } from '@jso/shared';
+import { ASSET_CATEGORIES, auctionSettingsSchema, checklistSchema, iinSchema, LANGS, listingFeeSettingsSchema } from '@jso/shared';
 import { AdminAuth, CurrentAuth } from '../../common/auth/auth.decorators';
 import { Client } from '../../common/http/client';
 import type { AuthContext } from '../../common/http/request-context';
@@ -117,6 +117,8 @@ export class AdminSettingsController {
     const merged = { ...def, ...current, ...value };
     // The entry fee is money: the whole value is checked (whole tenge, known categories, share 0–100%).
     if (k === 'listingFee') listingFeeSettingsSchema.parse(merged);
+    // Quorum, steps and the default stop of applications: whole numbers in sane ranges (docs/08 §3).
+    if (k === 'auction') auctionSettingsSchema.parse(merged);
     const version = await this.tx.run(async (db) => {
       const ver = await this.settings.set(db, k, merged as never, auth.userId);
       await this.audit.record(db, { actorUserId: auth.userId, action: 'PLATFORM_SETTING_UPDATED', targetType: 'platform_settings', targetId: k, ip: client.ip, data: { version: ver } });

@@ -15,7 +15,8 @@ export class OrganizationsController {
 
   @Post()
   add(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Client() client: ClientInfo) {
-    return this.orgs.add(auth.userId, createOrganizationSchema.parse(body).bin, client.ip);
+    const dto = createOrganizationSchema.parse(body);
+    return this.orgs.add(auth.userId, dto.bin, client.ip, dto.bank ?? false);
   }
 
   @Post(':id/representatives')

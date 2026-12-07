@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type Auction, type Lot, type LotTranslation, type Participation } from '@prisma/client';
-import { PARTICIPATION_HOLDING, participationMachine, pseudonym, type ParticipationStatus } from '@jso/shared';
+import { AUCTION_ADMISSION_OPEN, PARTICIPATION_HOLDING, participationMachine, pseudonym, type AuctionStatus, type ParticipationStatus } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
@@ -38,9 +38,12 @@ export class ParticipationService {
     return a;
   }
 
-  /** Admission is granted only in advance: the auction is scheduled and has not started (D08). */
-  isOpen(a: Auction): boolean {
-    return a.status === 'SCHEDULED' && this.clock.now() < a.startsAt;
+  /**
+   * Admission is granted only in advance (D08 as changed by docs/08 §3.1): before the stop of applications, while the
+   * auction is scheduled or on the descent. Callers that grant admission hold the auction row lock.
+   */
+  isOpen(a: Pick<Auction, 'status' | 'admissionClosesAt'>): boolean {
+    return AUCTION_ADMISSION_OPEN.includes(a.status as AuctionStatus) && this.clock.now() < a.admissionClosesAt;
   }
 
   /**
@@ -107,6 +110,11 @@ export class ParticipationService {
       lotId: a.lotId,
       lotTitle: titleOf(a.lot.translations, lang),
       startsAt: a.startsAt,
+      /** Applications and deposits are accepted until this moment (docs/08 §3.1). */
+      admissionClosesAt: a.admissionClosesAt,
+      dutch: a.dutchStartsAt !== null,
+      quorumMin: a.quorumMin,
+      startPriceTenge: a.startPriceTenge,
       auctionStatus: a.status,
       depositTiyn: a.lot.depositTiyn ?? 0n,
       admissionOpen: this.isOpen(a),
@@ -244,6 +252,7 @@ export class ParticipationService {
       lotId: p.auction.lotId,
       lotTitle: titleOf(p.auction.lot.translations, lang),
       startsAt: p.auction.startsAt,
+      admissionClosesAt: p.auction.admissionClosesAt,
       auctionStatus: p.auction.status,
       refundStatus: p.refunds[0]?.status ?? null,
     }));
