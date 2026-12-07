@@ -202,7 +202,7 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
       },
     });
     if (store) {
-      if (d.photos) await seedLotPhotos(prisma, lot.id, sellerUserId, store, d.photos.colors, d.photos.label);
+      if (d.photos) await seedLotPhotos(prisma, lot.id, sellerUserId, store, d.photos.colors, d.photos.label, d.category);
       await seedLotDocs(prisma, lot.id, sellerUserId, store, d.docs);
     }
     if (!published) continue;
