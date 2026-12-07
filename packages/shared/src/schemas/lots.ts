@@ -10,9 +10,11 @@ import {
 } from '../domain/assets';
 import { SALE_BASES } from '../domain/bank';
 
+/** The lowest minimum base price of all kinds (a car, 300 000 ₸); the kind's own minimum is checked with the lot. */
+const MIN_ANY_BASE_TENGE = Object.values(ASSET_RULES).reduce((m, r) => (r.minBaseTenge < m ? r.minBaseTenge : m), MAX_BASE_TENGE);
 const tenge = z.coerce
   .bigint({ message: 'INVALID_PRICE' })
-  .refine((v) => v >= 1_000_000n && v <= MAX_BASE_TENGE, { message: 'INVALID_PRICE' });
+  .refine((v) => v >= MIN_ANY_BASE_TENGE && v <= MAX_BASE_TENGE, { message: 'INVALID_PRICE' });
 
 /** Fields of a lot card (docs/08 §1.2): common place fields + category attributes in `attrs`. */
 const lotCardFields = {

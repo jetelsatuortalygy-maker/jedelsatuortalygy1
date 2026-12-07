@@ -130,6 +130,11 @@ export const bank = {
       COMPANY: { ru: 'Компания', kk: 'Компания', en: 'Company', zh: '公司' },
       BANK: { ru: 'Банк', kk: 'Банк', en: 'Bank', zh: '银行' },
     },
+    /** `organizations.status` on the organization card. */
+    orgStatus: {
+      ACTIVE: { ru: 'Действует', kk: 'Жұмыс істейді', en: 'Active', zh: '有效' },
+      INACTIVE: { ru: 'Не действует', kk: 'Жұмыс істемейді', en: 'Inactive', zh: '无效' },
+    },
     requested: { ru: 'Просит статус банка', kk: 'Банк мәртебесін сұрайды', en: 'Asks for bank status', zh: '申请银行身份' },
     requestedOnly: { ru: 'Только ожидающие аккредитации', kk: 'Тек аккредиттеуді күтетіндер', en: 'Awaiting accreditation only', zh: '仅显示等待认证' },
     search: { ru: 'БИН или название', kk: 'БСН немесе атауы', en: 'BIN or name', zh: '企业识别号或名称' },

@@ -265,7 +265,7 @@ describe('stage 6: deal', () => {
     await reconciled();
   });
 
-  it('exactly 72 hours of silence: automatic permanent ban, 6 months of quarantine, both deposits go back; the race «agreed vs 72 h» has one outcome', async () => {
+  it('exactly 72 hours of silence: automatic permanent ban, 6 months of quarantine, both deposits go back, the entry fee is kept half and half (AT32); the race «agreed vs 72 h» has one outcome', async () => {
     const dealId = await finishAuction();
     const d0 = await deal(dealId);
     const seller = await login(SELLER);
@@ -329,7 +329,9 @@ describe('stage 6: deal', () => {
     const dealId = await finishAuction();
     const d0 = await deal(dealId);
     const seller = await login(SELLER);
-    ctx.clock.advance(d0.sellerBanAt.getTime() - ctx.clock.now().getTime() - 50);
+    // Two seconds before the deadline, not fifty milliseconds: the test clock runs on real time, and on a busy
+    // machine the deadline used to pass before the clicks were served (then the ban is the right answer).
+    ctx.clock.advance(d0.sellerBanAt.getTime() - ctx.clock.now().getTime() - 2_000);
     const results = await Promise.all([
       ...Array.from({ length: 8 }, () => seller.post(`/api/v1/deals/${dealId}/agree`, {}, key())),
       deals().tick(),
@@ -397,7 +399,7 @@ describe('stage 6: deal', () => {
     expect(audit[0]!.dataJson).toMatchObject({ listingFeeKeptTiyn: String(LFEE), compensationTiyn: String(LFEE / 2) });
   });
 
-  it('a person refuses: the ИИН is banned for good, the session dies, the flat is quarantined and cannot be listed again', async () => {
+  it('AT32: a person refuses — the ИИН is banned for good, the session dies, the flat is quarantined; the entry fee is kept: half to the winner, half to the platform, the ledger reconciles', async () => {
     const dealId = await finishAuction();
     const seller = await login(SELLER);
     await seller.post(`/api/v1/deals/${dealId}/refuse/code`, { role: 'SELLER' }).expect(200);

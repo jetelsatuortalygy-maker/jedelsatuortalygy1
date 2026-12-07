@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { ASSET_CATEGORIES, ASSET_FIELDS, publicFieldKeys, requiredDocTypes, type AssetCategory } from '@jso/shared';
 import { adminLogin, agentFor, drain, flushRedis, loginAs, payListingFee, resetDb, seedDemo, createTestApp, type Agent, type TestCtx } from './helpers';
+import { assetChecklistDefaults } from '@jso/i18n';
 import { renderProtocolPdf } from '../src/modules/auctions/protocol.pdf';
 import { CryptoService } from '../src/common/crypto/crypto.service';
 import { seedDemoDeal } from '../src/seed/demo-deal';
@@ -133,7 +134,7 @@ describe('stage 9: asset categories end to end', () => {
       .expect(200);
   }
 
-  it('a lot of every category goes draft → moderation → catalog; private fields never reach the public API (AT29)', async () => {
+  it('AT28: a lot of every category goes draft → its documents → its own checklist → publication → the catalog tab of its kind; private fields never reach the public API (AT29)', async () => {
     const s = await seller();
     const adm = await admin();
     const ids: Partial<Record<AssetCategory, string>> = {};
@@ -146,8 +147,29 @@ describe('stage 9: asset categories end to end', () => {
         expect(view.attrs[f.key], `${c}.${f.key}`).toBeDefined();
       expect(view.publicFields).toEqual(publicFieldKeys(c));
       expect(view.missingDocs).toEqual([]);
+      // the checklist is the one of this kind, and an unticked item still blocks the publication
+      expect(view.checklist.map((x: { id: string }) => x.id)).toEqual(assetChecklistDefaults(c).map((x) => x.id));
+      const [last, ...rest] = [...(view.checklist as Array<{ id: string }>)].reverse();
+      await adm.put(`/api/v1/admin/lots/${ids[c]}/checklist`, { items: Object.fromEntries(rest.map((x) => [x.id, true])) }).expect(200);
+      await adm.put(`/api/v1/admin/lots/${ids[c]}/translations`, TEXTS).expect(200);
+      const startsAt = new Date(ctx.clock.now().getTime() + 2 * 86_400_000);
+      await adm
+        .post(`/api/v1/admin/lots/${ids[c]}/publish`, {
+          approvedBaseTenge: '20000000',
+          visibleFields: view.publicFields,
+          startsAt: startsAt.toISOString(),
+          firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+        })
+        .expect(400)
+        .expect((r) => expect(r.body.code, `${c} without «${last!.id}»`).toBe('CHECKLIST_INCOMPLETE'));
       const pub = await publish(adm, ids[c]!);
       expect(pub.body.status).toBe('PUBLISHED');
+    }
+    // every lot is in the catalog tab of its kind, and the tab shows that kind only
+    for (const c of ASSET_CATEGORIES) {
+      const tab = (await agentFor(ctx).get(`/api/v1/lots?category=${c}`).expect(200)).body.items as Array<{ id: string; category: string }>;
+      expect(tab.map((x) => x.id), c).toContain(ids[c]);
+      expect(tab.every((x) => x.category === c), c).toBe(true);
     }
 
     const guest = agentFor(ctx);
@@ -183,7 +205,49 @@ describe('stage 9: asset categories end to end', () => {
     expect(h.addressPublic).toBeNull();
   });
 
-  it('submission names the missing required documents; photos are optional for intangible assets; foreign document types are refused', async () => {
+  it('the minimum base price of the kind holds at publication too: a car is approved at 300 000 ₸, a flat below 1 000 000 ₸ is refused', async () => {
+    const s = await seller();
+    const adm = await admin();
+    const car = await submitted(s, card('VEHICLE', { proposedBaseTenge: '300000' }));
+    const flat = await submitted(s, card('APARTMENT'));
+    const tooLow = async (id: string, price: string) => {
+      const v = (await adm.get(`/api/v1/admin/lots/${id}`).expect(200)).body;
+      await adm.put(`/api/v1/admin/lots/${id}/checklist`, { items: Object.fromEntries((v.checklist as Array<{ id: string }>).map((c) => [c.id, true])) }).expect(200);
+      await adm.put(`/api/v1/admin/lots/${id}/translations`, TEXTS).expect(200);
+      const startsAt = new Date(ctx.clock.now().getTime() + 2 * 86_400_000);
+      await adm
+        .post(`/api/v1/admin/lots/${id}/publish`, {
+          approvedBaseTenge: price,
+          visibleFields: v.publicFields,
+          startsAt: startsAt.toISOString(),
+          firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+        })
+        .expect(400)
+        .expect((r) => {
+          expect(r.body.code).toBe('VALIDATION_FAILED');
+          expect(r.body.details.issues).toEqual([expect.objectContaining({ path: 'approvedBaseTenge', message: 'INVALID_PRICE' })]);
+        });
+    };
+    await tooLow(car, '299999');
+    await tooLow(flat, '999999');
+    expect((await adm.get(`/api/v1/admin/lots/${flat}`).expect(200)).body.status).toBe('SUBMITTED');
+
+    const v = (await adm.get(`/api/v1/admin/lots/${car}`).expect(200)).body;
+    const startsAt = new Date(ctx.clock.now().getTime() + 2 * 86_400_000);
+    const pub = await adm
+      .post(`/api/v1/admin/lots/${car}/publish`, {
+        approvedBaseTenge: '300000',
+        visibleFields: v.publicFields,
+        startsAt: startsAt.toISOString(),
+        firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+      })
+      .expect(200);
+    expect(pub.body.status).toBe('PUBLISHED');
+    // start price 53% of 300 000
+    expect([String(pub.body.approvedBaseTenge), String(pub.body.startPriceTenge)]).toEqual(['300000', '159000']);
+  });
+
+  it('AT29: submission names the missing required documents; photos are optional for intangible assets; foreign document types are refused', async () => {
     const s = await seller();
     const car = (await s.post('/api/v1/seller/lots', card('VEHICLE')).expect(201)).body.id as string;
     await s
@@ -303,6 +367,46 @@ describe('stage 9: asset categories end to end', () => {
       .expect(409)
       .expect((r) => expect(r.body.code).toBe('ASSET_QUARANTINED'));
     expect(await ctx.prisma.auditEvent.count({ where: { action: 'LOT_SUBMIT_REFUSED_QUARANTINE', targetId: dupId } })).toBe(1);
+  });
+
+  it('two parallel drafts with one new VIN: one creates the asset, the other gets ASSET_HAS_ACTIVE_LOT (409), never a 500', async () => {
+    const [s, d] = [await seller(), await director()];
+    const vin = 'JTNB11HK503055555';
+    // An outside transaction holds the key, so both requests read «no asset yet» and wait at the insert; it then rolls
+    // back and the two inserts meet on the unique index — the race is the same on every run.
+    let inserted!: () => void;
+    let release!: () => void;
+    const holding = new Promise<void>((r) => (inserted = r));
+    const held = new Promise<void>((r) => (release = r));
+    const gate = ctx.prisma
+      .$transaction(
+        async (tx) => {
+          await tx.asset.create({ data: { category: 'VEHICLE', registryKey: vin } });
+          inserted();
+          await held;
+          throw new Error('roll back the gate');
+        },
+        { timeout: 30_000 },
+      )
+      .catch(() => undefined);
+    await holding;
+    const replies = Promise.all([s, d].map((a) => a.post('/api/v1/seller/lots', withAttrs('VEHICLE', { vin })).then((r) => r)));
+    const waiting = async () =>
+      Number((await ctx.prisma.$queryRaw<Array<{ n: bigint }>>`SELECT count(*) AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)[0]!.n);
+    for (let i = 0; i < 200 && (await waiting()) < 2; i++) await new Promise((r) => setTimeout(r, 25));
+    expect(await waiting()).toBe(2);
+    release();
+    await gate;
+    const res = await replies;
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(res.find((r) => r.status === 409)!.body.code).toBe('ASSET_HAS_ACTIVE_LOT');
+    const assets = await ctx.prisma.asset.findMany({ where: { category: 'VEHICLE', registryKey: vin }, include: { lots: true } });
+    expect(assets).toHaveLength(1);
+    expect(assets[0]!.lots).toHaveLength(1);
+    // a repeat of the refused request finds the asset and makes its draft, as one after another would
+    const loser = res[0]!.status === 409 ? s : d;
+    await loser.post('/api/v1/seller/lots', withAttrs('VEHICLE', { vin })).expect(201);
+    expect(await ctx.prisma.lot.count({ where: { assetId: assets[0]!.id } })).toBe(2);
   });
 
   /** Another seller's card on the same registry key: other place, other private values, other open values. */

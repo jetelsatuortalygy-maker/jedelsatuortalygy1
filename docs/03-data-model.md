@@ -3,6 +3,7 @@
 Конвенции: `id uuid` (v7), `created_at/updated_at timestamptz`, деньги `*_tiyn bigint` (1 ₸ = 100 тиын), ИИН/БИН — строки. Персональные идентификаторы: `iin_enc bytea` (AES-256-GCM, ключ из env/KMS) + `iin_hash bytea` (HMAC-SHA256, отдельный ключ) для поиска и уникальности. Телефон аналогично. Перечисления — Postgres enum или `text` + CHECK.
 
 Ниже — минимальный состав. Поля можно добавлять, но ограничения целостности — **обязательны**.
+Таблицы и поля Протокола 2.0 (этапы 9–12: `assets.category`/`registry_key`, `lots.attrs`/`sale_basis`, `listing_fees`, поля спуска и кворума в `auctions`, `organizations.kind`) отмечены номером этапа; правила, которые они хранят, — в `docs/08-protocol-2.md`.
 
 ## Пользователи и идентичность
 

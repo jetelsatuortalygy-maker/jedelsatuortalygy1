@@ -275,16 +275,25 @@ export function MoneyRows({
   );
 }
 
-/** Yellow strip above the header on every screen in demo mode. It cannot be closed. */
-export function DemoBanner({ text }: { text: string }) {
+/**
+ * Yellow strip above the header on every screen in demo mode. It cannot be closed. `action` (the demo panel) sits at
+ * its right end on a phone, so nothing floats over the page there; from `md` up the panel floats in the corner.
+ */
+export function DemoBanner({ text, action }: { text: string; action?: ReactNode }) {
   return (
     <div
       role="note"
-      className="flex min-h-[36px] items-center justify-center gap-2.5 bg-demo px-4 py-1.5 text-center text-[13px] font-medium leading-[18px] text-demo-ink shadow-[inset_0_-1px_0_#E5C54B] sm:min-h-demo sm:text-sm"
+      className={cx(
+        'flex min-h-[36px] items-center gap-2.5 bg-demo px-4 py-1.5 text-[13px] font-medium leading-[18px] text-demo-ink shadow-[inset_0_-1px_0_#E5C54B] sm:min-h-demo sm:text-sm',
+        action ? 'justify-between text-left md:justify-center md:text-center' : 'justify-center text-center',
+      )}
       data-testid="demo-banner"
     >
-      <Icon name="flask" className="shrink-0" />
-      <span>{text}</span>
+      <span className="flex items-center gap-2.5">
+        <Icon name="flask" className="shrink-0" />
+        <span>{text}</span>
+      </span>
+      {action}
     </div>
   );
 }

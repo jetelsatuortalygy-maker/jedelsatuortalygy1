@@ -70,7 +70,12 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      {meta.data?.mode === 'demo' && <DemoBanner text={t('common.demoBanner')} />}
+      {meta.data?.mode === 'demo' && (
+        <DemoBanner
+          text={t('common.demoBanner')}
+          action={<DemoPanel api={api} kind="admin" onLoggedIn={() => void done()} onUseCode={setCode} />}
+        />
+      )}
       <header className="flex h-14 items-center justify-between gap-3 bg-white px-4 shadow-[inset_0_-1px_0_rgba(18,26,43,.12)] sm:px-6">
         <span className="flex items-center gap-2.5">
           <Mark />
@@ -147,9 +152,6 @@ export function LoginPage() {
           </form>
         </Card>
       </div>
-      {meta.data?.mode === 'demo' && (
-        <DemoPanel api={api} kind="admin" onLoggedIn={() => void done()} onUseCode={setCode} />
-      )}
     </div>
   );
 }

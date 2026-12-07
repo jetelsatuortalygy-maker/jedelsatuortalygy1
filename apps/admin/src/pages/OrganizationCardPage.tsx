@@ -56,7 +56,7 @@ export function OrganizationCardPage() {
             <dt className="text-slate-500">{t('bank.admin.director')}</dt>
             <dd>{o.directorName ?? '—'}</dd>
             <dt className="text-slate-500">{t('auth.cabinet.status')}</dt>
-            <dd>{o.status}</dd>
+            <dd>{t(`bank.admin.orgStatus.${o.status}`, { defaultValue: o.status })}</dd>
             {o.bankRequestedAt && (
               <>
                 <dt className="text-slate-500">{t('bank.admin.requested')}</dt>

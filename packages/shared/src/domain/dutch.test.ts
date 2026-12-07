@@ -8,6 +8,8 @@ import {
   dutchPriceAt,
   minDutchMs,
   publicationSchedule,
+  defaultSessionStart,
+  DEFAULT_STOP_LEAD_MS,
   MIN_ADMISSION_WINDOW_MS,
   type DutchSchedule,
 } from './dutch';
@@ -166,5 +168,46 @@ describe('publication schedule', () => {
     expect(publicationSchedule({ startsAt: starts, firstBidDeadlineAt: fbd, admissionClosesAt: at(48_000) }, T0, d)).toMatchObject({ ok: true });
     expect(publicationSchedule({ startsAt: starts, firstBidDeadlineAt: fbd, dutch: { enabled: true, startsAt: at(36 * HOUR) } }, T0, d)).toMatchObject({ ok: false, code: 'INVALID_SCHEDULE' });
     expect(publicationSchedule({ startsAt: at(30_000), firstBidDeadlineAt: at(90_000) }, T0, d)).toMatchObject({ ok: false, field: 'dutch.startsAt' });
+  });
+});
+
+describe('default session of the publication form', () => {
+  const day = Date.UTC(2026, 11, 7); // 07.12.2026 00:00 UTC
+  const stops = [0, 1, 12, 13, 24, 36, 48, 72, 168];
+
+  it('is valid at any time of day and with any stop of applications: the form never opens with a broken schedule', () => {
+    for (const hours of stops)
+      for (let m = 0; m < 24 * 60; m += 5) {
+        const now = new Date(day + m * 60_000);
+        const s = defaultSessionStart(now, hours);
+        // 15:00 Almaty, in the future, the stop at least two hours ahead
+        expect(s.getUTCHours()).toBe(10);
+        expect(s.getUTCMinutes()).toBe(0);
+        const stop = new Date(s.getTime() - hours * 3_600_000);
+        expect(stop.getTime()).toBeGreaterThanOrEqual(now.getTime() + DEFAULT_STOP_LEAD_MS);
+        // exactly what the form sends: the stop and the first-bid window, the descent from now
+        const r = publicationSchedule(
+          { startsAt: s, firstBidDeadlineAt: new Date(s.getTime() + 30 * 60_000), admissionClosesAt: stop, dutch: { enabled: true } },
+          now,
+          { dutchEnabled: true, dutchSteps: 200, admissionStopHours: hours },
+        );
+        expect(r, `${now.toISOString()} stop ${hours} h`).toMatchObject({ ok: true });
+        // and not a day later than needed: either the first candidate or the day before it would stop too soon
+        const first = new Date(now.getTime() + 86_400_000);
+        first.setUTCHours(10, 0, 0, 0);
+        const dayEarlier = s.getTime() - 86_400_000;
+        expect(s.getTime() === first.getTime() || dayEarlier - hours * 3_600_000 < now.getTime() + DEFAULT_STOP_LEAD_MS).toBe(true);
+      }
+  });
+
+  it('daytime with the 12 h stop: tomorrow 15:00; late in the evening: the day after', () => {
+    // 11:00 Almaty → tomorrow 15:00, stop at 03:00
+    expect(defaultSessionStart(new Date(Date.UTC(2026, 11, 7, 6)), 12)).toEqual(new Date(Date.UTC(2026, 11, 8, 10)));
+    // 23:30 Almaty (18:30 UTC): tomorrow 15:00 would stop applications at 03:00 — 3.5 h away, still fine
+    expect(defaultSessionStart(new Date(Date.UTC(2026, 11, 7, 18, 30)), 12)).toEqual(new Date(Date.UTC(2026, 11, 8, 10)));
+    // 02:30 Almaty (21:30 UTC the day before): «tomorrow» in UTC is today 15:00 Almaty, its stop is in 30 min — one more day
+    expect(defaultSessionStart(new Date(Date.UTC(2026, 11, 6, 21, 30)), 12)).toEqual(new Date(Date.UTC(2026, 11, 8, 10)));
+    // a stop of a week moves the session a week ahead
+    expect(defaultSessionStart(new Date(Date.UTC(2026, 11, 7, 6)), 168)).toEqual(new Date(Date.UTC(2026, 11, 14, 10)));
   });
 });

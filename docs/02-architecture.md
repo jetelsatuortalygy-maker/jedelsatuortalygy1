@@ -1,5 +1,7 @@
 # 02. Архитектура
 
+Документ описывает стек и паттерны MVP. Протокол 2.0 (виды активов, взнос продавца, спуск и кворум, банки — этапы 9–12) построен на тех же паттернах; его логика — в `docs/08-protocol-2.md`, где что лежит в коде — раздел «Протокол 2.0 в коде» ниже. Где структура папок ниже расходится с репозиторием, верен репозиторий.
+
 ## Стек (версии фиксировать в lockfile)
 
 | Слой | Выбор | Почему |
@@ -55,7 +57,7 @@
 │  ├─ shared/              zod-схемы, типы API, domain/ (чистые функции: цены, сроки, комиссии, state machines)
 │  ├─ i18n/                словари kk/ru/en/zh-Hans (UI, ошибки, уведомления)
 │  └─ ui/                  общие React-компоненты (кнопки, формы, таблицы, таймер, Money)
-├─ e2e/                    Playwright сценарии AT01–AT27
+├─ e2e/                    Playwright сценарии AT01–AT39
 ├─ infra/                  docker-compose.prod.yml, Caddyfile, backup скрипты, мониторинг
 ├─ docker-compose.dev.yml
 ├─ docs/
@@ -133,6 +135,20 @@ interface PaymentProvider {
 ### Файлы
 - Загрузка: presigned PUT, после — `POST /files/{id}/complete`: сервер проверяет размер, MIME по сигнатуре (file-type), для фото — делает превью (sharp). Разрешено: jpg/png/webp/pdf, до 20 МБ.
 - Чтение закрытых — только через `GET /files/{id}/url` с проверкой прав, presigned GET на 5 минут.
+
+## Протокол 2.0 в коде (этапы 9–12)
+
+Правила — чистые функции в `packages/shared/src/domain/` с юнит-тестами, побочные эффекты — в сервисах API в той же транзакции, что и изменение (леджер, аудит, outbox).
+
+| Возможность | Правила (`packages/shared/src/domain/`) | Сервисы API (`apps/api/src/modules/`) |
+|---|---|---|
+| Виды активов (`docs/08` §1) | `assets.ts`: `ASSET_FIELDS`, `ASSET_DOCS`, `ASSET_RULES` (фото, адреса, минимальная цена), `assetRegistryKey` | `lots/lots.service.ts` (черновик, документы, отправка; гонка двух черновиков на один новый ключ → `ASSET_HAS_ACTIVE_LOT` 409), `lots/lots-admin.service.ts` (чек-лист вида, публикация) |
+| Взнос продавца (§2) | `listing-fee.ts`: машина состояний, сумма, раздел при отказе, проводка зачёта в комиссию | `wallet/listing-fee.service.ts` (оплата, возврат, удержание, перенос, админские «освободить» и «вернуть»), хуки в `lots`, `deals`, `auctions` |
+| Спуск и кворум (§3) | `dutch.ts`: уровни и цена по времени, `publicationSchedule`, `defaultSessionStart`; `auction.ts`: `evaluateDutchFix` | `auctions/auction.engine.ts` (фиксация цены под блокировкой торгов, стоп заявок и кворум `closeBook`), `auctions/auction.jobs.ts` (планировщик переходов, демо-кнопки) |
+| Банки (§4) | `bank.ts`: основания продажи, их документы и пункты чек-листа | `organizations/organizations.service.ts` (аккредитация и снятие статуса), `lots` (основание продажи, освобождение от взноса), каталог (метка банка у лота, фильтр `bankOnly`), портфель `GET /me/seller/portfolio` |
+| Настройки | значения по умолчанию в `listing-fee.ts`, `dutch.ts` | `common/settings/defaults.ts` (`listingFee`, `auction`, `moderation.checklists`, `pricing.selfAdsEnabled`); правит владелец через `PUT /admin/settings/{key}` |
+
+Новые эндпоинты: `GET /lots/categories`, `GET|POST /lots/{id}/listing-fee[/pay|/refund]`, `POST /auctions/{id}/dutch-fix`, `GET /me/seller/portfolio`, `POST /admin/lots/{id}/listing-fee/waive|refund`, `PUT /admin/lots/{id}/sale-basis`, `POST|DELETE /admin/organizations/{id}/bank`, `PUT /admin/settings/moderation/checklists/{category}`, демо: `POST /admin/demo/auctions/{id}/dutch-soon|close-book-now`. Полный список — `docs/openapi.json` и `/api/docs`.
 
 ## API (базовый набор, расширяется по этапам)
 

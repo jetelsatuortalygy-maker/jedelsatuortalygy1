@@ -53,7 +53,22 @@ export function Layout() {
   );
   return (
     <div className="flex min-h-screen flex-col bg-paper">
-      {meta.data?.mode === 'demo' && <DemoBanner text={t('common.demoBanner')} />}
+      {meta.data?.mode === 'demo' && (
+        <DemoBanner
+          text={t('common.demoBanner')}
+          action={
+            <DemoPanel
+              api={api}
+              kind="web"
+              onLoggedIn={async () => {
+                qc.removeQueries({ queryKey: ['me'] });
+                await qc.invalidateQueries();
+                navigate('/cabinet');
+              }}
+            />
+          }
+        />
+      )}
       <header className="sticky top-0 z-30 bg-white shadow-[inset_0_-1px_0_rgba(18,26,43,.07)]">
         <div className="mx-auto flex h-14 max-w-content items-center gap-1 pl-4 pr-1 md:h-16 md:gap-10 md:px-8">
           <Link to="/" aria-label={t('ds.toHome')} className="flex items-center gap-2.5 text-ink">
@@ -177,17 +192,6 @@ export function Layout() {
         {blocked ? <BlockedScreen blocked={blocked} /> : <Outlet />}
       </main>
       <SiteFooter version={meta.data?.version} demo={meta.data?.mode === 'demo'} />
-      {meta.data?.mode === 'demo' && (
-        <DemoPanel
-          api={api}
-          kind="web"
-          onLoggedIn={async () => {
-            qc.removeQueries({ queryKey: ['me'] });
-            await qc.invalidateQueries();
-            navigate('/cabinet');
-          }}
-        />
-      )}
     </div>
   );
 }
