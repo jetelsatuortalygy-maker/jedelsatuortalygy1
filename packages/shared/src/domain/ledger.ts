@@ -18,6 +18,11 @@ export const ENTRY_TYPES = [
   'PAYOUT_RELEASE',
   'PAYOUT',
   'ADJUSTMENT',
+  // stage 10: the seller's entry fee (its offset against the fee is part of FEE_CHARGE)
+  'LISTING_FEE_IN',
+  'LISTING_FEE_REFUND',
+  'LISTING_FEE_FORFEIT',
+  'LISTING_FEE_TRANSFER',
 ] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 
@@ -29,7 +34,7 @@ export type AccountRef =
 export interface PostingInput {
   account: AccountRef;
   amountTiyn: bigint;
-  /** Participation or deal id; required for FROZEN accounts and forbidden elsewhere. */
+  /** Participation, deal, payout or listing fee id; required for FROZEN accounts and forbidden elsewhere. */
   holdRef?: string;
 }
 

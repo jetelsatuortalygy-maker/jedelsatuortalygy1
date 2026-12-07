@@ -126,6 +126,11 @@ export const ERROR_CODES = [
   'FIELD_NOT_ALLOWED',
   'ADDRESS_REQUIRED',
   'DUPLICATE_ID',
+  // stage 10: seller's entry fee
+  'LISTING_FEE_REQUIRED',
+  'LISTING_FEE_ALREADY_PAID',
+  'LISTING_FEE_NOT_REFUNDABLE',
+  'LISTING_FEE_NOT_REQUIRED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
