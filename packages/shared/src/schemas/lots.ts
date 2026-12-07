@@ -83,6 +83,11 @@ export const translationsSchema = z.object(
   ) as Record<(typeof LANGS)[number], z.ZodObject<{ title: z.ZodString; description: z.ZodString }>>,
 );
 
+/**
+ * Publication. The schedule (docs/08 §3.1): `now < admissionClosesAt ≤ startsAt < firstBidDeadlineAt`; with the
+ * descent `dutch.startsAt < admissionClosesAt`. Absent values are filled by the server from `platform_settings.auction`
+ * (stop of applications `startsAt − admissionStopHours`, the descent on/off, its start «now»).
+ */
 export const publishLotSchema = z
   .object({
     approvedBaseTenge: tenge,
@@ -90,12 +95,20 @@ export const publishLotSchema = z
     selfAdvertising: z.boolean().optional(),
     startsAt: z.coerce.date(),
     firstBidDeadlineAt: z.coerce.date(),
+    /** Stop of applications (deposits); the quorum is counted at this moment. */
+    admissionClosesAt: z.coerce.date().optional(),
+    /** The descent before the live session; `startsAt` absent or in the past → right away. */
+    dutch: z.object({ enabled: z.boolean(), startsAt: z.coerce.date().optional() }).optional(),
     /** Checked against `publicFieldKeys(category)` on the server. */
     visibleFields: z.array(z.string().max(40)).min(1).max(40),
   })
   .refine((v) => v.firstBidDeadlineAt > v.startsAt, {
     message: 'INVALID_SCHEDULE',
     path: ['firstBidDeadlineAt'],
+  })
+  .refine((v) => !v.admissionClosesAt || v.admissionClosesAt <= v.startsAt, {
+    message: 'INVALID_SCHEDULE',
+    path: ['admissionClosesAt'],
   });
 
 /** Moderation checklist item: id + text in four languages (`platform_settings.moderation.checklists`). */
@@ -118,7 +131,8 @@ const catalogBase = z.object({
   city: z.string().trim().max(80).optional(),
   priceMin: z.coerce.bigint().optional(),
   priceMax: z.coerce.bigint().optional(),
-  status: z.enum(['SCHEDULED', 'RUNNING', 'FINISHED', 'ALL']).default('ALL'),
+  /** SCHEDULED = the live session is ahead (descent included); DUTCH = only lots on the descent now. */
+  status: z.enum(['SCHEDULED', 'DUTCH', 'RUNNING', 'FINISHED', 'ALL']).default('ALL'),
   lang: z.enum(LANGS).default('ru'),
   page: z.coerce.number().int().min(1).default(1),
 });

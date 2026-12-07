@@ -131,6 +131,9 @@ export const ERROR_CODES = [
   'LISTING_FEE_ALREADY_PAID',
   'LISTING_FEE_NOT_REFUNDABLE',
   'LISTING_FEE_NOT_REQUIRED',
+  // stage 11: descent and quorum
+  'DUTCH_NOT_ACTIVE',
+  'DUTCH_ALREADY_FIXED',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
