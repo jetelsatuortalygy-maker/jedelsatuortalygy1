@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -36,8 +36,9 @@ import {
   type Lang,
 } from '@jso/shared';
 import { api } from '../../lib/api';
-import type { FileRef, SellerLot } from '../../lib/types';
+import type { FileRef, PublicRules, SellerLot } from '../../lib/types';
 import { lotTone } from './SellerLotsPage';
+import { ListingFeeCard } from './ListingFeeCard';
 
 const EMPTY = {
   city: 'Алматы',
@@ -104,6 +105,10 @@ export function SellerLotEditPage() {
     queryFn: () => api.get<SellerLot>(`/seller/lots/${id}`),
     enabled: !isNew,
   });
+  // The 2% choice exists only while the owner keeps it on (docs/08 §2.4); the numbers come from the server.
+  const rulesQ = useQuery({ queryKey: ['rules'], queryFn: () => api.get<PublicRules>('/rules') });
+  const selfAdsEnabled = rulesQ.data?.pricing.selfAdsEnabled ?? false;
+  const reloadLot = useCallback(() => void qc.invalidateQueries({ queryKey: ['seller-lot', id] }), [qc, id]);
   const [picked, setPicked] = useState<AssetCategory | null>(null);
   const [form, setForm] = useState<Form>(EMPTY);
   const [attrs, setAttrs] = useState<AttrValues>({});
@@ -223,6 +228,7 @@ export function SellerLotEditPage() {
   const missing = [
     ...(rules.photosRequired && photos.length === 0 ? [t('assets.ui.missingPhoto')] : []),
     ...(l?.missingDocs ?? []).map((d) => t(`assets.doc.${d}`)),
+    ...(l?.listingFee.required && !['PAID', 'WAIVED'].includes(l.listingFee.status) ? [t('fee.missing')] : []),
   ];
 
   return (
@@ -310,16 +316,19 @@ export function SellerLotEditPage() {
                   })
                 : undefined,
             )}
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4"
-                checked={form.selfAdvertising}
-                disabled={!editable}
-                onChange={(e) => set('selfAdvertising', e.target.checked)}
-              />
-              {t('lots.seller.selfAds')}
-            </label>
+            {selfAdsEnabled && (
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 h-4 w-4"
+                  checked={form.selfAdvertising}
+                  disabled={!editable}
+                  onChange={(e) => set('selfAdvertising', e.target.checked)}
+                  data-testid="lot-selfAds"
+                />
+                {t('lots.seller.selfAds')}
+              </label>
+            )}
             <Field label={t('lots.seller.sourceLang')}>
               <Select
                 value={form.sourceLang}
@@ -400,6 +409,7 @@ export function SellerLotEditPage() {
                 ))}
               </ul>
             </Card>
+            <ListingFeeCard lotId={l.id} feePct={l.feePercentBp / 100} onChanged={reloadLot} />
             {editable && (
               <Card>
                 <p className="mb-3 text-sm text-slate-600">{t('lots.seller.submitHint')}</p>

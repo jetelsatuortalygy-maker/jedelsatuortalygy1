@@ -11,6 +11,7 @@ import { assets } from './assets';
 import { wallet } from './wallet';
 import { auction } from './auction';
 import { deal } from './deal';
+import { fee } from './listing-fee';
 import { security } from './security-ui';
 import { securityErrors, securityNotifications, securitySms } from './security';
 
@@ -27,6 +28,7 @@ export const messages = {
   wallet,
   auction,
   deal,
+  fee,
   security,
   ds,
 } satisfies MessageTree;

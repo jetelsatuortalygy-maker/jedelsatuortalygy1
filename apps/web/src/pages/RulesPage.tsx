@@ -2,31 +2,16 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Card, PageTitle, Spinner } from '@jso/ui';
+import { ASSET_CATEGORIES, formatTenge } from '@jso/shared';
 import { api } from '../lib/api';
 import { Markdown } from '../lib/Markdown';
-
-interface Rules {
-  pricing: {
-    startPriceBp: number;
-    bidStepBp: number;
-    depositBp: number;
-    feeBp: number;
-    feeSelfAdsBp: number;
-  };
-  deadlines: {
-    sellerAnswerHours: number;
-    sellerBanHours: number;
-    notaryDays: number;
-    quarantineMonths: number;
-    bidTimerSeconds: number;
-  };
-}
+import type { PublicRules } from '../lib/types';
 
 const pct = (bp: number) => (bp / 100).toString();
 
 export function RulesPage() {
   const { t, i18n } = useTranslation();
-  const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<Rules>('/rules') });
+  const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<PublicRules>('/rules') });
   const docs = useQuery({
     queryKey: ['legal', i18n.language],
     queryFn: () =>
@@ -50,7 +35,23 @@ export function RulesPage() {
             <li>{t('web.rules.step', { pct: pct(r.pricing.bidStepBp) })}</li>
             <li>{t('web.rules.timer', { sec: r.deadlines.bidTimerSeconds })}</li>
             <li>{t('web.rules.deposit', { pct: pct(r.pricing.depositBp) })}</li>
-            <li>{t('web.rules.fee', { pct: pct(r.pricing.feeBp), selfPct: pct(r.pricing.feeSelfAdsBp) })}</li>
+            <li>
+              {r.pricing.selfAdsEnabled
+                ? t('web.rules.fee', { pct: pct(r.pricing.feeBp), selfPct: pct(r.pricing.feeSelfAdsBp) })
+                : t('fee.rulesFee', { pct: pct(r.pricing.feeBp) })}
+            </li>
+            <li data-testid="rules-listing-fee">
+              {r.listingFee.enabled
+                ? t('fee.rules', {
+                    amounts: [
+                      formatTenge(BigInt(r.listingFee.defaultTenge)),
+                      ...ASSET_CATEGORIES.filter((c) => r.listingFee.byCategory[c] !== undefined).map(
+                        (c) => `${t(`assets.category.${c}.one`)} — ${formatTenge(BigInt(r.listingFee.byCategory[c] ?? 0))}`,
+                      ),
+                    ].join('; '),
+                  })
+                : t('fee.rulesOff')}
+            </li>
             <li>
               {t('web.rules.sellerDeadline', {
                 hours: r.deadlines.sellerAnswerHours,
