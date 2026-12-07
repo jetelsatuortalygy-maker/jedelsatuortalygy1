@@ -49,6 +49,13 @@ const PATHS = {
   plus: ['M12 5v14', 'M5 12h14'],
   wifiOff: ['m2 2 20 20', 'M8.5 16.5a5 5 0 0 1 7 0', 'M5 12.9a10 10 0 0 1 5.2-2.8', 'M19 12.9a10 10 0 0 0-2.3-1.6', 'M12 20h.01'],
   trophy: ['M8 21h8', 'M12 17v4', 'M7 4h10v5a5 5 0 0 1-10 0z', 'M7 6H4a3 3 0 0 0 3 4', 'M17 6h3a3 3 0 0 1-3 4'],
+  // asset kinds (stage 9)
+  car: ['M3 16v-3l2.5-5h13L21 13v3z', 'M3 13h18', 'M7 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4', 'M17 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4'],
+  land: ['M3 20h18', 'm3 20 6-9 4 5 3-3.5L21 20', 'M17 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4'],
+  pie: ['M12 3a9 9 0 1 0 9 9h-9z', 'M15 3.5A9 9 0 0 1 20.5 9H15z'],
+  briefcase: ['M3 7h18v13H3z', 'M8 7V4h8v3', 'M3 13h18', 'M11 13v2h2v-2'],
+  certificate: ['M5 3h14v14H5z', 'M8 7h8', 'M8 11h8', 'M10 17v4l2-1.5 2 1.5v-4'],
+  receipt: ['M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z', 'M9 8h6', 'M9 12h6', 'M9 16h3'],
 } as const;
 
 export type IconName = keyof typeof PATHS;

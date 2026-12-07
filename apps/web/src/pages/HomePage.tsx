@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Catalog } from './lots/CatalogPage';
 
-/** S01 «Каталог»: title, «how it works» in four steps, filters and flat cards. */
+/** S01 «Каталог»: title, the asset kinds, «how it works» in four steps, category tabs, filters and lot cards. */
 export function HomePage() {
   const { t } = useTranslation();
   const steps = [1, 2, 3, 4].map((n) => ({ n, title: t(`ds.home.s${n}t`), text: t(`ds.home.s${n}x`) }));
@@ -13,6 +13,9 @@ export function HomePage() {
           <h1 className="text-[28px] font-semibold leading-9 tracking-[-0.02em] text-ink md:text-display">
             {t('common.home_.title')}
           </h1>
+          <p className="mt-2 max-w-[760px] text-[15px] font-medium leading-6 text-seal md:text-base" data-testid="home-kinds">
+            {t('ds.home.kinds')}
+          </p>
           <p className="mt-3 max-w-[720px] text-base text-ink-2 md:text-lg md:leading-7">{t('ds.home.lead')}</p>
         </div>
         <Link to="/rules" className="hidden text-[15px] font-medium text-seal hover:underline md:block">

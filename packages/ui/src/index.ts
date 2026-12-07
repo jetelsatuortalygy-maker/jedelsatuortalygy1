@@ -7,3 +7,4 @@ export * from './hooks';
 export * from './demo';
 export * from './types';
 export * from './live';
+export * from './assets';

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Icon, Money, Spinner, currentLang } from '@jso/ui';
+import { Alert, AssetFacts, AssetPlaceholder, Icon, Money, Spinner, currentLang } from '@jso/ui';
 import { formatAlmaty, formatTenge } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { LotCard } from '../../lib/types';
@@ -29,17 +29,7 @@ export function LotPage() {
   const l = lot.data;
   const a = l.auction;
   const pct = (bp: number) => String(bp / 100).replace('.', ',');
-  const specs = [
-    [t('lots.page.address'), [l.city, l.addressPublic].filter(Boolean).join(', ')],
-    [t('lots.page.area'), l.areaM2 ? t('lots.card.area', { v: l.areaM2 }) : null],
-    [t('lots.catalog.rooms'), l.rooms],
-    [
-      t('lots.page.floor'),
-      l.floor !== null && l.floorsTotal
-        ? t('lots.card.floorOf', { floor: l.floor, total: l.floorsTotal })
-        : l.floor,
-    ],
-  ].filter(([, v]) => v !== null && v !== '');
+  const place = [l.city, l.addressPublic].filter(Boolean).join(', ');
   const live = a && ['WAIT_FIRST_BID', 'ACTIVE', 'PAUSED'].includes(a.status);
   return (
     <div className="xl:px-12">
@@ -53,9 +43,10 @@ export function LotPage() {
         </h1>
         <AuctionBadge auction={a} />
       </div>
-      {(l.city || l.addressPublic) && (
-        <p className="mt-1 text-[15px] text-ink-3">{[l.city, l.addressPublic].filter(Boolean).join(', ')}</p>
-      )}
+      <p className="mt-1 text-[15px] text-ink-3">
+        <span className="font-medium text-seal" data-testid="lot-kind">{t(`assets.category.${l.category}.one`)}</span>
+        {place && ` · ${place}`}
+      </p>
       {l.status === 'WITHDRAWN' && (
         <div className="mt-4">
           <Alert tone="red">{t('lots.page.withdrawn')}</Alert>
@@ -67,7 +58,7 @@ export function LotPage() {
             {l.photos.length ? (
               <img src={l.photos[photo]?.url} alt="" className="aspect-[4/3] w-full object-cover" data-testid="lot-photo" />
             ) : (
-              <div className="flex aspect-[4/3] items-center justify-center text-ink-3">{t('lots.card.noPhoto')}</div>
+              <AssetPlaceholder category={l.category} className="aspect-[4/3]" caption={t('assets.ui.noPhotos')} />
             )}
           </div>
           {l.photos.length > 1 && (
@@ -90,17 +81,14 @@ export function LotPage() {
           )}
           <section className="rounded-xl bg-white p-5 shadow-line md:p-6">
             <h2 className="mb-3 text-h4 text-ink">{t('lots.page.specs')}</h2>
-            <dl className="grid gap-x-8 sm:grid-cols-2">
-              {specs.map(([k, v]) => (
-                <div
-                  key={String(k)}
-                  className="flex justify-between gap-3 py-2.5 text-sm shadow-[inset_0_-1px_0_rgba(18,26,43,.07)]"
-                >
-                  <dt className="text-ink-2">{k}</dt>
-                  <dd className="text-right font-medium text-ink">{v}</dd>
-                </div>
-              ))}
-            </dl>
+            <AssetFacts
+              category={l.category}
+              attrs={l.attrs}
+              extra={[
+                [t('assets.ui.kind'), t(`assets.category.${l.category}.one`)],
+                ...(place ? ([[t('lots.page.address'), place]] as Array<[string, string]>) : []),
+              ]}
+            />
           </section>
           <section className="rounded-xl bg-white p-5 shadow-line md:p-6">
             <h2 className="mb-2 text-h4 text-ink">{t('lots.page.about')}</h2>

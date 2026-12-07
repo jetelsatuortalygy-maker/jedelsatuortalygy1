@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Badge, Card, Money, PageTitle } from '@jso/ui';
+import { ASSET_ICON, Badge, Card, Icon, Money, PageTitle, useAssetSummary } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../../lib/api';
 import type { SellerLotRow } from '../../lib/types';
@@ -22,6 +22,7 @@ export const lotTone = (s: string) =>
 
 export function SellerLotsPage() {
   const { t } = useTranslation();
+  const summary = useAssetSummary();
   const q = useQuery({ queryKey: ['seller-lots'], queryFn: () => api.get<SellerLotRow[]>('/seller/lots') });
   return (
     <div className="space-y-4">
@@ -50,9 +51,11 @@ export function SellerLotsPage() {
               <div className="font-medium">{l.title}</div>
               <Badge tone={lotTone(l.status)}>{t(`lots.lotStatus.${l.status}`)}</Badge>
             </div>
-            <div className="mt-1 text-sm text-slate-600">
-              {l.city} · {t('lots.card.rooms', { n: l.rooms })} · {t('lots.card.area', { v: l.areaM2 })}
+            <div className="mt-1 flex items-center gap-1.5 text-sm font-medium text-seal">
+              <Icon name={ASSET_ICON[l.category]} size={16} />
+              {t(`assets.category.${l.category}.one`)}
             </div>
+            <div className="mt-0.5 text-sm text-slate-600">{[summary(l.category, l.attrs), l.city].filter(Boolean).join(' · ')}</div>
             <div className="mt-2 text-sm">
               {l.startPriceTenge ? (
                 <Money tenge={l.startPriceTenge} className="font-semibold" />

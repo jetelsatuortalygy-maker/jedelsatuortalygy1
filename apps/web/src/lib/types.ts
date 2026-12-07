@@ -1,3 +1,5 @@
+import type { AssetCategory } from '@jso/shared';
+
 export interface AuctionView {
   id: string;
   status: 'SCHEDULED' | 'WAIT_FIRST_BID' | 'ACTIVE' | 'PAUSED' | 'FINISHED' | 'UNSOLD' | 'WITHDRAWN';
@@ -10,13 +12,12 @@ export interface AuctionView {
   cancelReason: string | null;
 }
 
+/** Public part of a card: private attributes and the ones the moderator hid are absent from `attrs`. */
 export interface PublicFields {
+  category: AssetCategory;
   city: string | null;
   addressPublic: string | null;
-  areaM2: string | null;
-  rooms: number | null;
-  floor: number | null;
-  floorsTotal: number | null;
+  attrs: Record<string, unknown>;
 }
 
 export interface CatalogItem extends PublicFields {
@@ -46,6 +47,8 @@ export interface LotCard extends PublicFields {
 export interface FileRef {
   id: string;
   kind: string;
+  /** Document type from `ASSET_DOCS[category]`; null for photos. */
+  docType: string | null;
   name: string;
   mime: string;
   url: string;
@@ -55,14 +58,12 @@ export interface FileRef {
 export interface SellerLot {
   id: string;
   status: string;
-  cadastralNumber: string;
+  category: AssetCategory;
   city: string;
   addressFull: string;
   addressPublic: string;
-  areaM2: string;
-  rooms: number;
-  floor: number;
-  floorsTotal: number;
+  /** Every attribute of the card, private ones too (the seller's own lot). */
+  attrs: Record<string, unknown>;
   proposedBaseTenge: number;
   approvedBaseTenge: number | null;
   startPriceTenge: number | null;
@@ -75,6 +76,8 @@ export interface SellerLot {
   rejectionReason: string | null;
   withdrawRequestedAt: string | null;
   auction: AuctionView | null;
+  /** Required document types without a file yet. */
+  missingDocs: string[];
   files: FileRef[];
 }
 
@@ -82,9 +85,9 @@ export interface SellerLotRow {
   id: string;
   status: string;
   title: string;
+  category: AssetCategory;
   city: string;
-  rooms: number;
-  areaM2: string;
+  attrs: Record<string, unknown>;
   proposedBaseTenge: number;
   startPriceTenge: number | null;
   rejectionReason: string | null;
@@ -157,6 +160,8 @@ export interface DealBase {
   lotId: string;
   auctionId: string;
   lotTitle: string;
+  /** Labels of the formalization step: notary for real estate, «оформление сделки» for other assets. */
+  category: AssetCategory;
   city: string;
   addressPublic: string;
   priceTenge: number;
