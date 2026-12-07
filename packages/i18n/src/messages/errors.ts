@@ -622,4 +622,28 @@ export const errors = {
     en: 'Another participant has already fixed the price. You can outbid them in the live session.',
     zh: '其他竞买人已锁定价格，您可在现场竞价中加价超越。',
   },
+  SALE_BASIS_NOT_ALLOWED: {
+    ru: 'Залоговое имущество и имущество на балансе банка может выставлять только аккредитованный банк — от имени банка.',
+    kk: 'Кепіл мүлкін және банк балансындағы мүлікті тек аккредиттелген банк — банк атынан қоя алады.',
+    en: 'Only an accredited bank, acting as the bank, can list pledged property or bank-owned property.',
+    zh: '只有经认证的银行（以银行名义）才能挂出抵押财产或银行自有财产。',
+  },
+  BANK_HAS_ACTIVE_LOTS: {
+    ru: 'У банка есть незавершённые лоты залогового имущества или имущества на балансе банка. Сначала их нужно завершить или снять.',
+    kk: 'Банкте аяқталмаған кепіл мүлкі немесе банк балансындағы мүлік лоттары бар. Алдымен оларды аяқтау немесе алып тастау керек.',
+    en: 'The bank still has open lots of pledged or bank-owned property. They must be finished or withdrawn first.',
+    zh: '该银行仍有未完成的抵押财产或银行自有财产拍品，需先完成或撤下。',
+  },
+  ORG_ALREADY_BANK: {
+    ru: 'Эта организация уже отмечена как банк.',
+    kk: 'Бұл ұйым банк ретінде белгіленіп қойған.',
+    en: 'This organization is already marked as a bank.',
+    zh: '该机构已被标记为银行。',
+  },
+  ORG_NOT_BANK: {
+    ru: 'Эта организация не отмечена как банк.',
+    kk: 'Бұл ұйым банк ретінде белгіленбеген.',
+    en: 'This organization is not marked as a bank.',
+    zh: '该机构未被标记为银行。',
+  },
 } satisfies MessageTree;
