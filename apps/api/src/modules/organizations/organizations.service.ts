@@ -224,7 +224,7 @@ export class OrganizationsService {
       this.prisma.organization.findMany({
         where,
         include: { members: { select: { status: true } } },
-        orderBy: [{ kind: 'desc' }, { name: 'asc' }],
+        orderBy: [{ kind: 'asc' }, { name: 'asc' }], // BANK before COMPANY
         skip: (q.page - 1) * PAGE,
         take: PAGE,
       }),

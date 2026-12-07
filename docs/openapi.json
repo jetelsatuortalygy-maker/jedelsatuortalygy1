@@ -746,6 +746,87 @@
         ]
       }
     },
+    "/api/v1/admin/organizations": {
+      "get": {
+        "operationId": "AdminUsersController_organizations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/organizations/{id}": {
+      "get": {
+        "operationId": "AdminUsersController_organization",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/organizations/{id}/bank": {
+      "post": {
+        "operationId": "AdminUsersController_accreditBank",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminUsersController_revokeBank",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/admin/verifications": {
       "get": {
         "operationId": "AdminUsersController_verifications",
@@ -1310,6 +1391,29 @@
     "/api/v1/admin/lots/{id}/listing-fee/waive": {
       "post": {
         "operationId": "AdminWalletController_waive",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/lots/{id}/listing-fee/refund": {
+      "post": {
+        "operationId": "AdminWalletController_adminRefund",
         "parameters": [
           {
             "name": "id",
@@ -2892,6 +2996,20 @@
         ]
       }
     },
+    "/api/v1/me/seller/portfolio": {
+      "get": {
+        "operationId": "SellerPortfolioController_portfolio",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
     "/api/v1/admin/moderation": {
       "get": {
         "operationId": "AdminLotsController_queue",
@@ -2946,6 +3064,29 @@
     "/api/v1/admin/lots/{id}/checklist": {
       "put": {
         "operationId": "AdminLotsController_checklist",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/lots/{id}/sale-basis": {
+      "put": {
+        "operationId": "AdminLotsController_saleBasis",
         "parameters": [
           {
             "name": "id",
