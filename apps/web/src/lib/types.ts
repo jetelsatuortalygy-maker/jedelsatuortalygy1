@@ -79,6 +79,34 @@ export interface SellerLot {
   /** Required document types without a file yet. */
   missingDocs: string[];
   files: FileRef[];
+  listingFee: ListingFeeView;
+}
+
+/** The seller's entry fee of a lot (docs/08 §2). */
+export interface ListingFeeView {
+  id: string | null;
+  /** The lot needs a fee: false when waived or not charged by the settings. */
+  required: boolean;
+  amountTiyn: number;
+  status: 'NONE' | 'PENDING' | 'PAID' | 'WAIVED' | 'REFUNDED' | 'APPLIED' | 'FORFEITED' | 'TRANSFERRED';
+  payable: boolean;
+  refundable: boolean;
+  waiveReason: string | null;
+  paidAt: string | null;
+  settledAt: string | null;
+  settleReason: string | null;
+  compensationTiyn: number;
+  carriedFromLotId: string | null;
+  payment: { id: string; status: string; redirectUrl: string | null } | null;
+  refund: { id: string; status: string; amountTiyn: number } | null;
+}
+
+/** GET /rules: the platform's public numbers (always from the settings, never hardcoded). */
+export interface PublicRules {
+  pricing: { startPriceBp: number; bidStepBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number; selfAdsEnabled: boolean };
+  deadlines: { sellerAnswerHours: number; sellerBanHours: number; notaryDays: number; quarantineMonths: number; bidTimerSeconds: number };
+  buyerFeeBp: number;
+  listingFee: { enabled: boolean; defaultTenge: number; byCategory: Partial<Record<AssetCategory, number>> };
 }
 
 export interface SellerLotRow {
@@ -139,7 +167,7 @@ export interface WalletEntries {
   total: number;
   page: number;
   pageSize: number;
-  items: Array<{ id: string; at: string; type: string; account: string; amountTiyn: number; lotId: string | null; lotTitle: string; refundStatus: string | null }>;
+  items: Array<{ id: string; at: string; type: string; account: string; amountTiyn: number; lotId: string | null; lotTitle: string; refundStatus: string | null; kind: string | null }>;
 }
 
 // ───────── stage 6: deals ─────────
@@ -200,10 +228,18 @@ export interface DealView extends DealBase {
     depositTiyn: number | null;
     feeBp: number;
     feeTiyn: number;
+    /** The seller's entry fee counted towards the fee and how the fee splits (seller only). */
+    listingFeeTiyn: number | null;
+    feeFromListingTiyn: number | null;
+    feeFromDepositTiyn: number | null;
+    listingReturnedTiyn: number | null;
     sellerNetTiyn: number | null;
     feeDebtTiyn: number | null;
     feeDebtPaid: boolean;
     remainderTiyn: number | null;
+    /** The seller refused or stayed silent: the entry fee kept (seller) and the winner's compensation (buyer). */
+    listingFeeForfeitedTiyn: number | null;
+    compensationTiyn: number | null;
   };
   counterparty: { fullName: string; phone: string | null; company: string | null } | null;
   sellerFrozen: boolean;

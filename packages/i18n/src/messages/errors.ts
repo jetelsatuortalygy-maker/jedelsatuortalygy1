@@ -586,4 +586,28 @@ export const errors = {
     en: 'Item codes must not repeat.',
     zh: '项目代码不能重复。',
   },
+  LISTING_FEE_REQUIRED: {
+    ru: 'Сначала оплатите взнос продавца: без него лот нельзя отправить на модерацию и опубликовать.',
+    kk: 'Алдымен сатушы жарнасын төлеңіз: онсыз лотты модерацияға жіберуге және жариялауға болмайды.',
+    en: 'Pay the seller entry fee first: without it the lot cannot be sent for moderation or published.',
+    zh: '请先支付卖方入场费：未支付则拍品无法提交审核或发布。',
+  },
+  LISTING_FEE_ALREADY_PAID: {
+    ru: 'Взнос продавца по этому лоту уже оплачен.',
+    kk: 'Бұл лот бойынша сатушы жарнасы төленіп қойған.',
+    en: 'The seller entry fee for this lot has already been paid.',
+    zh: '该拍品的卖方入场费已支付。',
+  },
+  LISTING_FEE_NOT_REFUNDABLE: {
+    ru: 'Взнос можно вернуть только до отправки лота на модерацию (черновик или «на доработке»).',
+    kk: 'Жарнаны лот модерацияға жіберілгенге дейін ғана қайтаруға болады (жоба немесе «пысықтауда»).',
+    en: 'The fee can be refunded only before the lot is sent for moderation (a draft or a lot returned for changes).',
+    zh: '仅在拍品提交审核前（草稿或退回修改状态）可退还入场费。',
+  },
+  LISTING_FEE_NOT_REQUIRED: {
+    ru: 'Для этого лота взнос продавца не требуется.',
+    kk: 'Бұл лот үшін сатушы жарнасы талап етілмейді.',
+    en: 'No seller entry fee is required for this lot.',
+    zh: '该拍品无需支付卖方入场费。',
+  },
 } satisfies MessageTree;

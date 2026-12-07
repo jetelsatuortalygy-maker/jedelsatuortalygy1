@@ -13,6 +13,7 @@ import { assetChecklistDefaults } from '@jso/i18n';
 import { sellerSubject } from '../modules/sanctions/subjects';
 import { admitDemoBuyers } from './demo-wallet';
 import { lotCard, seedLotDocs, seedLotPhotos, upsertAsset, type StoreFn } from './demo-lots';
+import { seedPaidListingFee } from './demo-fees';
 
 type Texts = Record<Lang, readonly [title: string, description: string]>;
 
@@ -201,6 +202,8 @@ export async function seedDemoAssets(prisma: PrismaClient, ids: Record<string, s
         translations: { create: texts.map(([lang, [title, description]]) => ({ lang, source: lang === 'ru', title, description })) },
       },
     });
+    // Lots in moderation or on sale have paid the seller's entry fee; the draft has not (the demo seller pays it).
+    if (d.status !== 'DRAFT') await seedPaidListingFee(prisma, { lotId: lot.id, sellerId: sellerUserId, category: d.category, tag: d.tag, paidAt: new Date(now - 6 * 3_600_000) });
     if (store) {
       if (d.photos) await seedLotPhotos(prisma, lot.id, sellerUserId, store, d.photos.colors, d.photos.label, d.category);
       await seedLotDocs(prisma, lot.id, sellerUserId, store, d.docs);

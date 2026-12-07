@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { ASSET_ICON, Alert, AssetFacts, Badge, Button, Card, Field, Icon, Input, PageTitle, Textarea, useErrorText } from '@jso/ui';
+import { ASSET_ICON, Alert, AssetFacts, Badge, Button, Card, Field, Icon, Input, Modal, PageTitle, Textarea, formatDateTime, newIdempotencyKey, useErrorText } from '@jso/ui';
 import {
   ASSET_DOCS,
   LANGS,
@@ -16,7 +16,7 @@ import {
 } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useReasonDialog } from '../../lib/useReason';
-import { lotTone, type AdminLot } from './types';
+import { feeSettled, feeTone, lotTone, type AdminListingFee, type AdminLot } from './types';
 import { Admissions } from '../money/Admissions';
 import { RelationsCard } from '../security/SanctionsPage';
 
@@ -33,6 +33,7 @@ export function LotReviewPage() {
     queryFn: () => api.get<AdminLot>(`/admin/lots/${id}`),
   });
   const reason = useReasonDialog();
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
   const l = q.data;
   const set = (v: AdminLot) => {
     qc.setQueryData(['admin', 'lot', id], v);
@@ -158,6 +159,15 @@ export function LotReviewPage() {
         </Card>
         <Checklist lot={l} onSaved={set} />
       </div>
+      <ListingFeePanel
+        lot={l}
+        onWaive={() =>
+          reason.ask(t('fee.admin.waive'), async (r) => {
+            const fee = await api.post<AdminListingFee>(`/admin/lots/${l.id}/listing-fee/waive`, { reason: r }, newIdempotencyKey());
+            set({ ...l, listingFee: fee });
+          })
+        }
+      />
       <Translations lot={l} onSaved={set} />
       {inModeration && <Publish lot={l} onSaved={set} />}
       <RelationsCard kind="lots" id={l.id} />
@@ -195,11 +205,7 @@ export function LotReviewPage() {
               <Button
                 variant="danger"
                 data-testid="withdraw"
-                onClick={() =>
-                  reason.ask(t('lots.admin.withdraw'), async (r) =>
-                    set(await api.post<AdminLot>(`/admin/lots/${l.id}/withdraw`, { reason: r })),
-                  )
-                }
+                onClick={() => setWithdrawOpen(true)}
               >
                 {t('lots.admin.withdraw')}
               </Button>
@@ -213,7 +219,137 @@ export function LotReviewPage() {
         </div>
       </Card>
       {reason.dialog}
+      {withdrawOpen && <WithdrawDialog lot={l} onClose={() => setWithdrawOpen(false)} onDone={set} />}
     </div>
+  );
+}
+
+/** «Взнос продавца»: state, amount, how it ended; «Освободить от взноса» while it is not paid (docs/08 §2). */
+function ListingFeePanel({ lot, onWaive }: { lot: AdminLot; onWaive: () => void }) {
+  const { t } = useTranslation();
+  const f = lot.listingFee;
+  const label = (f.status === 'NONE' || f.status === 'PENDING') && f.payment?.status === 'PENDING' ? 'PAYING' : f.status === 'NONE' && !f.required ? 'WAIVED' : f.status;
+  const canWaive = (f.status === 'NONE' || f.status === 'PENDING') && f.required && !['CLOSED', 'REJECTED', 'WITHDRAWN'].includes(lot.status);
+  return (
+    <Card>
+      <div data-testid="admin-listing-fee" data-status={f.status}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">{t('fee.term')}</h2>
+          <Badge tone={label === 'PAYING' ? 'blue' : feeTone(label)}>
+            <span data-testid="admin-listing-fee-state">{t(`fee.state.${label}`)}</span>
+          </Badge>
+        </div>
+        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+          {label !== 'WAIVED' && (
+            <>
+              <dt className="text-slate-500">{t('fee.amount')}</dt>
+              <dd className="font-medium">{formatTiyn(BigInt(f.amountTiyn))}</dd>
+            </>
+          )}
+          {f.paidAt && (
+            <>
+              <dt className="text-slate-500">{t('fee.state.PAID')}</dt>
+              <dd>{formatDateTime(f.paidAt)}</dd>
+            </>
+          )}
+          {f.refund && (
+            <>
+              <dt className="text-slate-500">{t('wallet.admin.payments.tabRefunds')}</dt>
+              <dd>
+                {formatTiyn(BigInt(f.refund.amountTiyn))} · {t(`wallet.refundStatus.${f.refund.status}`)}
+              </dd>
+            </>
+          )}
+        </dl>
+        {f.status === 'WAIVED' && (
+          <p className="mt-2 text-sm text-slate-600">
+            {f.waiveReason && !['DISABLED', 'BANK'].includes(f.waiveReason) ? t('fee.admin.waivedBy', { reason: f.waiveReason }) : t('fee.admin.waivedSystem')}
+          </p>
+        )}
+        {label === 'WAIVED' && f.status === 'NONE' && <p className="mt-2 text-sm text-slate-600">{t('fee.admin.waivedSystem')}</p>}
+        {f.carriedFromLotId && <p className="mt-2 text-sm text-slate-600">{t('fee.carried')}</p>}
+        {f.settleReason && f.settledAt && f.status !== 'WAIVED' && (
+          <p className="mt-2 text-sm text-slate-600">
+            {t('fee.admin.settled', { reason: t(`fee.reason.${f.settleReason}`, { defaultValue: f.settleReason }), when: formatDateTime(f.settledAt) })}
+          </p>
+        )}
+        {f.compensationTiyn > 0 && (
+          <p className="mt-1 text-sm text-slate-600">
+            {t('fee.admin.dealKept', {
+              amount: formatTiyn(BigInt(f.amountTiyn)),
+              buyer: formatTiyn(BigInt(f.compensationTiyn)),
+              platform: formatTiyn(BigInt(f.amountTiyn - f.compensationTiyn)),
+            })}
+          </p>
+        )}
+        {canWaive && (
+          <div className="mt-3">
+            <Button size="sm" variant="secondary" onClick={onWaive} data-testid="fee-waive">
+              {t('fee.admin.waive')}
+            </Button>
+            <p className="mt-1 text-xs text-slate-500">{t('fee.admin.waiveHint')}</p>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/**
+ * Withdrawal with the entry-fee choice (docs/08 §2.2): at the seller's request the fee is kept by default, on the
+ * platform's own initiative it is returned; the admin may decide otherwise and says why in the reason.
+ */
+function WithdrawDialog({ lot, onClose, onDone }: { lot: AdminLot; onClose: () => void; onDone: (l: AdminLot) => void }) {
+  const { t } = useTranslation();
+  const errText = useErrorText();
+  const paid = lot.listingFee.status === 'PAID';
+  const [refund, setRefund] = useState(!lot.withdrawRequestedAt);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  async function go() {
+    setBusy(true);
+    setErr(null);
+    try {
+      onDone(await api.post<AdminLot>(`/admin/lots/${lot.id}/withdraw`, { reason: text.trim(), ...(paid ? { refundListingFee: refund } : {}) }));
+      onClose();
+    } catch (e) {
+      setErr(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Modal open title={t('lots.admin.withdraw')} onClose={() => !busy && onClose()}>
+      <div className="space-y-3" data-testid="withdraw-dialog">
+        {lot.withdrawRequestedAt && <Alert tone="yellow">{t('fee.admin.sellerRequested')}</Alert>}
+        <Field label={t('admin.common.reason')}>
+          <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} autoFocus data-testid="reason-input" />
+        </Field>
+        {paid && (
+          <fieldset className="space-y-2 rounded-lg border border-line p-3">
+            <legend className="px-1 text-sm font-medium">{t('fee.admin.withdrawFee', { amount: formatTiyn(BigInt(lot.listingFee.amountTiyn)) })}</legend>
+            {([true, false] as const).map((v) => (
+              <label key={String(v)} className="flex items-start gap-2 text-sm">
+                <input type="radio" name="fee" className="mt-0.5 h-4 w-4" checked={refund === v} onChange={() => setRefund(v)} data-testid={v ? 'withdraw-fee-refund' : 'withdraw-fee-keep'} />
+                {t(v ? 'fee.admin.withdrawRefund' : 'fee.admin.withdrawKeep')}
+              </label>
+            ))}
+            <p className="text-xs text-slate-500">{t('fee.admin.withdrawHint')}</p>
+          </fieldset>
+        )}
+        {err && <Alert tone="red">{err}</Alert>}
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button variant="danger" loading={busy} disabled={text.trim().length < 3} onClick={() => void go()} data-testid="reason-confirm">
+            {t('common.confirm')}
+          </Button>
+        </div>
+        {text.trim().length < 3 && <p className="text-xs text-slate-500">{t('admin.common.reasonRequired')}</p>}
+      </div>
+    </Modal>
   );
 }
 
@@ -370,7 +506,9 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
   const tomorrow = new Date(Date.now() + 86_400_000);
   tomorrow.setUTCHours(10, 0, 0, 0); // 15:00 Almaty
   const [base, setBase] = useState(String(lot.proposedBaseTenge));
-  const [selfAds, setSelfAds] = useState(lot.selfAdvertising);
+  const selfAdsEnabled = lot.pricing.selfAdsEnabled;
+  const [selfAds, setSelfAds] = useState(selfAdsEnabled && lot.selfAdvertising);
+  const feeOk = feeSettled(lot.listingFee);
   const [startsAt, setStartsAt] = useState(dateToAlmatyInput(tomorrow));
   const [deadline, setDeadline] = useState(dateToAlmatyInput(new Date(tomorrow.getTime() + 30 * 60_000)));
   const [fields, setFields] = useState<string[]>(lot.visibleFields);
@@ -433,15 +571,19 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
           />
         </Field>
       </div>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="h-4 w-4"
-          checked={selfAds}
-          onChange={(e) => setSelfAds(e.target.checked)}
-        />
-        {t('lots.seller.selfAds')}
-      </label>
+      {selfAdsEnabled ? (
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="h-4 w-4"
+            checked={selfAds}
+            onChange={(e) => setSelfAds(e.target.checked)}
+          />
+          {t('lots.seller.selfAds')}
+        </label>
+      ) : (
+        <p className="mt-3 text-xs text-slate-500">{t('fee.admin.feeOnly', { pct: lot.pricing.feeBp / 100 })}</p>
+      )}
       {start !== null && (
         <p
           className="mt-2 rounded-lg bg-brand-50 p-2 text-sm font-medium text-brand-800"
@@ -475,10 +617,15 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
         </div>
       )}
       <p className="mt-3 text-xs text-slate-500">{t('lots.admin.publishNote')}</p>
+      {!feeOk && (
+        <div className="mt-2" data-testid="publish-fee-blocked">
+          <Alert tone="yellow">{t('fee.admin.publishBlocked')}</Alert>
+        </div>
+      )}
       <Button
         className="mt-2"
         loading={busy}
-        disabled={!baseN || fields.length === 0}
+        disabled={!baseN || fields.length === 0 || !feeOk}
         onClick={() => void publish()}
         data-testid="publish"
       >

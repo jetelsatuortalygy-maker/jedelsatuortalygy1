@@ -4,10 +4,13 @@ import {
   ASSET_DOCS,
   ASSET_RULES,
   AUCTION_WITHDRAWABLE,
+  LOT_ACTIVE,
   LOT_EDITABLE,
   assetAttrsSchema,
   assetRegistryKey,
   createLotSchema,
+  effectiveSelfAdvertising,
+  feeBp,
   formatAlmaty,
   lotMachine,
   missingDocTypes,
@@ -25,9 +28,10 @@ import { AuditService } from '../../common/audit/audit.service';
 import { ClockService } from '../../common/clock/clock.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { SettingsService } from '../../common/settings/settings.service';
-import { SanctionsService, type SubjectType } from '../sanctions/sanctions.service';
+import { SanctionsService } from '../sanctions/sanctions.service';
 import { sellerSubject } from '../sanctions/subjects';
 import { FilesService } from '../files/files.service';
+import { ListingFeeService } from '../wallet/listing-fee.service';
 import { attrsOf, auctionOf, cardOf, categoryOf, fileRefs, pickTranslation, type LotWithAll } from './lot-views';
 
 export const LOT_INCLUDE = { asset: true, translations: true, auction: true } satisfies Prisma.LotInclude;
@@ -72,23 +76,8 @@ export class LotGuards {
   }
 
   /** Seller (ИИН/ЭЦП of the person and БИН of the company they act for) must not be banned. */
-  async assertSellerNotBanned(
-    lot: { sellerUserId: string; sellerOrgId: string | null },
-    db: Db = this.prisma,
-  ): Promise<void> {
-    const person = await db.personProfile.findUnique({ where: { userId: lot.sellerUserId } });
-    const subjects: Array<{ type: SubjectType; hash: string | null | undefined }> = [
-      { type: 'IIN', hash: person?.iinHash },
-      { type: 'EDS', hash: person?.certSubjectHash },
-    ];
-    if (lot.sellerOrgId) {
-      const org = await db.organization.findUnique({ where: { id: lot.sellerOrgId } });
-      subjects.push({ type: 'BIN', hash: org?.binHash });
-    }
-    const user = await db.user.findUniqueOrThrow({ where: { id: lot.sellerUserId } });
-    if (user.status === 'BANNED')
-      throw new DomainError('ACCOUNT_BANNED', 403, { reason: user.frozenReason ?? '' });
-    await this.sanctions.assertNotBanned(subjects, db);
+  assertSellerNotBanned(lot: { sellerUserId: string; sellerOrgId: string | null }, db: Db = this.prisma): Promise<void> {
+    return this.sanctions.assertSellerNotBanned(lot, db);
   }
 }
 
@@ -103,6 +92,7 @@ export class LotsService {
     private readonly settings: SettingsService,
     private readonly files: FilesService,
     private readonly guards: LotGuards,
+    private readonly fees: ListingFeeService,
   ) {}
 
   /** Seller acts as a person or as an active member of a company (session «действую как»). */
@@ -155,8 +145,9 @@ export class LotsService {
           // Everything that is not private is shown until the moderator decides otherwise at publication.
           visibleFields: publicFieldKeys(dto.category),
           proposedBaseTenge: dto.proposedBaseTenge,
-          selfAdvertising: dto.selfAdvertising,
-          feePercentBp: dto.selfAdvertising ? pricing.feeSelfAdsBp : pricing.feeBp,
+          // The 2% choice exists only while `pricing.selfAdsEnabled` is on (D19); otherwise one 5% fee.
+          selfAdvertising: effectiveSelfAdvertising(dto.selfAdvertising, pricing),
+          feePercentBp: feeBp(effectiveSelfAdvertising(dto.selfAdvertising, pricing), pricing),
           sourceLang: dto.sourceLang,
           translations: {
             create: [{ lang: dto.sourceLang, title: dto.title, description: dto.description, source: true }],
@@ -211,7 +202,7 @@ export class LotsService {
       const key = await this.registryKey(db, card, lot);
       const asset = await this.findOrCreateAsset(db, category, key);
       const pricing = await this.settings.get('pricing', db);
-      const selfAdvertising = dto.selfAdvertising ?? lot.selfAdvertising;
+      const selfAdvertising = effectiveSelfAdvertising(dto.selfAdvertising ?? lot.selfAdvertising, pricing);
       // Only this lot's card changes; the category stays (the asset it may move to has the same one).
       try {
         await db.lot.update({
@@ -221,7 +212,7 @@ export class LotsService {
             ...lotCardData(card),
             proposedBaseTenge: card.proposedBaseTenge,
             selfAdvertising,
-            feePercentBp: selfAdvertising ? pricing.feeSelfAdsBp : pricing.feeBp,
+            feePercentBp: feeBp(selfAdvertising, pricing),
           },
         });
       } catch (e) {
@@ -330,10 +321,12 @@ export class LotsService {
 
   /**
    * DRAFT/NEEDS_CHANGES → SUBMITTED. Needs photos where the category requires them and every required document type
-   * (`details.missing` lists the absent ones); the card is checked again; quarantine and bans checked.
+   * (`details.missing` lists the absent ones); the card is checked again; quarantine and bans checked; the seller's
+   * entry fee paid or waived (LISTING_FEE_REQUIRED), checked under the lot lock (docs/08 §2).
    */
   async submit(userId: string, actingSubject: string, lotId: string, ip: string) {
     await this.tx.run(async (db) => {
+      await this.fees.lock(db, lotId);
       const lot = await this.ownLot(userId, lotId, db);
       lotMachine.assertTransition(lot.status as LotStatus, 'SUBMITTED');
       await this.guards.assertSellerNotBanned(lot, db);
@@ -364,6 +357,10 @@ export class LotsService {
       if (ASSET_RULES[category].photosRequired && photos === 0) throw new DomainError('LOT_PHOTOS_REQUIRED', 400);
       const missing = missingDocTypes(requiredDocTypes(category), docs.map((d) => d.docType));
       if (missing.length) throw new DomainError('LOT_DOCUMENTS_REQUIRED', 400, { missing });
+      // Another lot of the same asset is in moderation or on sale: said before the fee is asked for.
+      const busy = await db.lot.count({ where: { assetId: lot.assetId, id: { not: lot.id }, status: { in: [...LOT_ACTIVE] } } });
+      if (busy > 0) throw new DomainError('ASSET_HAS_ACTIVE_LOT', 409);
+      await this.fees.ensureOk(db, lot, { actorUserId: userId, actingSubject, ip });
       try {
         await db.lot.update({
           where: { id: lot.id },
@@ -463,6 +460,8 @@ export class LotsService {
       auction: auctionOf(lot.auction),
       /** Required document types still without a file (the «Отправить» button explains them). */
       missingDocs: missingDocTypes(requiredDocTypes(categoryOf(lot)), files.map((f) => f.docType)),
+      /** The seller's entry fee (docs/08 §2): paid before moderation. */
+      listingFee: await this.fees.view(this.prisma, lot),
       files: await fileRefs(files, (f, preview) =>
         this.files.url(f.id, userId, false, preview).then((r) => r.url),
       ),

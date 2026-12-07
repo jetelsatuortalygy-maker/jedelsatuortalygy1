@@ -27,6 +27,9 @@ export const lotMachine = defineMachine<LotStatus>('lot', {
 /** Seller may edit the card only in these statuses; after publication any change needs a new moderation. */
 export const LOT_EDITABLE: readonly LotStatus[] = ['DRAFT', 'NEEDS_CHANGES'];
 
+/** A lot in these statuses holds its asset: one such lot per asset (partial unique index `lots_one_active_per_asset`). */
+export const LOT_ACTIVE: readonly LotStatus[] = ['SUBMITTED', 'NEEDS_CHANGES', 'APPROVED', 'PUBLISHED'];
+
 /**
  * Auction statuses (docs/01 §2). SCHEDULED: published, admissions open. WAIT_FIRST_BID: started, waits for the
  * first bid until its deadline. ACTIVE: bids are raising the price. UNSOLD: no first bid in time.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
-import { PAYMENT_STATUSES, REFUND_STATUSES } from '../domain/participation';
+import { PAYMENT_PURPOSES, PAYMENT_STATUSES, REFUND_STATUSES } from '../domain/participation';
 import { ENTRY_TYPES } from '../domain/ledger';
+import { ASSET_CATEGORIES } from '../domain/assets';
 
 /** Applying for an auction: the buyer accepts the current deposit terms and the public offer. */
 export const applySchema = z.object({
@@ -15,9 +16,11 @@ export const pageSchema = z.object({
 
 export const adminPaymentsQuerySchema = pageSchema.extend({
   status: z.enum(PAYMENT_STATUSES).optional(),
+  purpose: z.enum(PAYMENT_PURPOSES).optional(),
 });
 export const adminRefundsQuerySchema = pageSchema.extend({
   status: z.enum(REFUND_STATUSES).optional(),
+  purpose: z.enum(PAYMENT_PURPOSES).optional(),
 });
 export const adminJournalQuerySchema = pageSchema.extend({
   type: z.enum(ENTRY_TYPES).optional(),
@@ -26,3 +29,21 @@ export const adminJournalQuerySchema = pageSchema.extend({
 export const demoPayActionSchema = z.object({
   action: z.enum(['success', 'fail', 'delayed', 'double']),
 });
+
+/** Whole tenge in settings: up to 100 million ₸ for the seller's entry fee. */
+const feeTenge = z.number().int().min(0).max(100_000_000);
+
+/** `platform_settings.listingFee` (owner only). `byCategory` replaces the stored map as a whole. */
+export const listingFeeSettingsSchema = z
+  .object({
+    enabled: z.boolean(),
+    defaultTenge: feeTenge,
+    byCategory: z.record(z.enum(ASSET_CATEGORIES), feeTenge),
+    refusalToBuyerBp: z.number().int().min(0).max(10000),
+    exemptBanks: z.boolean(),
+  })
+  .strict();
+export type ListingFeeSettingsInput = z.infer<typeof listingFeeSettingsSchema>;
+
+/** Admin: waive the seller's entry fee of a lot that has not paid it yet. */
+export const listingFeeWaiveSchema = z.object({ reason: z.string().trim().min(3).max(1000) });

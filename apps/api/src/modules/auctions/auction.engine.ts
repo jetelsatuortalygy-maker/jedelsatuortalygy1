@@ -30,6 +30,7 @@ import { OutboxService } from '../../common/outbox/outbox.service';
 import { SettingsService } from '../../common/settings/settings.service';
 import { NotificationService } from '../notifications/notification.service';
 import { ParticipationService, titleOf } from '../wallet/participation.service';
+import { ListingFeeService } from '../wallet/listing-fee.service';
 import { enqueueAuctionEvent, publicSnapshot, type BidView, type PublicSnapshot } from './auction.snapshot';
 import { publicCardOf } from '../lots/lot-views';
 import { assetSummary } from '@jso/i18n';
@@ -103,6 +104,7 @@ export class AuctionEngine {
     private readonly outbox: OutboxService,
     private readonly notifications: NotificationService,
     private readonly participations: ParticipationService,
+    private readonly fees: ListingFeeService,
   ) {}
 
   private get timeScale(): number {
@@ -256,7 +258,10 @@ export class AuctionEngine {
     });
   }
 
-  /** Nobody made the first bid in time: «Торги не состоялись», every deposit goes back (AT02). */
+  /**
+   * Nobody made the first bid in time: «Торги не состоялись», every deposit goes back (AT02) and so does the seller's
+   * entry fee (docs/08 §2.2). Lock order: auction → lot → fee → participations → accounts.
+   */
   async failUnsold(auctionId: string): Promise<boolean> {
     return this.tx.run(async (db) => {
       const a = await this.lock(db, auctionId);
@@ -266,9 +271,11 @@ export class AuctionEngine {
       const updated = await db.auction.update({ where: { id: a.id }, data: { status: 'UNSOLD', finishedAt: now, version: { increment: 1 } } });
       const title = titleOf(a.lot.translations);
       const parts = await db.participation.findMany({ where: { auctionId: a.id, status: 'ADMITTED' }, select: { userId: true } });
+      const { lot } = await this.fees.lock(db, a.lotId);
       const refunded = await this.participations.refundAllForAuction(db, a.id, 'AUCTION_UNSOLD');
-      await db.lot.update({ where: { id: a.lotId }, data: { status: 'CLOSED', closedAt: now } });
-      await this.audit.record(db, { action: 'AUCTION_UNSOLD', targetType: 'auction', targetId: a.id, data: { lotId: a.lotId, refunded } });
+      const feeRefunded = await this.fees.refundAuctionNotHeld(db, a.lotId, 'AUCTION_UNSOLD');
+      await this.fees.closeLot(db, lot, 'AUCTION_UNSOLD');
+      await this.audit.record(db, { action: 'AUCTION_UNSOLD', targetType: 'auction', targetId: a.id, data: { lotId: a.lotId, refunded, listingFeeRefunded: feeRefunded } });
       for (const userId of new Set([...parts.map((p) => p.userId), a.lot.sellerUserId])) {
         await this.notifications.notify(db, { userId, type: 'AUCTION_UNSOLD', vars: { title }, lotId: a.lotId, dedupeKey: `auction-unsold:${a.id}` });
       }

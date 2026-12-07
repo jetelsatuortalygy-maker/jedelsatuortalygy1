@@ -15,6 +15,7 @@ export * from './schemas/wallet';
 export * from './domain/auction';
 export * from './schemas/auction';
 export * from './domain/deal';
+export * from './domain/listing-fee';
 export * from './schemas/deal';
 export * from './domain/payout';
 export * from './schemas/security';

@@ -1,8 +1,22 @@
 import type { PrismaClient } from '@prisma/client';
-import { DEFAULT_PRICING, completionPostings, dealFee, deposit, depositInPostings, depositToSellerPostings, maskRequisite, publicFieldKeys, settleFee, startPrice } from '@jso/shared';
+import {
+  DEFAULT_LISTING_FEE,
+  DEFAULT_PRICING,
+  completionPostings,
+  dealFee,
+  deposit,
+  depositInPostings,
+  depositToSellerPostings,
+  listingFeeAmountTiyn,
+  maskRequisite,
+  publicFieldKeys,
+  settleFee,
+  startPrice,
+} from '@jso/shared';
 import { postEntry } from '../modules/ledger/ledger.core';
 import type { CryptoService } from '../common/crypto/crypto.service';
 import { DEMO_CADASTRAL, seedLotDocs, seedLotPhotos, upsertFlat, type StoreFn } from './demo-lots';
+import { seedPaidListingFee } from './demo-fees';
 
 /** Fictional account with a valid IBAN checksum. */
 const DEMO_IBAN = 'KZ86125KZT5004100100';
@@ -43,7 +57,9 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
   const dep = deposit(price, DEFAULT_PRICING);
   const feeBp = DEFAULT_PRICING.feeBp;
   const fee = dealFee(price, feeBp);
-  const settled = settleFee(dep, fee);
+  // The seller paid the 500 000 ₸ entry fee before moderation; it covers most of the fee (docs/08 §2.3).
+  const listingTiyn = listingFeeAmountTiyn('APARTMENT', DEFAULT_LISTING_FEE);
+  const settled = settleFee(dep, fee, listingTiyn);
   const version = async (type: string) =>
     (await prisma.legalDocument.findFirst({ where: { type }, orderBy: { version: 'desc' }, select: { version: true } }))?.version ?? 1;
   const depositTermsVersion = await version('DEPOSIT_TERMS');
@@ -72,6 +88,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         },
       },
     });
+    const listing = await seedPaidListingFee(db, { lotId: lot.id, sellerId, category: 'APARTMENT', tag: 'sold', paidAt: at(12, -30) });
     const startsAt = at(8);
     const bidAt = at(8, 2);
     const endsAt = new Date(bidAt.getTime() + 50_000);
@@ -132,6 +149,8 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
         feeBp,
         feeTiyn: fee,
         feeDebtTiyn: settled.sellerDebt,
+        listingFeeAppliedTiyn: settled.feeFromListing,
+        listingFeeReturnedTiyn: settled.listingReturned,
         closedReason: 'COMPLETED',
         closedAt: doneAt,
         createdAt: endsAt,
@@ -148,7 +167,19 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
       memo,
       postings: depositToSellerPostings(buyerId, part.id, sellerId, deal.id, dep),
     });
-    await postEntry(db, { type: 'FEE_CHARGE', refType: 'deal', refId: deal.id, idempotencyKey: `deal-complete:${deal.id}`, createdBy: adminId, memo, postings: completionPostings(sellerId, deal.id, dep, fee) });
+    const charged = await postEntry(db, {
+      type: 'FEE_CHARGE',
+      refType: 'deal',
+      refId: deal.id,
+      idempotencyKey: `deal-complete:${deal.id}`,
+      createdBy: adminId,
+      memo,
+      postings: completionPostings(sellerId, deal.id, dep, fee, { feeId: listing.feeId, amountTiyn: listing.amountTiyn }),
+    });
+    await db.listingFee.update({
+      where: { id: listing.feeId },
+      data: { status: 'APPLIED', settledAt: doneAt, settleReason: 'DEAL_COMPLETED', journalEntryId: charged.entryId, dealId: deal.id },
+    });
     await db.consent.createMany({
       data: [
         { userId: buyerId, documentType: 'DEPOSIT_TERMS', version: depositTermsVersion, lang: 'ru' },

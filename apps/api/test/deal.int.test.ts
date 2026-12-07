@@ -5,12 +5,17 @@ import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 import { AuctionEngine } from '../src/modules/auctions/auction.engine';
 import { DealService } from '../src/modules/deals/deal.service';
 import { LedgerService } from '../src/modules/ledger/ledger.service';
+import { dealFee, formatTiyn } from '@jso/shared';
 
 const START = 15_900_000;
 const SECOND = 16_377_000;
 const THIRD = 16_868_310;
 const DEPOSIT = 159_000_000; // tiyn
 const FEE = 84_341_600; // 5% of 16 868 310 ₸, rounded up to a tenge
+/** The seller's entry fee of the published flat (paid in the seed): counted towards the fee (docs/08 §2.3). */
+const LFEE = 50_000_000;
+/** The same seller's other flat waits for moderation with its entry fee frozen too: it never moves here. */
+const MOD = 50_000_000n;
 const HOUR = 3_600_000;
 
 const SELLER = ['880808400000', '+77000000010'] as const;
@@ -94,7 +99,7 @@ describe('stage 6: deal', () => {
     return { seller, buyer: b, adm };
   }
 
-  it('§21.2 steps 5–6: agreement opens contacts (AT04), the notary, both confirmations and the admin check complete the deal (AT10); fee 843 416 ₸, the seller gets 746 584 ₸', async () => {
+  it('§21.2 steps 5–6: agreement opens contacts (AT04), the notary, both confirmations and the admin check complete the deal (AT10); AT31: fee 843 416 ₸ = 500 000 from the entry fee + 343 416 from the deposit, the seller gets 1 246 584 ₸', async () => {
     const dealId = await finishAuction();
     const seller = await login(SELLER);
     const buyer = await login(B3);
@@ -122,19 +127,41 @@ describe('stage 6: deal', () => {
     expect(d.notaryDeadlineAt!.getTime() - t0).toBeLessThanOrEqual(5 * 24 * HOUR + 2 * HOUR);
     expect(await ctx.prisma.journalEntry.count({ where: { type: 'DEPOSIT_TO_SELLER', refId: dealId } })).toBe(1);
     expect(await balances('buyer3')).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT) });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT + LFEE) + MOD });
     expect(await ledger().holdBalance(ctx.prisma, ids.seller!, dealId)).toBe(BigInt(DEPOSIT));
+    const entryFee = await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } });
+    expect(entryFee).toMatchObject({ status: 'PAID', amountTiyn: BigInt(LFEE), userId: ids.seller });
 
     // Contacts: only for the two sides of this deal.
     s = (await seller.get(`/api/v1/deals/${dealId}`).expect(200)).body;
     expect(s.counterparty).toMatchObject({ phone: B3[1] });
     expect(s.counterparty.fullName.length).toBeGreaterThan(3);
-    expect(s.money).toMatchObject({ depositTiyn: DEPOSIT, feeBp: 500, feeTiyn: FEE, sellerNetTiyn: DEPOSIT - FEE, feeDebtTiyn: 0, remainderTiyn: THIRD * 100 - DEPOSIT });
+    // «Комиссия 5%: 843 416 ₸. Из взноса: 500 000 ₸, из задатка: 343 416 ₸. К выводу: 1 246 584 ₸».
+    expect(s.money).toMatchObject({
+      depositTiyn: DEPOSIT,
+      feeBp: 500,
+      feeTiyn: FEE,
+      listingFeeTiyn: LFEE,
+      feeFromListingTiyn: LFEE,
+      feeFromDepositTiyn: FEE - LFEE,
+      listingReturnedTiyn: 0,
+      sellerNetTiyn: 124_658_400,
+      feeDebtTiyn: 0,
+      remainderTiyn: THIRD * 100 - DEPOSIT,
+    });
+    // The buyer does not see the seller's figures.
+    expect((await buyer.get(`/api/v1/deals/${dealId}`).expect(200)).body.money).toMatchObject({ feeTiyn: FEE, listingFeeTiyn: null, sellerNetTiyn: null, compensationTiyn: null });
     expect((await buyer.get(`/api/v1/deals/${dealId}`).expect(200)).body.counterparty).toMatchObject({ phone: SELLER[1] });
     await stranger.get(`/api/v1/deals/${dealId}`).expect(404);
     // The seller's wallet shows the frozen deposit with the lot.
     const w = (await seller.get('/api/v1/me/wallet').expect(200)).body;
-    expect(w.holds).toEqual([expect.objectContaining({ holdRef: dealId, amountTiyn: DEPOSIT, kind: 'DEAL', lotId })]);
+    expect(w.holds).toHaveLength(3);
+    expect(w.holds).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ holdRef: dealId, amountTiyn: DEPOSIT, kind: 'DEAL', lotId }),
+        expect.objectContaining({ holdRef: entryFee.id, amountTiyn: LFEE, kind: 'LISTING_FEE', lotId, status: 'PAID' }),
+      ]),
+    );
 
     // The admin appoints the meeting; both sides are notified by SMS.
     const adm = await admin1();
@@ -167,9 +194,29 @@ describe('stage 6: deal', () => {
     expect(await ctx.prisma.journalEntry.count({ where: { type: 'FEE_CHARGE', refId: dealId } })).toBe(1);
 
     d = await deal(dealId);
-    expect(d).toMatchObject({ status: 'COMPLETED', feeBp: 500, feeTiyn: BigInt(FEE), feeDebtTiyn: 0n, adminReviewedBy: ids.admin1 });
-    expect(await balances('seller')).toEqual({ availableTiyn: BigInt(DEPOSIT - FEE), frozenTiyn: 0n }); // 746 584 ₸
+    expect(d).toMatchObject({
+      status: 'COMPLETED',
+      feeBp: 500,
+      feeTiyn: BigInt(FEE),
+      feeDebtTiyn: 0n,
+      listingFeeAppliedTiyn: BigInt(LFEE),
+      listingFeeReturnedTiyn: 0n,
+      adminReviewedBy: ids.admin1,
+    });
+    // 1 590 000 − 343 416 = 1 246 584 ₸ to withdraw; only the other flat's fee stays frozen.
+    expect(await balances('seller')).toEqual({ availableTiyn: 124_658_400n, frozenTiyn: MOD });
     expect((await platform()).platformRevenueTiyn).toBe(BigInt(FEE));
+    // One FEE_CHARGE entry holds the whole offset.
+    const charge = await ctx.prisma.journalEntry.findFirstOrThrow({ where: { type: 'FEE_CHARGE', refId: dealId }, include: { postings: { include: { account: true } } } });
+    expect(charge.postings.map((p) => [p.account.kind, p.holdRef, p.amountTiyn]).sort((a, b) => Number(a[2]) - Number(b[2]))).toEqual([
+      ['FROZEN', dealId, BigInt(-DEPOSIT)],
+      ['FROZEN', entryFee.id, BigInt(-LFEE)],
+      ['PLATFORM_REVENUE', null, BigInt(FEE)],
+      ['AVAILABLE', null, 124_658_400n],
+    ]);
+    expect(await ctx.prisma.listingFee.findUniqueOrThrow({ where: { id: entryFee.id } })).toMatchObject({ status: 'APPLIED', dealId, journalEntryId: charge.id, settleReason: 'DEAL_COMPLETED' });
+    const applied = await ctx.prisma.notification.findFirstOrThrow({ where: { type: 'LISTING_FEE_APPLIED', userId: ids.seller } });
+    expect(applied.payloadJson).toMatchObject({ fee: formatTiyn(84_341_600n), fromListing: formatTiyn(50_000_000n), fromDeposit: formatTiyn(34_341_600n), amount: formatTiyn(124_658_400n) });
     expect((await part('buyer3')).status).toBe('APPLIED_TO_DEAL');
     expect((await part('buyer2')).status).toBe('REFUNDED');
     expect(await balances('buyer2')).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
@@ -254,9 +301,19 @@ describe('stage 6: deal', () => {
     // Money: the winner and the runner-up both get everything back.
     expect((await part('buyer3')).status).toBe('REFUNDED');
     expect((await part('buyer2')).status).toBe('REFUNDED');
-    expect(await balances('buyer3')).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
-    expect((await platform()).platformRevenueTiyn).toBe(0n);
+    // AT32: the seller's entry fee is kept: 250 000 ₸ to the winner (available), 250 000 ₸ to the platform.
+    expect(await balances('buyer3')).toEqual({ availableTiyn: BigInt(LFEE / 2), frozenTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: MOD });
+    expect((await platform()).platformRevenueTiyn).toBe(BigInt(LFEE / 2));
+    expect(await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } })).toMatchObject({
+      status: 'FORFEITED',
+      settleReason: 'SELLER_SILENCE',
+      dealId,
+      compensationTiyn: BigInt(LFEE / 2),
+      compensationUserId: ids.buyer3,
+    });
+    expect(await ctx.prisma.notification.count({ where: { type: 'SELLER_REFUSAL_COMPENSATION', userId: ids.buyer3, dealId } })).toBe(1);
+    expect(await ctx.prisma.notification.count({ where: { type: 'LISTING_FEE_FORFEITED', userId: ids.seller } })).toBe(1);
     expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lotId } })).status).toBe('CLOSED');
     await reconciled();
 
@@ -332,9 +389,12 @@ describe('stage 6: deal', () => {
     expect((await part('buyer3')).status).toBe('REFUNDED');
     expect((await part('buyer2')).status).toBe('REFUNDED');
     expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lotId } })).status).toBe('CLOSED');
-    expect((await buyer.get(`/api/v1/deals/${dealId}`).expect(200)).body).toMatchObject({ status: 'SELLER_REFUSED', counterparty: null });
+    // AT32: «Вам начислена компенсация 250 000 ₸»; the entry fee is kept even though the company refused.
+    expect((await buyer.get(`/api/v1/deals/${dealId}`).expect(200)).body).toMatchObject({ status: 'SELLER_REFUSED', counterparty: null, money: { compensationTiyn: LFEE / 2 } });
     await reconciled();
-    expect(await balances('buyer3')).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
+    expect(await balances('buyer3')).toEqual({ availableTiyn: BigInt(LFEE / 2), frozenTiyn: 0n });
+    expect((await platform()).platformRevenueTiyn).toBe(BigInt(LFEE / 2));
+    expect(audit[0]!.dataJson).toMatchObject({ listingFeeKeptTiyn: String(LFEE), compensationTiyn: String(LFEE / 2) });
   });
 
   it('a person refuses: the ИИН is banned for good, the session dies, the flat is quarantined and cannot be listed again', async () => {
@@ -350,6 +410,12 @@ describe('stage 6: deal', () => {
     const q = await ctx.prisma.quarantine.findFirstOrThrow({ where: { assetId: asset.id, reason: 'SELLER_REFUSAL' } });
     expect(q.status).toBe('ACTIVE');
     expect(await ctx.prisma.notification.count({ where: { type: 'DEAL_SELLER_REFUSED', userId: ids.buyer3 } })).toBe(1);
+    // AT32: the refusal keeps the entry fee: half to the winner, half to the platform.
+    expect(await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } })).toMatchObject({ status: 'FORFEITED', settleReason: 'SELLER_REFUSAL', compensationTiyn: BigInt(LFEE / 2) });
+    expect(await balances('buyer3')).toEqual({ availableTiyn: BigInt(LFEE / 2), frozenTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: MOD });
+    const kept = await ctx.prisma.journalEntry.findFirstOrThrow({ where: { type: 'LISTING_FEE_FORFEIT' }, include: { postings: true } });
+    expect(kept.postings.map((p) => p.amountTiyn).sort((a, b) => Number(a - b))).toEqual([BigInt(-LFEE), BigInt(LFEE / 2), BigInt(LFEE / 2)]);
     await reconciled();
   });
 
@@ -364,7 +430,7 @@ describe('stage 6: deal', () => {
     await buyer.post(`/api/v1/deals/${dealId}/refuse/code`, { role: 'BUYER' }).expect(200);
     await buyer.post(`/api/v1/deals/${dealId}/buyer-refuse`, { code: await lastCode(ctx, B3[1]) }, key()).expect(200);
     expect(await deal(dealId)).toMatchObject({ status: 'BUYER_DEFAULT_REVIEW', reviewReason: 'BUYER_REFUSED' });
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT) });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT + LFEE) + MOD });
     expect(await ctx.prisma.adminTask.count({ where: { dealId, type: 'BUYER_DEFAULT_REVIEW', status: 'OPEN' } })).toBe(1);
     expect(await ctx.prisma.blacklistedEntity.count({ where: { reason: 'BUYER_DEFAULT' } })).toBe(0);
 
@@ -378,7 +444,7 @@ describe('stage 6: deal', () => {
     // While the request is pending the deal cannot be quietly confirmed or extended.
     expect((await a1.post(`/api/v1/admin/deals/${dealId}/signed`, {}, key()).expect(409)).body.code).toBe('APPROVAL_ALREADY_REQUESTED');
     expect(await deal(dealId)).toMatchObject({ status: 'BUYER_DEFAULT_REVIEW' });
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT) });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: BigInt(DEPOSIT + LFEE) + MOD });
 
     const dk = key();
     const dec = await a2.post(`/api/v1/admin/approvals/${req.body.approvalId}/decide`, { approve: true, note: 'Согласен' }, dk).expect(200);
@@ -389,7 +455,9 @@ describe('stage 6: deal', () => {
     // Penalty 1 590 000 ₸: 795 000 to the seller (available), 795 000 to the platform, nothing back.
     const HALF = BigInt(DEPOSIT / 2);
     expect(await ctx.prisma.penalty.findUniqueOrThrow({ where: { dealId } })).toMatchObject({ percent: 100, amountTiyn: BigInt(DEPOSIT), toSellerTiyn: HALF, toPlatformTiyn: HALF, refundTiyn: 0n });
-    expect(await balances('seller')).toEqual({ availableTiyn: HALF, frozenTiyn: 0n });
+    // The deal goes to the runner-up: nothing happens to the seller's entry fee.
+    expect(await balances('seller')).toEqual({ availableTiyn: HALF, frozenTiyn: BigInt(LFEE) + MOD });
+    expect((await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } })).status).toBe('PAID');
     expect((await platform()).platformRevenueTiyn).toBe(HALF);
     expect((await part('buyer3')).status).toBe('FORFEITED');
     expect(await ctx.prisma.refund.count({ where: { participationId: (await part('buyer3')).id } })).toBe(0);
@@ -428,9 +496,10 @@ describe('stage 6: deal', () => {
     await s2.post(`/api/v1/deals/${deal2.id}/confirm`, {}, key()).expect(200);
     await b2.post(`/api/v1/deals/${deal2.id}/confirm`, {}, key()).expect(200);
     await a1.post(`/api/v1/admin/deals/${deal2.id}/complete`, { paymentChecked: true, documentsChecked: true }, key()).expect(200);
-    const fee2 = 81_885_000n; // 5% of 16 377 000 ₸
-    expect(await deal(deal2.id)).toMatchObject({ status: 'COMPLETED', feeTiyn: fee2 });
-    expect(await balances('seller')).toEqual({ availableTiyn: HALF + BigInt(DEPOSIT) - fee2, frozenTiyn: 0n });
+    const fee2 = 81_885_000n; // 5% of 16 377 000 ₸: 500 000 ₸ from the entry fee, 318 850 ₸ from the deposit
+    expect(await deal(deal2.id)).toMatchObject({ status: 'COMPLETED', feeTiyn: fee2, listingFeeAppliedTiyn: BigInt(LFEE), listingFeeReturnedTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: HALF + BigInt(DEPOSIT) - (fee2 - BigInt(LFEE)), frozenTiyn: MOD });
+    expect(await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } })).toMatchObject({ status: 'APPLIED', dealId: deal2.id });
     expect((await platform()).platformRevenueTiyn).toBe(HALF + fee2);
     expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lotId } })).status).toBe('CLOSED');
     await reconciled();
@@ -460,7 +529,7 @@ describe('stage 6: deal', () => {
     const HALF = BigInt(DEPOSIT / 2); // 795 000 ₸ penalty
     const QUARTER = HALF / 2n; // 397 500 ₸ each
     expect(await ctx.prisma.penalty.findUniqueOrThrow({ where: { dealId } })).toMatchObject({ percent: 50, amountTiyn: HALF, toSellerTiyn: QUARTER, toPlatformTiyn: QUARTER, refundTiyn: HALF });
-    expect(await balances('seller')).toEqual({ availableTiyn: QUARTER, frozenTiyn: 0n });
+    expect(await balances('seller')).toEqual({ availableTiyn: QUARTER, frozenTiyn: BigInt(LFEE) + MOD });
     expect((await platform()).platformRevenueTiyn).toBe(QUARTER);
     const p3 = await part('buyer3');
     expect(p3.status).toBe('FORFEITED');
@@ -494,6 +563,18 @@ describe('stage 6: deal', () => {
     // It is in the moderation queue again.
     const queue = (await a1.get('/api/v1/admin/moderation').expect(200)).body as Array<{ id: string }>;
     expect(queue.map((l) => l.id)).toContain(relisted[0]!.id);
+    // The buyer's default is not the seller's fault: the paid entry fee moves to the new lot (one transfer entry).
+    const oldFee = await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } });
+    const newFee = await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId: relisted[0]!.id } });
+    expect(oldFee).toMatchObject({ status: 'TRANSFERRED', settleReason: 'BACKUP_DECLINED' });
+    expect(newFee).toMatchObject({ status: 'PAID', amountTiyn: BigInt(LFEE), carriedFromId: oldFee.id, userId: ids.seller });
+    expect(await ledger().holdBalance(ctx.prisma, ids.seller!, oldFee.id)).toBe(0n);
+    expect(await ledger().holdBalance(ctx.prisma, ids.seller!, newFee.id)).toBe(BigInt(LFEE));
+    expect(await balances('seller')).toEqual({ availableTiyn: QUARTER, frozenTiyn: BigInt(LFEE) + MOD });
+    expect(await ctx.prisma.journalEntry.count({ where: { type: 'LISTING_FEE_TRANSFER' } })).toBe(1);
+    // The admin publishes the new cycle without asking the seller to pay again.
+    const card = (await a1.get(`/api/v1/admin/lots/${relisted[0]!.id}`).expect(200)).body;
+    expect(card.listingFee).toMatchObject({ status: 'PAID', amountTiyn: LFEE, carriedFromLotId: lotId, required: true });
     await reconciled();
   });
 
@@ -517,6 +598,9 @@ describe('stage 6: deal', () => {
     expect((await ctx.prisma.backupOffer.findUniqueOrThrow({ where: { id: offer.id } })).status).toBe('EXPIRED');
     expect((await part('buyer2')).status).toBe('REFUNDED');
     expect(await ctx.prisma.lot.count({ where: { previousLotId: lotId, status: 'SUBMITTED' } })).toBe(1);
+    const relisted = await ctx.prisma.lot.findFirstOrThrow({ where: { previousLotId: lotId } });
+    expect(await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId: relisted.id } })).toMatchObject({ status: 'PAID', amountTiyn: BigInt(LFEE) });
+    expect((await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } })).status).toBe('TRANSFERRED');
     const b2 = await login(B2);
     expect((await b2.post(`/api/v1/backup-offers/${offer.id}/accept`, {}, key()).expect(409)).body.code).toBe('BACKUP_OFFER_CLOSED');
     await reconciled();
@@ -537,6 +621,9 @@ describe('stage 6: deal', () => {
     expect(await ctx.prisma.backupOffer.count()).toBe(0);
     expect((await ctx.prisma.lot.findUniqueOrThrow({ where: { id: lotId } })).status).toBe('CLOSED');
     expect(await ctx.prisma.lot.count({ where: { previousLotId: lotId, status: 'SUBMITTED' } })).toBe(1);
+    const next = await ctx.prisma.lot.findFirstOrThrow({ where: { previousLotId: lotId } });
+    expect(await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId: next.id } })).toMatchObject({ status: 'PAID', settleReason: null });
+    expect(await ctx.prisma.listingFee.findFirstOrThrow({ where: { lotId } })).toMatchObject({ status: 'TRANSFERRED', settleReason: 'NO_RUNNER_UP' });
     // Buyers 2 and 3 never bid: their deposits were returned at the end of the auction.
     expect((await part('buyer2')).status).toBe('REFUNDED');
     await reconciled();
@@ -573,23 +660,38 @@ describe('stage 6: deal', () => {
     await reconciled();
   });
 
-  it('fee rates: 2% with the seller’s own advertising; a fee above the deposit takes the whole deposit and leaves a debt the admin closes', async () => {
-    // 2%.
+  it('fee rates: a lot listed with the 2% rate keeps it, and an entry fee larger than the fee comes back in part; AT31: a fee above the deposit and the entry fee takes both and leaves a debt the admin closes', async () => {
+    // 2% (a lot listed while the 2% choice was on keeps its rate).
     await ctx.prisma.lot.update({ where: { id: lotId }, data: { selfAdvertising: true, feePercentBp: 200 } });
     const dealId = await finishAuction();
     const { seller, buyer, adm } = await toCompletionPending(dealId);
-    expect((await seller.get(`/api/v1/deals/${dealId}`).expect(200)).body.money).toMatchObject({ feeBp: 200, feeTiyn: 33_736_700, sellerNetTiyn: DEPOSIT - 33_736_700 });
+    // 337 367 ₸ is covered by the 500 000 ₸ entry fee: 162 633 ₸ of it and the whole deposit go to the seller.
+    expect((await seller.get(`/api/v1/deals/${dealId}`).expect(200)).body.money).toMatchObject({
+      feeBp: 200,
+      feeTiyn: 33_736_700,
+      feeFromListingTiyn: 33_736_700,
+      feeFromDepositTiyn: 0,
+      listingReturnedTiyn: LFEE - 33_736_700,
+      sellerNetTiyn: DEPOSIT + LFEE - 33_736_700,
+    });
     await seller.post(`/api/v1/deals/${dealId}/confirm`, {}, key()).expect(200);
     await buyer.post(`/api/v1/deals/${dealId}/confirm`, {}, key()).expect(200);
-    // The rate is fixed by the lot at the moment of completion; here the fee is made larger than the deposit.
-    await ctx.prisma.lot.update({ where: { id: lotId }, data: { feePercentBp: 1000 } });
-    const fee = 168_683_100n; // 10% of 16 868 310 ₸
-    const debt = fee - BigInt(DEPOSIT); // 96 831 ₸
-    expect((await seller.get(`/api/v1/deals/${dealId}`).expect(200)).body.money).toMatchObject({ feeTiyn: Number(fee), sellerNetTiyn: 0, feeDebtTiyn: Number(debt) });
+    // The rate is fixed by the lot at the moment of completion; here the fee is made larger than the deposit + entry fee.
+    await ctx.prisma.lot.update({ where: { id: lotId }, data: { feePercentBp: 1500 } });
+    const fee = dealFee(BigInt(THIRD), 1500); // 15% of 16 868 310 ₸ = 2 530 247 ₸
+    const debt = fee - BigInt(DEPOSIT + LFEE); // 440 247 ₸
+    expect(fee).toBe(253_024_700n);
+    expect((await seller.get(`/api/v1/deals/${dealId}`).expect(200)).body.money).toMatchObject({
+      feeTiyn: Number(fee),
+      feeFromListingTiyn: LFEE,
+      feeFromDepositTiyn: DEPOSIT,
+      sellerNetTiyn: 0,
+      feeDebtTiyn: Number(debt),
+    });
     expect((await adm.post(`/api/v1/admin/deals/${dealId}/fee-debt-paid`, { reason: 'Рано' }, key()).expect(409)).body.code).toBe('FEE_DEBT_NOT_FOUND');
     await adm.post(`/api/v1/admin/deals/${dealId}/complete`, { paymentChecked: true, documentsChecked: true }, key()).expect(200);
-    expect(await deal(dealId)).toMatchObject({ status: 'COMPLETED', feeBp: 1000, feeTiyn: fee, feeDebtTiyn: debt, feeDebtPaidAt: null });
-    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
+    expect(await deal(dealId)).toMatchObject({ status: 'COMPLETED', feeBp: 1500, feeTiyn: fee, feeDebtTiyn: debt, feeDebtPaidAt: null, listingFeeAppliedTiyn: BigInt(LFEE) });
+    expect(await balances('seller')).toEqual({ availableTiyn: 0n, frozenTiyn: MOD });
     let p = await platform();
     expect(p).toMatchObject({ platformRevenueTiyn: fee, sellerFeeDebtTiyn: -debt });
     expect(await ctx.prisma.adminTask.count({ where: { dealId, type: 'FEE_DEBT', status: 'OPEN' } })).toBe(1);

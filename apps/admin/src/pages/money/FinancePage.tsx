@@ -19,20 +19,23 @@ export function FinancePage() {
   });
   const b = fin.data?.balances;
   const r = fin.data?.reconciliation;
-  const tiles: Array<[string, number | undefined]> = [
-    ['revenue', b?.platformRevenueTiyn],
-    ['usersFrozen', b?.usersFrozenTiyn],
-    ['usersAvailable', b?.usersAvailableTiyn],
-    ['clearing', r?.clearingLedgerTiyn],
-    ['feeDebt', b?.sellerFeeDebtTiyn],
+  const tiles: Array<[string, string, number | undefined]> = [
+    ['revenue', 'wallet.admin.finance.revenue', b?.platformRevenueTiyn],
+    ['usersFrozen', 'wallet.admin.finance.usersFrozen', b?.usersFrozenTiyn],
+    ['usersAvailable', 'wallet.admin.finance.usersAvailable', b?.usersAvailableTiyn],
+    ['clearing', 'wallet.admin.finance.clearing', r?.clearingLedgerTiyn],
+    ['feeDebt', 'wallet.admin.finance.feeDebt', b?.sellerFeeDebtTiyn],
+    // Stage 10: the sellers' entry fees frozen now (part of «usersFrozen») and the revenue from kept fees.
+    ['listingFeesFrozen', 'fee.admin.financeFrozen', b?.listingFeesFrozenTiyn],
+    ['listingFeesKept', 'fee.admin.financeKept', b?.listingFeesKeptTiyn],
   ];
   return (
     <div className="space-y-4">
       <PageTitle>{t('wallet.admin.finance.title')}</PageTitle>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {tiles.map(([k, v]) => (
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {tiles.map(([k, label, v]) => (
           <Card key={k}>
-            <div className="text-sm text-slate-500">{t(`wallet.admin.finance.${k}`)}</div>
+            <div className="text-sm text-slate-500">{t(label)}</div>
             <span data-testid={`fin-${k}`}>
               <Money tiyn={v ?? 0} className="text-xl font-bold" />
             </span>
@@ -75,6 +78,10 @@ export function FinancePage() {
               <dt className="text-slate-500">{t('wallet.admin.finance.refundsInFlight')}</dt>
               <dd className="md:col-span-2">
                 <Money tiyn={r.refundsInFlightTiyn} />
+              </dd>
+              <dt className="text-slate-500">{t('fee.admin.feeHolds')}</dt>
+              <dd className="md:col-span-2" data-testid="reconcile-fees">
+                <Money tiyn={r.listingFeesHeldTiyn} /> / <Money tiyn={r.listingFeesExpectedTiyn} />
               </dd>
             </dl>
           </div>

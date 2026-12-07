@@ -10,6 +10,8 @@ export interface PricingParams {
   depositBp: number; // 1000 = 10% of start price
   feeBp: number; // 500 = 5%
   feeSelfAdsBp: number; // 200 = 2%
+  /** The «рекламирую сам, 2%» choice (D19: hidden). Off → the flag is ignored and the fee is always `feeBp`. */
+  selfAdsEnabled: boolean;
 }
 
 export const DEFAULT_PRICING: PricingParams = {
@@ -18,6 +20,7 @@ export const DEFAULT_PRICING: PricingParams = {
   depositBp: 1000,
   feeBp: 500,
   feeSelfAdsBp: 200,
+  selfAdsEnabled: false,
 };
 
 const BP = 10000n;
@@ -44,8 +47,15 @@ export function deposit(startTenge: bigint, p: PricingParams = DEFAULT_PRICING):
   return tengeToTiyn(ceilDiv(startTenge * BigInt(p.depositBp), BP));
 }
 
+/** Fee rate of a lot. While the 2% choice is switched off (`selfAdsEnabled = false`) it is always `feeBp` (D19). */
 export function feeBp(selfAdvertising: boolean, p: PricingParams = DEFAULT_PRICING): number {
+  if (!p.selfAdsEnabled) return p.feeBp;
   return selfAdvertising ? p.feeSelfAdsBp : p.feeBp;
+}
+
+/** The value stored in `lots.self_advertising`: the seller's choice only while the 2% option is on. */
+export function effectiveSelfAdvertising(selfAdvertising: boolean | undefined, p: PricingParams = DEFAULT_PRICING): boolean {
+  return p.selfAdsEnabled ? !!selfAdvertising : false;
 }
 
 /** Platform fee in tiyn: ceil(price × 5% or 2%) rounded up to whole tenge. */
@@ -58,22 +68,36 @@ export function fee(
   return tengeToTiyn(ceilDiv(priceTenge * BigInt(feeBp(selfAdvertising, p)), BP));
 }
 
-/** Fee settlement on deal completion (docs/01 §3, edge case fee > deposit). All values in tiyn. */
+/**
+ * Fee settlement on deal completion (docs/08 §2.3). All values in tiyn. The seller's entry fee `L` covers the fee
+ * first, the winner's deposit `D` (on the seller's frozen balance) the rest; what is still uncovered is the seller's
+ * debt (paid at the notary). Whatever is left of `L` and `D` becomes available to the seller.
+ */
 export interface FeeSettlement {
   feeTotal: bigint;
+  feeFromListing: bigint;
   feeFromDeposit: bigint;
+  /** Part of the entry fee not needed for the fee: back to the seller's available balance. */
+  listingReturned: bigint;
+  /** Part of the deposit released to the seller. */
   sellerReleased: bigint;
   sellerDebt: bigint;
 }
 
-export function settleFee(depositTiyn: bigint, feeTiyn: bigint): FeeSettlement {
-  if (depositTiyn < 0n || feeTiyn < 0n) throw new Error('Amounts must be non-negative');
-  const feeFromDeposit = feeTiyn < depositTiyn ? feeTiyn : depositTiyn;
+const min = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+
+export function settleFee(depositTiyn: bigint, feeTiyn: bigint, listingFeeTiyn = 0n): FeeSettlement {
+  if (depositTiyn < 0n || feeTiyn < 0n || listingFeeTiyn < 0n) throw new Error('Amounts must be non-negative');
+  const feeFromListing = min(listingFeeTiyn, feeTiyn);
+  const rest = feeTiyn - feeFromListing;
+  const feeFromDeposit = min(depositTiyn, rest);
   return {
     feeTotal: feeTiyn,
+    feeFromListing,
     feeFromDeposit,
+    listingReturned: listingFeeTiyn - feeFromListing,
     sellerReleased: depositTiyn - feeFromDeposit,
-    sellerDebt: feeTiyn - feeFromDeposit,
+    sellerDebt: rest - feeFromDeposit,
   };
 }
 

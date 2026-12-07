@@ -16,8 +16,9 @@ import { LedgerService } from '../ledger/ledger.service';
 import { ParticipationService } from './participation.service';
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
+import { ListingFeeService } from './listing-fee.service';
 import { WalletService } from './wallet.service';
-import { AdminWalletController, DemoPayController, ParticipationController, WebhooksController } from './wallet.controller';
+import { AdminWalletController, DemoPayController, ListingFeeController, ParticipationController, WebhooksController } from './wallet.controller';
 
 /** Background duties of the money module: lost notifications and the daily reconciliation (docs/06 §1). */
 @Injectable()
@@ -81,6 +82,8 @@ export class WalletJobs implements OnModuleInit, OnApplicationBootstrap, OnModul
           unbalancedEntries: r.unbalancedEntries,
           clearingLedgerTiyn: r.clearingLedgerTiyn.toString(),
           clearingExpectedTiyn: r.clearingExpectedTiyn.toString(),
+          listingFeesHeldTiyn: r.listingFeesHeldTiyn.toString(),
+          listingFeesExpectedTiyn: r.listingFeesExpectedTiyn.toString(),
         },
       });
       if (!r.ok) {
@@ -93,11 +96,11 @@ export class WalletJobs implements OnModuleInit, OnApplicationBootstrap, OnModul
   }
 }
 
-/** Wallet, deposit payments, admission and refunds (stage 4). */
+/** Wallet, deposit payments, admission and refunds (stage 4); the seller's entry fee (stage 10). */
 @Module({
   imports: [SanctionsModule, NotificationsModule, LegalModule],
-  controllers: [ParticipationController, WebhooksController, DemoPayController, AdminWalletController],
-  providers: [RefundsService, ParticipationService, PaymentsService, WalletService, WalletJobs],
-  exports: [ParticipationService, PaymentsService, RefundsService, WalletJobs],
+  controllers: [ParticipationController, ListingFeeController, WebhooksController, DemoPayController, AdminWalletController],
+  providers: [RefundsService, ParticipationService, ListingFeeService, PaymentsService, WalletService, WalletJobs],
+  exports: [ParticipationService, PaymentsService, RefundsService, ListingFeeService, WalletJobs],
 })
 export class WalletModule {}

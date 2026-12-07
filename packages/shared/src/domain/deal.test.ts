@@ -62,7 +62,7 @@ describe('fee and settlement (docs/01 §3)', () => {
   it('the example: 5% of 16 868 310 ₸ = 843 416 ₸, the seller gets 746 584 ₸', () => {
     const fee = dealFee(16_868_310n, 500);
     expect(fee).toBe(84_341_600n);
-    expect(settleFee(D, fee)).toEqual({ feeTotal: fee, feeFromDeposit: 84_341_600n, sellerReleased: 74_658_400n, sellerDebt: 0n });
+    expect(settleFee(D, fee)).toEqual({ feeTotal: fee, feeFromListing: 0n, feeFromDeposit: 84_341_600n, listingReturned: 0n, sellerReleased: 74_658_400n, sellerDebt: 0n });
   });
   it('2% with own advertising', () => {
     expect(dealFee(16_868_310n, 200)).toBe(33_736_700n); // 337 366.2 → 337 367 ₸

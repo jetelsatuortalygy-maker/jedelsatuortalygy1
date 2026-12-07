@@ -314,6 +314,10 @@ export const wallet = {
       zh: '提现取消后退回',
     },
     ADJUSTMENT: { ru: 'Корректировка', kk: 'Түзету', en: 'Adjustment', zh: '调整' },
+    LISTING_FEE_IN: { ru: 'Оплата взноса продавца', kk: 'Сатушы жарнасын төлеу', en: 'Seller entry fee payment', zh: '支付卖方入场费' },
+    LISTING_FEE_REFUND: { ru: 'Возврат взноса продавца', kk: 'Сатушы жарнасын қайтару', en: 'Seller entry fee refund', zh: '退还卖方入场费' },
+    LISTING_FEE_FORFEIT: { ru: 'Взнос продавца удержан', kk: 'Сатушы жарнасы ұсталды', en: 'Seller entry fee kept', zh: '卖方入场费被扣留' },
+    LISTING_FEE_TRANSFER: { ru: 'Взнос перенесён на новый лот', kk: 'Жарна жаңа лотқа ауыстырылды', en: 'Entry fee moved to the new lot', zh: '入场费转至新拍品' },
   },
 
   accountKind: {

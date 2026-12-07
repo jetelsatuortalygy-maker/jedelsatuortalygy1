@@ -6,13 +6,14 @@ import {
   drain,
   flushRedis,
   loginAs,
+  payListingFee,
   resetDb,
   seedDemo,
   createTestApp,
   type Agent,
   type TestCtx,
 } from './helpers';
-import { requiredDocTypes, type AssetCategory } from '@jso/shared';
+import { DEFAULT_LISTING_FEE, listingFeeAmountTiyn, requiredDocTypes, type AssetCategory } from '@jso/shared';
 import { DEMO_CADASTRAL } from '../src/seed/demo-lots';
 
 const CARD = {
@@ -66,7 +67,7 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     return r.body.id as string;
   }
 
-  async function readyLot(a: Agent, card: { category: string } & Record<string, unknown> = CARD, checkSteps = true) {
+  async function readyLot(a: Agent, card: { category: string } & Record<string, unknown> = CARD, checkSteps = true, payFee = true) {
     const lot = await a.post('/api/v1/seller/lots', card).expect(201);
     expect(lot.body.status).toBe('DRAFT');
     if (checkSteps)
@@ -90,6 +91,18 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
           docType,
         })
         .expect(201);
+    // The last step before moderation: the seller's entry fee (docs/08 §2).
+    if (checkSteps)
+      await a
+        .post(`/api/v1/seller/lots/${lot.body.id}/submit`)
+        .expect(400)
+        .expect((r) =>
+          expect(r.body).toMatchObject({
+            code: 'LISTING_FEE_REQUIRED',
+            details: { amountTiyn: Number(listingFeeAmountTiyn(card.category as AssetCategory, DEFAULT_LISTING_FEE)), status: 'NONE' },
+          }),
+        );
+    if (payFee) await payListingFee(a, lot.body.id);
     return lot.body.id as string;
   }
 
@@ -243,8 +256,9 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     expect(body).not.toContain('20:316:100:200');
     expect(cards[0].body.addressPublic).toBeNull(); // hidden by the admin
     expect(cards[0].body.attrs).toEqual({ rooms: 2, areaM2: '61.20' }); // floor hidden, cadastral number private
-    // fee 2% with own advertising
-    expect((await adm.get(`/api/v1/admin/lots/${lotId}`).expect(200)).body.feePercentBp).toBe(200);
+    // AT39: the 2% choice is hidden (pricing.selfAdsEnabled = false): the flag is ignored, one 5% fee
+    const view = (await adm.get(`/api/v1/admin/lots/${lotId}`).expect(200)).body;
+    expect(view).toMatchObject({ feePercentBp: 500, selfAdvertising: false, pricing: { selfAdsEnabled: false } });
     // editing translations after publication bumps the card version
     await adm
       .put(`/api/v1/admin/lots/${lotId}/translations`, {
@@ -271,8 +285,8 @@ describe('stage 3: lots, moderation, publication, catalog', () => {
     ).toBe(1);
     const ok = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired));
     await s.post(`/api/v1/seller/lots/${ok}/submit`).expect(200);
-    // re-listing reuses the same asset; a second active lot for the same flat is refused
-    const dup = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired));
+    // re-listing reuses the same asset; a second active lot for the same flat is refused (before the entry fee is asked for)
+    const dup = await readyLot(s, flat(DEMO_CADASTRAL.quarantineExpired), false, false);
     await s
       .post(`/api/v1/seller/lots/${dup}/submit`)
       .expect(409)

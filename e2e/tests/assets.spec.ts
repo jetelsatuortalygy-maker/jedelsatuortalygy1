@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, addPhoto, adminDemoLogin, adminPublish, siteDemoLogin, switchLang, uploadDoc } from './helpers';
+import { ADMIN, addPhoto, adminDemoLogin, adminPublish, payEntryFee, siteDemoLogin, switchLang, uploadDoc } from './helpers';
 
 const VIN_CHARS = 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789';
 const randomVin = () => Array.from({ length: 17 }, () => VIN_CHARS[Math.floor(Math.random() * VIN_CHARS.length)]).join('');
@@ -52,6 +52,8 @@ test.describe('stage 9: asset kinds', () => {
     await uploadDoc(page, 'vehicle_registration', 'srts.pdf');
     await expect(page.getByTestId('submit-missing')).toContainText('Справка об отсутствии залога');
     await uploadDoc(page, 'no_pledge_cert', 'zalog.pdf');
+    // A car's entry fee is 150 000 ₸ (docs/08 §2.1).
+    await payEntryFee(page, '150 000');
     await expect(page.getByTestId('submit-ready')).toBeVisible();
     await page.getByTestId('lot-submit').click();
     await expect(page.getByText('На модерации').first()).toBeVisible();

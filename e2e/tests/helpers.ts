@@ -122,6 +122,22 @@ export async function uploadDoc(page: Page, type: string, name = `${type}.pdf`) 
   await expect(page.getByTestId(`doc-${type}`)).toContainText(name);
 }
 
+/**
+ * On the card page of a saved lot: the seller pays the entry fee in the payment simulator and comes back to the form,
+ * which checks the payment with the bank and shows «Оплачен» (stage 10, docs/08 §2).
+ */
+export async function payEntryFee(page: Page, amount = '500 000') {
+  const fee = page.getByTestId('listing-fee');
+  await expect(page.getByTestId('listing-fee-state')).toHaveText('Не оплачен');
+  await expect(fee).toContainText(amount);
+  await page.getByTestId('listing-fee-pay').click();
+  await expect(page).toHaveURL(/\/demo\/pay\//);
+  await expect(page.getByTestId('demo-pay-purpose')).toContainText('Взнос продавца');
+  await page.getByTestId('demo-pay-success').click();
+  await expect(page).toHaveURL(/\/cabinet\/lots\/[0-9a-f-]{36}\?payment=/);
+  await expect(page.getByTestId('listing-fee-state')).toHaveText('Оплачен', { timeout: 15_000 });
+}
+
 /** Seller (already signed in) fills a flat card with a photo and the required documents and sends it to moderation. */
 export async function createAndSubmit(page: Page, title: string) {
   await page.goto('/cabinet/lots/new');
@@ -146,10 +162,14 @@ export async function createAndSubmit(page: Page, title: string) {
   await expect(page.getByTestId('submit-missing')).toBeVisible(); // the required documents are not there yet
   await uploadDoc(page, 'title_doc', 'pravo.pdf');
   await uploadDoc(page, 'encumbrance_cert', 'spravka.pdf');
+  const lotId = page.url().split('/').pop()!;
+  // The last step before moderation is the seller's entry fee.
+  await expect(page.getByTestId('submit-missing')).toContainText('Оплатите взнос продавца');
+  await payEntryFee(page);
   await expect(page.getByTestId('submit-ready')).toBeVisible();
   await page.getByTestId('lot-submit').click();
   await expect(page.getByText('На модерации').first()).toBeVisible();
-  return page.url().split('/').pop()!;
+  return lotId;
 }
 
 /** Quick sign-in on the site through the demo panel (no SMS). */

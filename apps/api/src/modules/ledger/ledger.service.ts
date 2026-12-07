@@ -14,6 +14,9 @@ export interface Reconciliation {
   clearingLedgerTiyn: bigint;
   clearingExpectedTiyn: bigint;
   refundsInFlightTiyn: bigint;
+  /** Sellers' entry fees: frozen by the ledger under fee holds against the PAID fees (docs/08 §2). */
+  listingFeesHeldTiyn: bigint;
+  listingFeesExpectedTiyn: bigint;
 }
 
 /** Ledger facade for business modules. `post` is the single entry point for money (CLAUDE.md §1.2). */
@@ -52,13 +55,32 @@ export class LedgerService {
     const of = (kind: string) => rows.find((r) => r.kind === kind)?.balanceTiyn ?? 0n;
     const users = await db.ledgerAccount.groupBy({ by: ['kind'], where: { ownerType: 'USER' }, _sum: { balanceTiyn: true } });
     const sum = (kind: string) => users.find((u) => u.kind === kind)?._sum.balanceTiyn ?? 0n;
+    const fees = await this.listingFeeHolds(db);
+    const kept = await db.$queryRaw<Array<{ s: bigint | null }>>`
+      SELECT SUM(p.amount_tiyn)::bigint AS s FROM postings p
+      JOIN journal_entries e ON e.id = p.entry_id AND e.type = 'LISTING_FEE_FORFEIT'
+      JOIN ledger_accounts a ON a.id = p.account_id AND a.kind = 'PLATFORM_REVENUE'`;
     return {
       platformRevenueTiyn: of('PLATFORM_REVENUE'),
       pspClearingTiyn: of('PSP_CLEARING'),
       sellerFeeDebtTiyn: of('SELLER_FEE_DEBT'),
       usersFrozenTiyn: sum('FROZEN'),
       usersAvailableTiyn: sum('AVAILABLE'),
+      /** Sellers' entry fees frozen now (part of usersFrozenTiyn). */
+      listingFeesFrozenTiyn: fees.held,
+      /** Revenue from kept entry fees (part of platformRevenueTiyn). */
+      listingFeesKeptTiyn: kept[0]?.s ?? 0n,
     };
+  }
+
+  /** Frozen money under entry-fee holds, and what the PAID fees say should be frozen. */
+  async listingFeeHolds(db: Db = this.prisma): Promise<{ held: bigint; expected: bigint }> {
+    const held = await db.$queryRaw<Array<{ s: bigint | null }>>`
+      SELECT SUM(p.amount_tiyn)::bigint AS s FROM postings p
+      JOIN ledger_accounts a ON a.id = p.account_id AND a.kind = 'FROZEN'
+      JOIN listing_fees f ON f.id = p.hold_ref`;
+    const expected = await db.listingFee.aggregate({ where: { status: 'PAID' }, _sum: { amountTiyn: true } });
+    return { held: held[0]?.s ?? 0n, expected: expected._sum.amountTiyn ?? 0n };
   }
 
   /**
@@ -85,14 +107,17 @@ export class LedgerService {
     const clearingExpected = (paid._sum.paidTiyn ?? 0n) - refunded - (paidOut._sum.amountTiyn ?? 0n);
     const totalTiyn = total._sum.amountTiyn ?? 0n;
     const unbalancedEntries = Number(unbalanced[0]?.n ?? 0n);
+    const fees = await this.listingFeeHolds(db);
     return {
-      ok: totalTiyn === 0n && mism.length === 0 && unbalancedEntries === 0 && clearingLedger === clearingExpected,
+      ok: totalTiyn === 0n && mism.length === 0 && unbalancedEntries === 0 && clearingLedger === clearingExpected && fees.held === fees.expected,
       totalTiyn,
       cacheMismatches: mism.map((m) => ({ accountId: m.id, kind: m.kind, cachedTiyn: m.cached, postedTiyn: m.posted })),
       unbalancedEntries,
       clearingLedgerTiyn: clearingLedger,
       clearingExpectedTiyn: clearingExpected,
       refundsInFlightTiyn: inFlight,
+      listingFeesHeldTiyn: fees.held,
+      listingFeesExpectedTiyn: fees.expected,
     };
   }
 }

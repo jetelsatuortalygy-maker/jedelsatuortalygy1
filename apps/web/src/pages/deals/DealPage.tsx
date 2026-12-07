@@ -48,7 +48,10 @@ function RefuseDialog({ deal, open, onClose, onDone }: { deal: DealView; open: b
   return (
     <Modal open={open} title={t(seller ? 'deal.page.refuseTitle' : 'deal.page.buyerRefuseTitle')} onClose={() => !busy && onClose()}>
       <div className="space-y-3">
-        <Alert tone="red">{t(seller ? 'deal.page.refuseWarning' : 'deal.page.buyerRefuseWarning')}</Alert>
+        <Alert tone="red">
+          {t(seller ? 'deal.page.refuseWarning' : 'deal.page.buyerRefuseWarning')}
+          {seller && (deal.money.listingFeeTiyn ?? 0) > 0 && <div className="mt-1 font-medium">{t('fee.deal.refuseKept', { amount: fmtTiyn(deal.money.listingFeeTiyn ?? 0) })}</div>}
+        </Alert>
         {!sent ? (
           <Button
             variant="danger"
@@ -179,6 +182,17 @@ export function DealPage() {
             {d.status === 'BUYER_DEFAULTED' && !seller && (d.penalty?.refundTiyn ?? 0) > 0 && (
               <div className="mt-1">{t('deal.page.penaltyRefund', { amount: fmtTiyn(d.penalty?.refundTiyn ?? 0) })}</div>
             )}
+            {(d.status === 'SELLER_REFUSED' || d.status === 'SELLER_BANNED_SILENCE') && !seller && (m.compensationTiyn ?? 0) > 0 && (
+              <div className="mt-1" data-testid="deal-compensation">
+                {t('fee.deal.compensation', { amount: fmtTiyn(m.compensationTiyn ?? 0) })}{' '}
+                <Link to="/cabinet/wallet" className="font-medium underline">
+                  {t('fee.deal.toWallet')}
+                </Link>
+              </div>
+            )}
+            {(d.status === 'SELLER_REFUSED' || d.status === 'SELLER_BANNED_SILENCE') && seller && (m.listingFeeForfeitedTiyn ?? 0) > 0 && (
+              <div className="mt-1">{t('fee.deal.keptSelf', { amount: fmtTiyn(m.listingFeeForfeitedTiyn ?? 0) })}</div>
+            )}
             {d.status === 'BUYER_DEFAULTED' && seller && d.nextOffer?.status === 'SENT' && (
               <div className="mt-1">{t('deal.page.nextOfferSent', { until: formatDateTime(d.nextOffer.expiresAt) })}</div>
             )}
@@ -219,6 +233,34 @@ export function DealPage() {
               <Row label={t('deal.page.fee', { percent: m.feeBp / 100 })} testid="deal-fee">
                 <Money tiyn={m.feeTiyn} />
               </Row>
+              {(m.listingFeeTiyn ?? 0) > 0 && !d.closed && (
+                <>
+                  <Row label={t('fee.deal.fromListing')} testid="deal-fee-from-listing">
+                    <Money tiyn={m.feeFromListingTiyn ?? 0} />
+                  </Row>
+                  {m.feeFromDepositTiyn !== null && (
+                    <Row label={t('fee.deal.fromDeposit')} testid="deal-fee-from-deposit">
+                      <Money tiyn={m.feeFromDepositTiyn} />
+                    </Row>
+                  )}
+                  {(m.listingReturnedTiyn ?? 0) > 0 && (
+                    <Row label={t('fee.deal.listingReturned')}>
+                      <Money tiyn={m.listingReturnedTiyn ?? 0} />
+                    </Row>
+                  )}
+                </>
+              )}
+              {d.status === 'COMPLETED' && (m.listingFeeTiyn ?? 0) > 0 && m.sellerNetTiyn !== null && (
+                <p className="py-2 text-sm text-ink-2" data-testid="deal-fee-breakdown">
+                  {t('fee.deal.breakdown', {
+                    pct: m.feeBp / 100,
+                    fee: fmtTiyn(m.feeTiyn),
+                    fromListing: fmtTiyn(m.feeFromListingTiyn ?? 0),
+                    fromDeposit: fmtTiyn(m.feeFromDepositTiyn ?? 0),
+                    net: fmtTiyn(m.sellerNetTiyn),
+                  })}
+                </p>
+              )}
               {m.sellerNetTiyn !== null && d.status !== 'BUYER_DEFAULTED' && (
                 <Row label={t('deal.page.sellerNet')} testid="deal-money-net">
                   <Money tiyn={m.sellerNetTiyn} />
@@ -258,7 +300,10 @@ export function DealPage() {
                   {t('deal.page.refuse')}
                 </Button>
               </div>
-              <p className="mt-3 text-xs text-slate-500">{t('deal.page.refuseWarning')}</p>
+              <p className="mt-3 text-xs text-slate-500">
+                {t('deal.page.refuseWarning')}
+                {(m.listingFeeTiyn ?? 0) > 0 && <> {t('fee.deal.refuseKept', { amount: fmtTiyn(m.listingFeeTiyn ?? 0) })}</>}
+              </p>
             </div>
           </Card>
         )}

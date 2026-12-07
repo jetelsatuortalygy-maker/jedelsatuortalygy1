@@ -14,6 +14,8 @@ interface Who {
 }
 
 export interface AdminPaymentRow extends Who {
+  /** DEPOSIT (a buyer's deposit) or LISTING_FEE (a seller's entry fee). */
+  purpose: 'DEPOSIT' | 'LISTING_FEE';
   id: string;
   lotId: string;
   lotTitle: string;
@@ -27,6 +29,7 @@ export interface AdminPaymentRow extends Who {
 }
 
 export interface AdminRefundRow extends Who {
+  purpose: 'DEPOSIT' | 'LISTING_FEE';
   id: string;
   paymentId: string;
   lotId: string;
@@ -61,6 +64,8 @@ export interface FinanceView {
     sellerFeeDebtTiyn: number;
     usersFrozenTiyn: number;
     usersAvailableTiyn: number;
+    listingFeesFrozenTiyn: number;
+    listingFeesKeptTiyn: number;
   };
   reconciliation: {
     ok: boolean;
@@ -70,6 +75,8 @@ export interface FinanceView {
     clearingLedgerTiyn: number;
     clearingExpectedTiyn: number;
     refundsInFlightTiyn: number;
+    listingFeesHeldTiyn: number;
+    listingFeesExpectedTiyn: number;
   };
 }
 
