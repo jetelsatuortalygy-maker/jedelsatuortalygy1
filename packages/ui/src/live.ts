@@ -150,7 +150,10 @@ export function useAuctionLive(api: Api, auctionId: string | undefined, lang: st
       const sent = Date.now();
       const s = await api.get<MySnapshot>(`/auctions/${auctionId}/snapshot?lang=${lang}`);
       setSkewMs(Date.parse(s.serverTime) - (sent + Date.now()) / 2);
-      return s;
+      // A socket event may have brought a newer state while this request was on the way (the start of a session
+      // comes with several events in a row): an older answer must not overwrite it — e.g. lose who leads.
+      const cur = qc.getQueryData<MySnapshot>(snapKey);
+      return cur && cur.version > s.version ? cur : s;
     },
     // Safety net under the sockets: a quiet re-read, faster while bidding is on.
     refetchInterval: (q) => {
