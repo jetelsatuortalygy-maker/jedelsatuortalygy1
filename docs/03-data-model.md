@@ -27,21 +27,23 @@
 | `legal_documents` | type, version, lang, body_md, effective_from | UNIQUE(type,version,lang) |
 | `consents` | user_id, document_type, version, lang, accepted_at, ip | |
 | `operator_settings` | key, value_json, updated_by | (реквизиты ТОО, контакты поддержки) |
-| `platform_settings` | key, value_json, version, updated_by | (проценты, сроки — `docs/01`) |
+| `platform_settings` | key, value_json, version, updated_by | (проценты, сроки — `docs/01`; `moderation.checklists` — чек-листы по категориям, старый `moderation.checklist` читается как `APARTMENT`) |
 
-## Квартиры, лоты, аукционы
+## Активы, лоты, аукционы
 
 | Таблица | Поля | Ограничения |
 |---|---|---|
-| `assets` | id, category (`APARTMENT`), cadastral_number, city, address_full, address_public, area_m2 numeric(8,2), rooms, floor, floors_total | UNIQUE(category, cadastral_number) |
-| `lots` | id, asset_id, seller_user_id, seller_org_id?, status, proposed_base_tenge, approved_base_tenge, start_price_tenge, deposit_tiyn, self_advertising bool, fee_percent_bp (500/200), card_version, rules_version, moderation_checklist_json, rejection_reason | частичный UNIQUE(asset_id) WHERE status in активных |
+| `assets` | id, category (`APARTMENT`/`COMMERCIAL`/`LAND`/`VEHICLE`/`LLP_SHARE`/`BUSINESS`/`SECURITIES`/`DEBT`), registry_key, city, address_full (`''` — не указан), address_public (`''` — не указан), attrs jsonb (поля категории из `ASSET_FIELDS`, нормализованы: decimal и money — строки, год и целые — числа) | UNIQUE(category, registry_key); CHECK category из списка; CHECK `attrs` — объект; GIN(attrs jsonb_path_ops) для фильтров каталога |
+| `lots` | id, asset_id, seller_user_id, seller_org_id?, status, proposed_base_tenge, approved_base_tenge, start_price_tenge, deposit_tiyn, self_advertising bool, fee_percent_bp (500/200), card_version, rules_version, moderation_checklist_json, visible_fields text[] (по умолчанию — `publicFieldKeys(category)`, ставит сервер при создании), rejection_reason | частичный UNIQUE(asset_id) WHERE status in активных |
 | `lot_translations` | lot_id, lang, title, description, source bool | UNIQUE(lot_id, lang) |
-| `files` | id, owner_user_id, lot_id?, deal_id?, kind (`PHOTO`/`OWNERSHIP_DOC`/`POA`/`ID_DOC`/`PROTOCOL`/`OTHER`), visibility (`PUBLIC`/`PRIVATE`), storage_key, mime, size, sha256, status | |
+| `files` | id, owner_user_id, lot_id?, deal_id?, kind (`PHOTO`/`OWNERSHIP_DOC`/`POA`/`ID_DOC`/`PROTOCOL`/`OTHER`), doc_type? (тип документа лота из `ASSET_DOCS[category]`: `title_doc`, `vehicle_registration`, `charter`, …; у `OTHER` — `other`), visibility (`PUBLIC`/`PRIVATE`), storage_key, mime, size, sha256, status | INDEX(lot_id, doc_type) |
 | `auctions` | id, lot_id, status, starts_at, first_bid_deadline_at, ends_at?, current_price_tenge, leader_participation_id, version int, rules_version, paused_at, paused_reason, finished_at, winner_participation_id | UNIQUE(lot_id) для одного цикла (новый цикл = новый лот) |
 | `bids` | id, auction_id, participation_id, seq int, amount_tenge, accepted_at, idempotency_key, auction_version | UNIQUE(auction_id, seq), UNIQUE(auction_id, idempotency_key) |
 | `participations` | id, auction_id, user_id, acting_org_id?, status (`PENDING_PAYMENT`/`ADMITTED`/`REJECTED`/`REFUNDED`/`HELD_RUNNER_UP`/`APPLIED_TO_DEAL`/`FORFEITED`), rules_accepted_version, deposit_payment_id, pseudonym, admitted_at, reason | UNIQUE(auction_id, user_id) |
 | `auction_protocols` | auction_id, json, pdf_file_id, created_at | UNIQUE(auction_id) |
-| `quarantines` | asset_id, incident_id, starts_at, ends_at, status | UNIQUE(incident_id) |
+| `quarantines` | asset_id, registry_key, incident_id, starts_at, ends_at, status | UNIQUE(incident_id); INDEX(registry_key, status) |
+
+**Ключ реестра актива (`registry_key`, `assetRegistryKey` в `packages/shared/src/domain/assets.ts`):** недвижимость и земля — кадастровый номер; авто — VIN; доля ТОО — БИН компании + первые 16 hex HMAC субъекта-продавца; бизнес — БИН/ИИН бизнеса; ценные бумаги — ISIN (или БИН эмитента) + субъект; долг — субъект + номер договора (верхний регистр, без пробелов). Один ключ = один актив; повторное размещение (и с другого аккаунта) использует тот же актив, карантин и «актив уже в продаже» проверяются по `asset_id` **и** `registry_key`.
 
 ## Деньги (леджер)
 
