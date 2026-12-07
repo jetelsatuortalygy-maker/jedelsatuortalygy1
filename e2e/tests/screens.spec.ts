@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { test, type Page } from '@playwright/test';
-import { ADMIN, adminDemoLogin, dealStatus, finishedAuction, publishOpenLot, siteDemoLogin, siteLogin } from './helpers';
+import { ADMIN, MVP_AUCTION, PRODUCTION_AUCTION, adminDemoLogin, dealStatus, finishedAuction, publishOpenLot, setAuctionSettings, siteDemoLogin, siteLogin } from './helpers';
 
 /**
  * Screenshots for the customer (not a check): `SCREENS_DIR=/path pnpm test:e2e -- --grep @screens`.
@@ -150,7 +150,7 @@ test.describe('screens @screens', () => {
         const pg = await c.newPage();
         await siteDemoLogin(pg, key);
         await pg.goto(`/lots/${lotId}/auction`);
-        await pg.getByTestId('auction-price').waitFor();
+        await pg.getByTestId('dutch-panel').waitFor(); // before the session (stage 11: the descent)
         return pg;
       };
       const u1 = await open('buyer1');
@@ -158,7 +158,7 @@ test.describe('screens @screens', () => {
       const gctx = await browser.newContext({ locale: 'ru-RU', deviceScaleFactor: 2 });
       const guest = await gctx.newPage();
       await guest.goto(`/lots/${lotId}/auction`);
-      await guest.getByTestId('auction-price').waitFor();
+      await guest.getByTestId('dutch-panel').waitFor();
       await shot(u1, '50-auction-before-start');
       await adm.goto(`${ADMIN}/monitor`);
       const row = adm.getByTestId('monitor-row').filter({ hasText: 'Самал-2' });
@@ -279,7 +279,9 @@ test.describe('screens @screens', () => {
       const dctx = await browser.newContext({ locale: 'ru-RU', ...hi });
       const s2 = await dctx.newPage();
       const flat = 'Квартира на Сатпаева (пример дефолта)';
+      await setAuctionSettings(browser, MVP_AUCTION); // the MVP auction of stage 6: no descent, quorum 1
       const d = await finishedAuction(browser, s2, flat, 'buyer2', 'buyer3', hi);
+      await setAuctionSettings(browser, PRODUCTION_AUCTION);
       await s2.goto('/cabinet/deals');
       await s2.getByTestId('deal-card').filter({ hasText: flat }).click();
       await s2.getByTestId('deal-agree').click();

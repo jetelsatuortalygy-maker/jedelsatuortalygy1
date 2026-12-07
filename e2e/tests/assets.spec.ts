@@ -78,7 +78,10 @@ test.describe('stage 9: asset kinds', () => {
     await page.getByTestId('tab-VEHICLE').click();
     await expect(page).toHaveURL(/category=VEHICLE/);
     const tile = page.getByTestId('lot-tile').filter({ hasText: title });
-    await expect(tile).toContainText('6 360 000');
+    // Published with the production defaults: the descent starts at once, the tile shows its price; the deposit is
+    // 10% of the minimum price 6 360 000.
+    await expect(tile.getByTestId('tile-dutch-price')).toContainText('12 000 000');
+    await expect(tile).toContainText('636 000');
     await expect(tile.getByTestId('lot-kind')).toContainText('Автомобиль');
     await expect(page.getByTestId('lot-tile').filter({ hasText: 'Самал-2' })).toHaveCount(0);
     await expect(page.getByTestId('lot-tile').filter({ hasText: 'Camry' })).toHaveCount(1); // the seeded car

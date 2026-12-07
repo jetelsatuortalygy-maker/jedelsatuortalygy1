@@ -117,7 +117,7 @@ test.describe('stage 10: seller entry fee', () => {
 
     // The withdraw dialog of a published lot: return or keep the fee, with the rule (nothing is withdrawn here).
     await page.goto('/');
-    await page.getByTestId('lot-tile').filter({ hasText: 'Самал-2' }).first().click();
+    await page.getByTestId('lot-tile').filter({ hasText: 'Талгар' }).first().click();
     await expect(page).toHaveURL(/\/lots\/[0-9a-f-]{36}$/);
     const published = page.url().split('/').pop()!;
     await admin.goto(`${ADMIN}/lots/${published}`);
