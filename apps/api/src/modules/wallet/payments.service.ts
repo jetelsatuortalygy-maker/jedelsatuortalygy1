@@ -435,29 +435,33 @@ export class PaymentsService {
   /**
    * Provider notification. A bad signature is refused with 400 and audited; a repeated event is accepted
    * without processing (`webhook_events` is unique per provider event).
+   * `from` names the provider that sent it: after a switch of PAYMENT_PROVIDER the old provider still reports its
+   * refunds and late payments, and only its own key can check them (AT58, go-live §7).
    */
-  async handleWebhook(headers: Record<string, string | string[] | undefined>, rawBody: Buffer, ip: string): Promise<void> {
+  async handleWebhook(headers: Record<string, string | string[] | undefined>, rawBody: Buffer, ip: string, from: string): Promise<void> {
+    if (!this.providers.has(from)) throw new DomainError('NOT_FOUND', 404, { what: 'payment provider' });
+    const provider = this.providers.get(from);
     const raw = rawBody.toString('utf8').slice(0, 8000);
     let event: WebhookEvent;
     try {
-      event = this.provider.verifyWebhook(headers, rawBody);
+      event = provider.verifyWebhook(headers, rawBody);
     } catch (e) {
       if (!(e instanceof WebhookSignatureError) && !(e instanceof SyntaxError)) throw e;
       const eventId = `bad:${createHash('sha256').update(rawBody).digest('hex')}`;
       await this.tx.run(async (db) => {
-        await db.webhookEvent.createMany({ data: [{ provider: this.provider.name, eventId, raw, signatureOk: false }], skipDuplicates: true });
-        await this.audit.record(db, { action: 'WEBHOOK_BAD_SIGNATURE', targetType: 'webhook', ip, data: { provider: this.provider.name, eventId } });
+        await db.webhookEvent.createMany({ data: [{ provider: provider.name, eventId, raw, signatureOk: false }], skipDuplicates: true });
+        await this.audit.record(db, { action: 'WEBHOOK_BAD_SIGNATURE', targetType: 'webhook', ip, data: { provider: provider.name, eventId } });
       });
       throw new DomainError('WEBHOOK_BAD_SIGNATURE', 400);
     }
-    await this.prisma.webhookEvent.createMany({ data: [{ provider: this.provider.name, eventId: event.eventId, raw, signatureOk: true }], skipDuplicates: true });
-    const row = await this.prisma.webhookEvent.findUniqueOrThrow({ where: { provider_eventId: { provider: this.provider.name, eventId: event.eventId } } });
+    await this.prisma.webhookEvent.createMany({ data: [{ provider: provider.name, eventId: event.eventId, raw, signatureOk: true }], skipDuplicates: true });
+    const row = await this.prisma.webhookEvent.findUniqueOrThrow({ where: { provider_eventId: { provider: provider.name, eventId: event.eventId } } });
     if (row.processedAt) return; // duplicate delivery
 
     if (event.kind === 'PAYMENT') {
       const pay =
         (UUID_RE.test(event.orderId) ? await this.prisma.payment.findUnique({ where: { id: event.orderId } }) : null) ??
-        (await this.prisma.payment.findFirst({ where: { provider: this.provider.name, providerPaymentId: event.providerId } }));
+        (await this.prisma.payment.findFirst({ where: { provider: provider.name, providerPaymentId: event.providerId } }));
       if (!pay) throw new DomainError('NOT_FOUND', 404, { what: 'payment' });
       if (event.status !== 'PAID' && event.status !== 'FAILED') throw new DomainError('VALIDATION_FAILED', 400);
       await this.applyResult(pay.id, { status: event.status, paidTiyn: event.amountTiyn, raw: `webhook:${event.status}` }, 'WEBHOOK');

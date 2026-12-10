@@ -27,7 +27,7 @@ import { DomainError } from '../../common/errors/domain-error';
 import { OutboxService } from '../../common/outbox/outbox.service';
 import { PrismaService } from '../../common/db/prisma.service';
 import { RedisService } from '../../common/redis/redis.service';
-import { PAYMENT_PROVIDER, type PaymentProvider } from '../../providers/payments/payment.port';
+import { PAYMENT_PROVIDER, PAYMENT_PROVIDERS, type PaymentProvider, type PaymentProviders } from '../../providers/payments/payment.port';
 import { PaymentSimulator, SIM_REFUND_FAIL_KEY, SIM_WEBHOOK_OUTBOX } from '../../providers/payments/payment.simulator';
 import { ParticipationService } from './participation.service';
 import { PaymentsService } from './payments.service';
@@ -249,15 +249,18 @@ export class ListingFeeController {
 export class WebhooksController {
   constructor(
     private readonly payments: PaymentsService,
-    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    @Inject(PAYMENT_PROVIDERS) private readonly providers: PaymentProviders,
   ) {}
 
   @Post('freedompay')
   @HttpCode(200)
   async freedompay(@Req() req: RawBodyRequest<Request>, @Headers() headers: Record<string, string>, @ClientIp() ip: string, @Res() res: Response) {
     const raw = req.rawBody ?? Buffer.from(typeof req.body === 'string' ? req.body : JSON.stringify(req.body ?? {}));
-    await this.payments.handleWebhook(headers, raw, ip);
-    const out = this.provider.webhookResponse(true);
+    // Freedom Pay's notifications are checked with its own key also after a switch to transfers (go-live §7); a stand
+    // without its keys serves the current provider here (the demo simulator signs for this address).
+    const from = this.providers.has('freedompay') ? 'freedompay' : this.providers.current.name;
+    await this.payments.handleWebhook(headers, raw, ip, from);
+    const out = this.providers.get(from).webhookResponse(true);
     res.type(out.contentType).send(out.body);
   }
 }
@@ -299,7 +302,7 @@ export class DemoPayController {
       await this.outbox.enqueue(this.prisma, { type: SIM_WEBHOOK_OUTBOX, payload: { ...hook }, dedupeKey: `sim-webhook:${id}`, delayMs: 30_000 });
     } else {
       const deliveries = action === 'double' ? 2 : 1;
-      for (let i = 0; i < deliveries; i++) await this.payments.handleWebhook(hook.headers, Buffer.from(hook.body), ip);
+      for (let i = 0; i < deliveries; i++) await this.payments.handleWebhook(hook.headers, Buffer.from(hook.body), ip, 'simulator');
     }
     return { status: op?.status, returnUrl: op?.returnUrl };
   }
