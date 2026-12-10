@@ -56,6 +56,8 @@ const PATHS = {
   briefcase: ['M3 7h18v13H3z', 'M8 7V4h8v3', 'M3 13h18', 'M11 13v2h2v-2'],
   certificate: ['M5 3h14v14H5z', 'M8 7h8', 'M8 11h8', 'M10 17v4l2-1.5 2 1.5v-4'],
   receipt: ['M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z', 'M9 8h6', 'M9 12h6', 'M9 16h3'],
+  // stage 15: copy a requisite to the clipboard
+  copy: ['M9 9h11v11H9z', 'M5 15H4V4h11v1'],
 } as const;
 
 export type IconName = keyof typeof PATHS;

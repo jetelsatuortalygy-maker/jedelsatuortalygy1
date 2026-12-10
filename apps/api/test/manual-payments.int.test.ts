@@ -278,9 +278,15 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
         demo: false,
       },
     });
+    // The wallet lists it among the payments waiting for the transfer; another user does not see it.
+    const open = await b.get('/api/v1/me/transfers').expect(200);
+    expect(open.body).toEqual([
+      expect.objectContaining({ paymentId, status: 'AWAITING_RECEIPT', refCode: transfer.refCode, amountTiyn: Number(depositTiyn), purpose: 'DEPOSIT' }),
+    ]);
     // Someone else's payment page does not exist for them.
     const other = await login(B2);
     await other.get(`/api/v1/payments/${paymentId}/transfer`).expect(404);
+    expect((await other.get('/api/v1/me/transfers').expect(200)).body).toEqual([]);
     // Someone else's file is not a receipt.
     const strangerFile = await upload(other);
     expectStatus(

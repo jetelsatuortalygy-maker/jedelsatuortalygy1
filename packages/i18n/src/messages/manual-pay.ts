@@ -589,10 +589,10 @@ export const pay = {
       zh: '银行转账',
     },
     TRANSFER_hint: {
-      ru: 'Из любого банка или Kaspi, затем загрузите чек. Проверка — до {{hours}} ч.',
-      kk: 'Кез келген банктен немесе Kaspi-ден, содан кейін чекті жүктеңіз. Тексеру — {{hours}} сағатқа дейін.',
-      en: 'From any bank or Kaspi, then upload the receipt. Checked within {{hours}} h.',
-      zh: '可通过任意银行或 Kaspi 转账，然后上传凭证。{{hours}} 小时内审核。',
+      ru: 'Из любого банка или Kaspi, затем загрузите чек. Администратор сверит его с выпиской и подтвердит оплату.',
+      kk: 'Кез келген банктен немесе Kaspi-ден, содан кейін чекті жүктеңіз. Әкімші оны үзінді көшірмемен салыстырып, төлемді растайды.',
+      en: 'From any bank or Kaspi, then upload the receipt. An administrator checks it against the statement and confirms the payment.',
+      zh: '可通过任意银行或 Kaspi 转账，然后上传凭证。管理员将与流水核对并确认付款。',
     },
     BALANCE: { ru: 'С баланса', kk: 'Балансынан', en: 'From balance', zh: '余额支付' },
     BALANCE_hint: {

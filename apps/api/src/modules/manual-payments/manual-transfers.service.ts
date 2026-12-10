@@ -550,7 +550,29 @@ export class ManualTransfersService {
   }
 
   /** Open transfers of a user (cabinet). */
+  /** «Ожидают оплаты» in the wallet: the user's open transfers with what they pay for. */
   async openForUser(userId: string) {
-    return this.prisma.manualTransfer.findMany({ where: { userId, status: { in: [...MANUAL_TRANSFER_OPEN] } }, select: { paymentId: true, status: true, refCode: true } });
+    const rows = await this.prisma.manualTransfer.findMany({
+      where: { userId, status: { in: [...MANUAL_TRANSFER_OPEN] } },
+      include: { payment: true },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return Promise.all(
+      rows.map(async (t) => {
+        const target = await this.target(this.prisma, t.payment);
+        return {
+          paymentId: t.paymentId,
+          status: t.status,
+          refCode: t.refCode,
+          amountTiyn: t.amountTiyn,
+          purpose: target.purpose,
+          lotId: target.lotId,
+          lotTitle: target.lotTitle,
+          receiptDeadlineAt: t.receiptDeadlineAt,
+          reviewDueAt: t.reviewDueAt,
+        };
+      }),
+    );
   }
 }

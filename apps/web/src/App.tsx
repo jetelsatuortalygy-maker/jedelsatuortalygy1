@@ -15,6 +15,7 @@ import { ParticipatePage } from './pages/wallet/ParticipatePage';
 import { AuctionPage } from './pages/auction/AuctionPage';
 import { ProtocolPage } from './pages/auction/ProtocolPage';
 import { DemoPayPage } from './pages/wallet/DemoPayPage';
+import { TransferPayPage } from './pages/wallet/TransferPayPage';
 import { DealsPage } from './pages/deals/DealsPage';
 import { DealPage } from './pages/deals/DealPage';
 import { ParticipationsPage, WalletPage } from './pages/wallet/WalletPage';
@@ -43,6 +44,14 @@ export function App() {
           element={
             <RequireAuth>
               <ParticipatePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="pay/:paymentId"
+          element={
+            <RequireAuth>
+              <TransferPayPage />
             </RequireAuth>
           }
         />

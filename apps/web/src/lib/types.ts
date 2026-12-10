@@ -118,8 +118,10 @@ export interface ListingFeeView {
   settleReason: string | null;
   compensationTiyn: number;
   carriedFromLotId: string | null;
-  payment: { id: string; status: string; redirectUrl: string | null } | null;
-  refund: { id: string; status: string; amountTiyn: number } | null;
+  payment: PaymentRef | null;
+  refund: RefundRef | null;
+  /** Stage 15: the seller's available balance (the deposit can be paid from it). */
+  availableTiyn?: number;
 }
 
 /** GET /rules: the platform's public numbers (always from the settings, never hardcoded). */
@@ -184,8 +186,85 @@ export interface ParticipationState {
   blocked: string | null;
   documents: Array<{ type: string; version: number; title: string }>;
   participation: ParticipationView | null;
-  payment: { id: string; status: string; redirectUrl: string | null } | null;
-  refund: { id: string; status: string; amountTiyn: number } | null;
+  payment: PaymentRef | null;
+  refund: RefundRef | null;
+  /** Stage 15: what the user can pay the advance with right away. */
+  availableTiyn: number;
+}
+
+/** Stage 15: the transfer by requisites behind a payment (docs/09 §2.2). */
+export interface TransferRef {
+  status: 'AWAITING_RECEIPT' | 'ON_REVIEW' | 'CONFIRMED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED' | 'FAILED_ATTEMPTS';
+  refCode: string;
+  receiptDeadlineAt: string;
+  reviewDueAt: string | null;
+  rejectReason?: string | null;
+}
+export interface PaymentRef {
+  id: string;
+  status: string;
+  provider?: string;
+  redirectUrl: string | null;
+  transfer?: TransferRef | null;
+  agreementId?: string | null;
+}
+export interface RefundRef {
+  id: string;
+  status: string;
+  amountTiyn: number;
+  /** SOURCE: back to the card; BALANCE: to the available balance (payment by requisites). */
+  destination?: 'SOURCE' | 'BALANCE';
+}
+
+/** GET /payments/:id/transfer — the payer's page of a transfer by requisites. */
+export interface TransferPage {
+  paymentId: string;
+  paymentStatus: string;
+  purpose: 'DEPOSIT' | 'LISTING_FEE';
+  lotId: string;
+  lotTitle: string;
+  auctionId: string | null;
+  amountTiyn: number;
+  refCode: string;
+  status: TransferRef['status'];
+  receiptDeadlineAt: string;
+  reviewDueAt: string | null;
+  submittedAt: string | null;
+  payerName: string | null;
+  rejectReason: string | null;
+  rejectNote: string | null;
+  attempts: number;
+  maxAttempts: number;
+  reviewHours: number;
+  receivedTiyn: number | null;
+  requisites: {
+    recipient: string;
+    iinBin: string;
+    bank: string;
+    iban: string;
+    bik: string;
+    kbe: string;
+    kaspiPhone: string | null;
+    purpose: string;
+    demo: boolean;
+  } | null;
+  operator: { legalName: string; supportPhone: string; supportEmail: string; supportHours: string };
+  availableTiyn: number;
+  agreement: { id: string; number: string; ready: boolean } | null;
+  history: Array<{ no: number; submittedAt: string; decision: string | null; rejectReason: string | null; rejectNote: string | null; decidedAt: string | null }>;
+  serverTime: string;
+}
+
+export interface AgreementRow {
+  id: string;
+  number: string;
+  kind: 'BUYER_ADVANCE' | 'SELLER_DEPOSIT';
+  paymentId: string;
+  lotId: string;
+  lotTitle: string;
+  amountTiyn: number;
+  ready: boolean;
+  createdAt: string;
 }
 
 export interface MyParticipation extends ParticipationView {
@@ -208,7 +287,19 @@ export interface WalletEntries {
   total: number;
   page: number;
   pageSize: number;
-  items: Array<{ id: string; at: string; type: string; account: string; amountTiyn: number; lotId: string | null; lotTitle: string; refundStatus: string | null; kind: string | null }>;
+  items: Array<{
+    id: string;
+    at: string;
+    type: string;
+    account: string;
+    amountTiyn: number;
+    lotId: string | null;
+    lotTitle: string;
+    refundStatus: string | null;
+    /** Stage 15: BALANCE — the refund went to the available balance. */
+    refundDestination?: string | null;
+    kind: string | null;
+  }>;
 }
 
 // ───────── stage 6: deals ─────────
