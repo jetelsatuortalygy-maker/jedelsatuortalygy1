@@ -1356,6 +1356,52 @@
         ]
       }
     },
+    "/api/v1/participations/{id}/exit/code": {
+      "post": {
+        "operationId": "ParticipationController_exitCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "participation"
+        ]
+      }
+    },
+    "/api/v1/participations/{id}/exit": {
+      "post": {
+        "operationId": "ParticipationController_exit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "participation"
+        ]
+      }
+    },
     "/api/v1/payments/{id}": {
       "get": {
         "operationId": "ParticipationController_payment",
@@ -2023,6 +2069,52 @@
       "post": {
         "operationId": "AdminAuctionController_resume",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin: auctions"
+        ]
+      }
+    },
+    "/api/v1/admin/auctions/{id}/postpone": {
+      "post": {
+        "operationId": "AdminAuctionController_postpone",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin: auctions"
+        ]
+      }
+    },
+    "/api/v1/admin/auctions/{id}/postponements": {
+      "get": {
+        "operationId": "AdminAuctionController_postponements",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
