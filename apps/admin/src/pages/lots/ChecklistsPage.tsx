@@ -7,6 +7,7 @@ import { api } from '../../lib/api';
 import { useIsOwner } from '../../lib/auth';
 import { ListingFeeSettings } from './ListingFeeSettings';
 import { AuctionSettingsCard } from './AuctionSettingsCard';
+import { PricingSettingsCard } from './PricingSettingsCard';
 import { ManualPaymentsSettingsCard, useManualMode } from '../money/ManualMoney';
 
 interface Settings {
@@ -62,6 +63,7 @@ export function ChecklistsPage() {
   return (
     <div className="space-y-3">
       <PageTitle>{t('admin.menu.settings')}</PageTitle>
+      <PricingSettingsCard />
       <ListingFeeSettings />
       <AuctionSettingsCard />
       {manual && <ManualPaymentsSettingsCard />}

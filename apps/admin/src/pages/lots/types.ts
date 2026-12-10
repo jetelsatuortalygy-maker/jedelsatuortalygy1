@@ -1,4 +1,4 @@
-import type { AssetCategory, AuctionSettings, SaleBasis } from '@jso/shared';
+import type { AssetCategory, AuctionSettings, DepositMode, SaleBasis } from '@jso/shared';
 
 export interface AdminAuction {
   id: string;
@@ -64,7 +64,17 @@ export interface AdminLot {
   translations: Array<{ lang: string; title: string; description: string; source: boolean }>;
   checklist: Array<{ id: string; ru: string; kk: string; en: string; zh: string; checked: boolean }>;
   /** `selfAdsEnabled`: the 2% choice is available only while the owner keeps it on (docs/08 §2.4). */
-  pricing: { startPriceBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number; selfAdsEnabled: boolean };
+  pricing: {
+    startPriceBp: number;
+    depositBp: number;
+    feeBp: number;
+    feeSelfAdsBp: number;
+    selfAdsEnabled: boolean;
+    depositMode: DepositMode;
+    depositFixedTenge: number;
+    depositFixedByCategory: Partial<Record<AssetCategory, number>>;
+    depositMaxBpOfStart: number;
+  };
   listingFee: AdminListingFee;
   /** Defaults of the publication form (`platform_settings.auction`). */
   auctionDefaults: AuctionSettings;

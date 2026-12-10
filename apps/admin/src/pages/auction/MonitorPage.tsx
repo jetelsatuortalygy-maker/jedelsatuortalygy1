@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Money, PageTitle, cx, dutchNow, formatDateTime, newIdempotencyKey, useMeta, useMsLeft, useRooms, useTicker, type AuctionSnapshot } from '@jso/ui';
 import { api } from '../../lib/api';
 import { useReasonDialog } from '../../lib/useReason';
+import { POSTPONABLE, PostponeDialog } from './Postpone';
 
 export interface MonitorRow extends AuctionSnapshot {
   lotTitle: string;
@@ -115,6 +116,7 @@ export function MonitorPage() {
   const meta = useMeta(api);
   const demo = meta.data?.mode === 'demo';
   const [note, setNote] = useState<string | null>(null);
+  const [postpone, setPostpone] = useState<MonitorRow | null>(null);
   const skew = useRef(0);
   const q = useQuery({
     queryKey: ['admin', 'monitor'],
@@ -145,7 +147,13 @@ export function MonitorPage() {
     setNote(null);
     const r = await api.post<AuctionSnapshot>(`/admin/demo/auctions/${a.auctionId}/${path}`, path === 'start-soon' ? { seconds: 10 } : {});
     if (path === 'dutch-soon') setNote(t('dutch.admin.dutchSoonDone', { close: formatDateTime(r.admissionClosesAt), start: formatDateTime(r.startsAt) }));
-    if (path === 'close-book-now') setNote(t('dutch.admin.closeBookDone', { status: t(`lots.auctionStatus.${r.status}`) }));
+    if (path === 'close-book-now')
+      // Stage 16: without a quorum the auction may move instead of being cancelled — say where it went.
+      setNote(
+        r.postponed && (r.status === 'SCHEDULED' || r.status === 'DUTCH')
+          ? `${t('pt.admin.postpone.done')}: ${formatDateTime(r.startsAt)}`
+          : t('dutch.admin.closeBookDone', { status: t(`lots.auctionStatus.${r.status}`) }),
+      );
     await qc.invalidateQueries({ queryKey: ['admin', 'monitor'] });
   };
   const head = [t('auction.admin.colLot'), t('auction.admin.colStatus'), t('auction.admin.colPrice'), t('auction.admin.colTimer'), t('auction.admin.colBids'), t('auction.admin.colLeader'), t('dutch.admin.admitted'), t('auction.admin.colOnline'), ''];
@@ -196,7 +204,14 @@ export function MonitorPage() {
                       </>
                     )}
                   </div>
-                  {/* Demo buttons live under the lot: the actions column stays narrow, the table fits the screen. */}
+                  {/* «Перенести торги» (stage 16) and the demo buttons live under the lot: the table fits the screen. */}
+                  {POSTPONABLE.includes(a.status) && (
+                    <div className="mt-2">
+                      <Button size="sm" variant="secondary" className="whitespace-nowrap" onClick={() => setPostpone(a)} data-testid="postpone">
+                        {t('pt.admin.postpone.button')}
+                      </Button>
+                    </div>
+                  )}
                   {demo && PRE_SESSION.includes(a.status) && (
                     <div className="mt-2 flex flex-wrap gap-1.5 md:[&>*]:whitespace-nowrap">
                       {canDemoBook(a) && (
@@ -221,6 +236,11 @@ export function MonitorPage() {
                       <span data-testid="monitor-status">{t(`lots.auctionStatus.${a.status}`)}</span>
                     </Badge>
                     {a.pausedReason && <div className="mt-1 text-xs text-slate-500 md:max-w-[10rem]">{a.pausedReason}</div>}
+                    {a.postponed && PRE_SESSION.includes(a.status) && (
+                      <div className="mt-1 whitespace-nowrap text-xs text-warn" data-testid="monitor-postponed">
+                        {t('pt.admin.postpone.count', { n: a.postponed.count, max: a.postponed.max })}
+                      </div>
+                    )}
                   </div>
                 </Cell>
                 <Cell label={head[2]} className="font-semibold">
@@ -260,6 +280,18 @@ export function MonitorPage() {
         {items.length === 0 && <p className="p-3 text-sm text-slate-500">{t('auction.admin.empty')}</p>}
       </div>
       {reason.dialog}
+      {postpone && (
+        <PostponeDialog
+          auctionId={postpone.auctionId}
+          startsAt={postpone.startsAt}
+          onClose={() => setPostpone(null)}
+          onDone={(s) => {
+            setPostpone(null);
+            setNote(`${t('pt.admin.postpone.done')}: ${formatDateTime(s.startsAt)}`);
+            void qc.invalidateQueries({ queryKey: ['admin', 'monitor'] });
+          }}
+        />
+      )}
     </div>
   );
 }

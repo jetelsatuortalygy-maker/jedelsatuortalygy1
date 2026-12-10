@@ -55,7 +55,13 @@ export function Admissions({ lotId, quorum }: { lotId: string; quorum?: { admitt
                 <Badge tone={admissionTone(p.status)} className="whitespace-nowrap">
                   <span data-testid="admission-status">{t(`wallet.participationStatus.${p.status}`)}</span>
                 </Badge>
-                {p.reason && <div className="mt-1 text-xs text-slate-500">{p.reason}</div>}
+                {p.exitedAt ? (
+                  <div className="mt-1 text-xs font-medium text-warn" data-testid="admission-exited">
+                    {t('pt.exit.exited')} · {formatDateTime(p.exitedAt)}
+                  </div>
+                ) : (
+                  p.reason && <div className="mt-1 text-xs text-slate-500">{p.reason}</div>
+                )}
               </Td>
               <Td className="whitespace-nowrap">{p.admittedAt ? formatDateTime(p.admittedAt) : '—'}</Td>
               <Td className="text-xs">

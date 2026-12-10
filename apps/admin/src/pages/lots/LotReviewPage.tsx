@@ -14,7 +14,7 @@ import {
   almatyInputToDate,
   dateToAlmatyInput,
   defaultSessionStart,
-  deposit,
+  depositFor,
   formatAlmaty,
   formatTenge,
   formatTiyn,
@@ -359,7 +359,11 @@ function WithdrawDialog({ lot, onClose, onDone }: { lot: AdminLot; onClose: () =
   const { t } = useTranslation();
   const errText = useErrorText();
   const paid = lot.listingFee.status === 'PAID';
-  const [refund, setRefund] = useState(!lot.withdrawRequestedAt);
+  // Stage 16 (docs/09 §3.3): unless the owner turned «удерживать при снятии» on, the deposit always goes back.
+  const settings = useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api.get<{ listingFee: { value: { keepOnSellerWithdrawal: boolean } } }>('/admin/settings') });
+  const choice = settings.data?.listingFee.value.keepOnSellerWithdrawal ?? false;
+  const [picked, setRefund] = useState(!lot.withdrawRequestedAt);
+  const refund = choice ? picked : true;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -382,7 +386,12 @@ function WithdrawDialog({ lot, onClose, onDone }: { lot: AdminLot; onClose: () =
         <Field label={t('admin.common.reason')}>
           <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} autoFocus data-testid="reason-input" />
         </Field>
-        {paid && (
+        {paid && !choice && (
+          <p className="rounded-lg border border-line p-3 text-sm" data-testid="withdraw-fee-returned">
+            {t('fee.admin.withdrawFee', { amount: formatTiyn(BigInt(lot.listingFee.amountTiyn)) })}: {t('fee.admin.withdrawRefund')}
+          </p>
+        )}
+        {paid && choice && (
           <fieldset className="space-y-2 rounded-lg border border-line p-3">
             <legend className="px-1 text-sm font-medium">{t('fee.admin.withdrawFee', { amount: formatTiyn(BigInt(lot.listingFee.amountTiyn)) })}</legend>
             {([true, false] as const).map((v) => (
@@ -790,7 +799,7 @@ function Publish({ lot, onSaved }: { lot: AdminLot; onSaved: (l: AdminLot) => vo
         >
           {t('lots.admin.computed', {
             start: formatTenge(start),
-            deposit: formatTiyn(deposit(start, p)),
+            deposit: formatTiyn(depositFor(lot.category, start, p)),
             fee: (selfAds ? lot.pricing.feeSelfAdsBp : lot.pricing.feeBp) / 100,
           })}
         </p>

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Badge, Button, Card, Money, PageTitle, Table, Td, type AuctionSnapshot } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../../lib/api';
+import { PostponementsCard } from './Postpone';
 
 interface AdminBids extends AuctionSnapshot {
   lotTitle: string;
@@ -55,6 +56,8 @@ export function AuctionBidsPage() {
           )}
         </div>
       </Card>
+      {/* Stage 16 (docs/09 §3.7): the counter, the history and «Перенести торги». */}
+      <PostponementsCard auctionId={a.auctionId} status={a.status} />
       <Table
         head={[t('auction.protocol.colNo'), t('auction.admin.colPseudonym'), t('auction.admin.colUser'), t('auction.admin.colAmount'), t('auction.admin.colAccepted'), t('auction.admin.colEnds')]}
         empty={a.bids.length === 0 ? <p className="p-3 text-sm text-slate-500">{t('auction.admin.noBids')}</p> : undefined}

@@ -94,7 +94,12 @@ export interface AdminDeal extends AdminDealBase {
     /** The seller refused or stayed silent: the kept entry fee and the winner's share of it. */
     listingFeeForfeitedTiyn: number | null;
     compensationTiyn: number | null;
+    /** Stage 16 (docs/09 §3.4): «гарантийный взнос + аванс покупателя − комиссия». */
+    settlement?: { listingTiyn: number; advanceTiyn: number; feeTiyn: number; toSellerTiyn: number; debtTiyn: number } | null;
   };
+  /** Stage 16 (docs/09 §3.6): the default notary and the term of the deal. */
+  defaultNotary?: { name: string; address: string; phone: string; hours: string; mapUrl: string; note: string } | null;
+  notaryDays?: number;
   buyer: Person & { pseudonymNo: number | null; participationStatus: string | null };
   seller: Person & { company: string | null };
   buyerRefusedAt: string | null;
