@@ -891,6 +891,18 @@ export const deal = {
       zh: '拍品页面',
     },
     task: {
+      RECEIPT_OVERDUE: {
+        ru: 'Чек не проверен в срок: откройте «Чеки»',
+        kk: 'Чек мерзімінде тексерілмеді: «Чектер» бөлімін ашыңыз',
+        en: 'A receipt was not checked in time: open «Receipts»',
+        zh: '凭证未按时审核：请打开“凭证”',
+      },
+      MANUAL_PAYOUT_OVERDUE: {
+        ru: 'Выплата не отправлена в срок: «Выплаты» → «К отправке»',
+        kk: 'Төлем мерзімінде жіберілмеді: «Төлемдер» → «Жіберуге»',
+        en: 'A payout was not sent in time: «Payouts» → «To send»',
+        zh: '付款未按时发出：“付款”→“待发出”',
+      },
       DISPUTE: {
         ru: 'Открыт спор — нужно рассмотреть',
         kk: 'Дау ашылды — қарау керек',

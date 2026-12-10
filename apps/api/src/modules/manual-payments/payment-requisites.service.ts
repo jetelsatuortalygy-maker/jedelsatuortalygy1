@@ -16,6 +16,9 @@ interface Actor {
   ip: string;
 }
 
+/** Approvals point at a uuid: the one «object» of the recipient requisites (operator_settings key `paymentRequisites`). */
+export const PAYMENT_REQUISITES_REF = '00000000-0000-4000-8000-000000000015';
+
 /** The IBAN shown in lists and notifications: `KZ86 **** **** 0100`. */
 function maskIban(iban: string): string {
   return `${iban.slice(0, 4)} **** **** ${iban.slice(-4)}`;
@@ -93,7 +96,7 @@ export class PaymentRequisitesService implements OnModuleInit {
       const approval = await this.approvals.request(db, {
         actionType: 'PAYMENT_REQUISITES_CHANGE',
         refType: 'operator_settings',
-        refId: 'paymentRequisites',
+        refId: PAYMENT_REQUISITES_REF,
         payload: { requisites } as Record<string, unknown>,
         reason: dto.reason,
         requestedBy: owner.userId,

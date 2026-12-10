@@ -36,6 +36,7 @@ import { ListingFeeService } from './listing-fee.service';
 import { PaymentTermsService } from './payment-terms.service';
 
 const langQuery = z.object({ lang: z.enum(LANGS).default('ru') });
+const payFromSchema = z.object({ payFrom: z.enum(['TRANSFER', 'BALANCE']).optional() });
 
 @ApiTags('participation')
 @Controller('api/v1')
@@ -57,9 +58,10 @@ export class ParticipationController {
   @Post('auctions/:id/participation/code')
   @Auth({ notFrozen: true })
   @HttpCode(200)
-  applyCode(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+  applyCode(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     if (!this.payments.manual) throw new DomainError('NOT_MANUAL_MODE', 404);
-    return this.terms.requestTermsCode(a.userId, { kind: 'auction', auctionId: id });
+    const { payFrom } = payFromSchema.parse(body ?? {});
+    return this.terms.requestTermsCode(a.userId, { kind: 'auction', auctionId: id }, payFrom === 'BALANCE');
   }
 
   /** Apply for an auction (accepting the deposit terms and the public offer; in the «до ТОО» mode with the SMS code). */
@@ -73,8 +75,14 @@ export class ParticipationController {
     const existing = await this.participations.existing(a.userId, id);
     if (existing) return existing;
     const code = termsCodeSchema.partial().parse(body).code;
+    const { payFrom } = payFromSchema.parse(body);
     const proof = await this.terms.consumeTermsCode(a.userId, { kind: 'auction', auctionId: id }, code);
-    return this.participations.apply(a.userId, a.actingSubject, id, lang, ip, proof);
+    const part = await this.participations.apply(a.userId, a.actingSubject, id, lang, ip, proof);
+    if (payFrom !== 'BALANCE') return part;
+    // One code: the application and the advance from the balance (docs/09 §2.5). If the balance is short, the
+    // participation stays awaiting payment and the error says why; a transfer is still possible.
+    const payment = await this.payments.payDepositFromBalance(a.userId, a.actingSubject, part.id, proof, lang, ip);
+    return { ...part, payment };
   }
 
   /** Start (or continue) the deposit payment: returns the provider's payment page. */

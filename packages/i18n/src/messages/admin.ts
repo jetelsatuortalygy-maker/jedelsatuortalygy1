@@ -176,6 +176,7 @@ export const admin = {
     },
     finance: { ru: 'Финансы', kk: 'Қаржы', en: 'Finance', zh: '财务' },
     payouts: { ru: 'Выплаты', kk: 'Төлемдер', en: 'Payouts', zh: '提现' },
+    receipts: { ru: 'Чеки', kk: 'Чектер', en: 'Receipts', zh: '凭证' },
     approvals: { ru: 'Согласования', kk: 'Келісімдер', en: 'Approvals', zh: '审批' },
     disputes: { ru: 'Споры', kk: 'Даулар', en: 'Disputes', zh: '争议' },
     sanctions: { ru: 'Санкции', kk: 'Санкциялар', en: 'Sanctions', zh: '制裁' },

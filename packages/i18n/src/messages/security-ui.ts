@@ -323,6 +323,12 @@ export const security = {
           en: 'Forced deposit refund',
           zh: '强制退还保证金',
         },
+        PAYMENT_REQUISITES_CHANGE: {
+          ru: 'Смена реквизитов для приёма оплаты',
+          kk: 'Төлем қабылдау деректемелерін ауыстыру',
+          en: 'Change of the payment details',
+          zh: '变更收款信息',
+        },
       },
       status: {
         PENDING: {

@@ -1,16 +1,18 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type { Payment } from '@prisma/client';
-import { manualTransferMachine, type ManualTransferStatus } from '@jso/shared';
 import {
   AUCTION_ADMISSION_OPEN,
   depositInPostings,
   formatTiyn,
+  manualTransferMachine,
   payFromBalancePostings,
   paymentMachine,
   participationMachine,
   pseudonym,
+  refundDestination,
   type AuctionStatus,
+  type ManualTransferStatus,
   type PaymentStatus,
   type ParticipationStatus,
 } from '@jso/shared';
@@ -392,20 +394,25 @@ export class PaymentsService {
       return done(true, true);
     }
 
-    // The money arrived but admission is impossible: send it back to the same card at once.
-    if (part.status === 'PENDING_PAYMENT') {
+    // The money arrived but admission is impossible: send it back to the same card at once. Stage 15: a transfer of
+    // the wrong amount goes back to the balance and the application stays open — the right amount can be paid from
+    // the balance or by a new transfer (S182).
+    const keepOpen = refusal === 'AMOUNT_MISMATCH' && refundDestination(pay.provider) === 'BALANCE';
+    if (part.status === 'PENDING_PAYMENT' && !keepOpen) {
       participationMachine.assertTransition('PENDING_PAYMENT', 'REJECTED');
       await db.participation.update({ where: { id: part.id }, data: { status: 'REJECTED', reason: refusal } });
     }
-    await this.audit.record(db, { actorUserId: part.userId, action: 'PARTICIPATION_REFUSED', targetType: 'participation', targetId: part.id, reason: refusal, data: { paymentId } });
+    await this.audit.record(db, { actorUserId: part.userId, action: 'PARTICIPATION_REFUSED', targetType: 'participation', targetId: part.id, reason: refusal, data: { paymentId, keepOpen } });
     await this.refunds.create(db, { ...pay, status: 'PAID', paidTiyn: paid }, paid, refusal, { lotTitle: title });
-    await this.notifications.notify(db, {
-      userId: part.userId,
-      type: 'ADMISSION_REJECTED',
-      vars: { amount: formatTiyn(paid), title },
-      lotId: a.lotId,
-      dedupeKey: `admission-rejected:${paymentId}`,
-    });
+    if (!keepOpen) {
+      await this.notifications.notify(db, {
+        userId: part.userId,
+        type: 'ADMISSION_REJECTED',
+        vars: { amount: formatTiyn(paid), title },
+        lotId: a.lotId,
+        dedupeKey: `admission-rejected:${paymentId}`,
+      });
+    }
     return done(true);
   }
 

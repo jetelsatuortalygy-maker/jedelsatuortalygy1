@@ -47,11 +47,14 @@ export class PaymentTermsService {
     return { amountTiyn: view.amountTiyn, title: titleOf(lot.translations) };
   }
 
-  /** Sends the code that accepts the terms (advance: `auction`, guarantee deposit: `lot`). */
-  async requestTermsCode(userId: string, t: Extract<Target, { kind: 'auction' | 'lot' }>) {
+  /**
+   * Sends the code that accepts the terms (advance: `auction`, guarantee deposit: `lot`). `fromBalance`: the same code
+   * also pays the advance from the balance right after the application, so the SMS says so (one code, not two).
+   */
+  async requestTermsCode(userId: string, t: Extract<Target, { kind: 'auction' | 'lot' }>, fromBalance = false) {
     const d = await this.describe(userId, t);
     return this.confirmations.request(userId, 'ACCEPT_TERMS', this.ref(t), {
-      textKey: t.kind === 'auction' ? 'sms.OTP_ACCEPT_ADVANCE' : 'sms.OTP_ACCEPT_GUARANTEE',
+      textKey: fromBalance ? 'sms.OTP_PAY_FROM_BALANCE' : t.kind === 'auction' ? 'sms.OTP_ACCEPT_ADVANCE' : 'sms.OTP_ACCEPT_GUARANTEE',
       vars: { amount: formatTiyn(d.amountTiyn), title: d.title },
     });
   }

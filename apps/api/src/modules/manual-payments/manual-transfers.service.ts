@@ -149,6 +149,8 @@ export class ManualTransfersService {
       operator,
       availableTiyn,
       agreement: pay.agreement ? { id: pay.agreement.id, number: pay.agreement.number, ready: !!pay.agreement.fileId } : null,
+      /** Earlier receipts and why they were rejected. */
+      history: t.attemptsLog.map((a) => ({ no: a.no, submittedAt: a.submittedAt, decision: a.decision, rejectReason: a.rejectReason, rejectNote: a.rejectNote, decidedAt: a.decidedAt })),
       serverTime: this.clock.now(),
     };
   }
@@ -477,8 +479,9 @@ export class ManualTransfersService {
       failPayment = exhausted;
       return this.decisionView(db, t.id);
     });
-    if (failPayment) await this.payments.applyResult(head.paymentId, { status: 'FAILED', raw: 'manual:FAILED_ATTEMPTS' }, 'SYNC');
-    return result;
+    if (!failPayment) return result;
+    await this.payments.applyResult(head.paymentId, { status: 'FAILED', raw: 'manual:FAILED_ATTEMPTS' }, 'SYNC');
+    return this.decisionView(this.prisma, id);
   }
 
   private async decisionView(db: Db, id: string) {
