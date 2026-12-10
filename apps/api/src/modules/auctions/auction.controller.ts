@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Headers, HttpCode, Inject, Param, ParseUUIDPipe, Post, Query, Req } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
-import { LANGS, bidSchema, dutchFixSchema, pauseSchema } from '@jso/shared';
+import { LANGS, bidSchema, dutchFixSchema, pauseSchema, postponeAuctionSchema } from '@jso/shared';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { AdminAuth, Auth, ClientIp, CurrentAuth } from '../../common/auth/auth.decorators';
@@ -104,6 +104,24 @@ export class AdminAuctionController {
   async resume(@CurrentAuth() a: AuthContext, @Body() body: unknown, @ClientIp() ip: string) {
     const dto = pauseSchema.parse(body);
     return { auctionIds: await this.engine.resume(a.userId, dto.reason, dto.auctionIds, ip) };
+  }
+
+  /**
+   * «Перенести торги» (docs/09 §3.7): before the live session, by days or to a new start, with a reason. Admissions
+   * and advances stay; participants and the seller get an SMS. Not counted towards the automatic postponements.
+   */
+  @Post('auctions/:id/postpone')
+  @Idempotent()
+  @HttpCode(200)
+  postpone(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
+    const dto = postponeAuctionSchema.parse(body);
+    return this.engine.postponeByAdmin(a.userId, id, dto, ip);
+  }
+
+  /** The postponements of an auction, the first one first (by the system or an admin). */
+  @Get('auctions/:id/postponements')
+  postponements(@Param('id', ParseUUIDPipe) id: string) {
+    return this.query.postponements(id);
   }
 
   /** Demo only: move the start of a scheduled auction to "in N seconds" so the bidding can be shown right away. */

@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { PUBLIC_OPERATOR_KEYS, notaryFilled, type NotaryInfo } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { notFound } from '../../common/errors/domain-error';
 
@@ -51,7 +52,16 @@ export class LegalService {
 
   /** Public operator details. The recipient's requisites are shown only to a payer on the payment page (stage 15). */
   async operatorPublic(): Promise<Record<string, unknown>> {
-    const rows = await this.prisma.operatorSetting.findMany({ where: { key: { not: 'paymentRequisites' } } });
+    // A white list (docs/09 §3.8): a key added to `operator_settings` later is not published by accident.
+    const rows = await this.prisma.operatorSetting.findMany({ where: { key: { in: [...PUBLIC_OPERATOR_KEYS] } } });
     return Object.fromEntries(rows.map((r) => [r.key, r.valueJson]));
   }
+}
+
+/** The default notary of the settings (docs/09 §3.6), or null while the owner has not filled it. */
+export async function defaultNotaryOf(db: Pick<Db, 'operatorSetting'>): Promise<NotaryInfo | null> {
+  const row = await db.operatorSetting.findUnique({ where: { key: 'notary' } });
+  const n = row?.valueJson as Partial<NotaryInfo> | null | undefined;
+  if (!notaryFilled(n)) return null;
+  return { name: n.name, address: n.address, phone: n.phone ?? '', hours: n.hours ?? '', mapUrl: n.mapUrl ?? '', note: n.note ?? '' };
 }

@@ -55,7 +55,7 @@ function mergeDeep(base: unknown, over: unknown): unknown {
  * Maps whose keys the owner removes as well as adds: the stored map replaces the default one instead of being merged
  * into it (otherwise a category taken out of `listingFee.byCategory` would come back from the defaults).
  */
-const WHOLE_MAPS: Partial<Record<SettingsKey, string[]>> = { listingFee: ['byCategory'] };
+const WHOLE_MAPS: Partial<Record<SettingsKey, string[]>> = { listingFee: ['byCategory'], pricing: ['depositFixedByCategory'] };
 
 function replaceWhole(key: SettingsKey, merged: unknown, stored: unknown): unknown {
   const fields = WHOLE_MAPS[key];

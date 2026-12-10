@@ -17,7 +17,9 @@ export type ConfirmAction =
   // stage 15: accepting the terms of an advance / guarantee deposit, paying from the balance, the recipient's requisites
   | 'ACCEPT_TERMS'
   | 'PAY_FROM_BALANCE'
-  | 'CHANGE_PAYMENT_REQUISITES';
+  | 'CHANGE_PAYMENT_REQUISITES'
+  // stage 16: leaving a postponed auction with the advance back
+  | 'EXIT_AUCTION';
 
 /** What proves a consent given by an SMS code (D22): the consumed code and the masked number it went to. */
 export interface CodeProof {

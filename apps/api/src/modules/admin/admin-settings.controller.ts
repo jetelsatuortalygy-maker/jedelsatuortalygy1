@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put } from '
 import { ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { ASSET_CATEGORIES, auctionSettingsSchema, checklistSchema, iinSchema, LANGS, listingFeeSettingsSchema, manualPaymentsSettingsSchema } from '@jso/shared';
+import { ASSET_CATEGORIES, auctionSettingsSchema, checklistSchema, iinSchema, LANGS, listingFeeSettingsSchema, manualPaymentsSettingsSchema, pricingSettingsSchema, companyInfoSchema, notaryInfoSchema } from '@jso/shared';
 import { AdminAuth, CurrentAuth } from '../../common/auth/auth.decorators';
 import { Client } from '../../common/http/client';
 import type { AuthContext } from '../../common/http/request-context';
@@ -81,6 +81,9 @@ export class AdminSettingsController {
     const dto = z.record(z.string().regex(/^[a-zA-Z]+$/), z.unknown()).parse(body);
     // The recipient's requisites move money: they change only through a second administrator (docs/09 §2.7).
     if (PROTECTED_OPERATOR_KEYS.some((k) => k in dto)) throw new DomainError('FIELD_NOT_ALLOWED', 400, { field: 'paymentRequisites' });
+    // The company and the default notary are shown to everybody: checked field by field (docs/09 §3.6, §3.8).
+    if ('company' in dto) dto.company = companyInfoSchema.parse(dto.company);
+    if ('notary' in dto) dto.notary = notaryInfoSchema.parse(dto.notary);
     await this.tx.run(async (db) => {
       for (const [key, value] of Object.entries(dto)) {
         await db.operatorSetting.upsert({
@@ -121,6 +124,10 @@ export class AdminSettingsController {
       value.checklists = { ...(current as { checklists: Record<string, unknown> }).checklists, ...lists };
     }
     const merged = { ...def, ...current, ...value };
+    // The advance and the rates are money: the whole value is checked (docs/09 §3.1).
+    if (k === 'pricing') pricingSettingsSchema.parse(merged);
+    // The deal deadline and the other terms: whole positive numbers (the 50 s timer included).
+    if (k === 'deadlines') z.record(z.number().int().min(1).max(10_000)).parse(merged);
     // The entry fee is money: the whole value is checked (whole tenge, known categories, share 0–100%).
     if (k === 'listingFee') listingFeeSettingsSchema.parse(merged);
     // Quorum, steps and the default stop of applications: whole numbers in sane ranges (docs/08 §3).

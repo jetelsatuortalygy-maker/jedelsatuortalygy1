@@ -13,6 +13,7 @@ import {
   LANGS,
   listingFeeWaiveSchema,
   pageSchema,
+  exitParticipationSchema,
   payFromBalanceSchema,
   reasonSchema,
   termsCodeSchema,
@@ -34,6 +35,7 @@ import { RefundsService } from './refunds.service';
 import { WalletService } from './wallet.service';
 import { ListingFeeService } from './listing-fee.service';
 import { PaymentTermsService } from './payment-terms.service';
+import { ParticipationExitService } from './participation-exit.service';
 
 const langQuery = z.object({ lang: z.enum(LANGS).default('ru') });
 const payFromSchema = z.object({ payFrom: z.enum(['TRANSFER', 'BALANCE']).optional() });
@@ -46,6 +48,7 @@ export class ParticipationController {
     private readonly payments: PaymentsService,
     private readonly wallet: WalletService,
     private readonly terms: PaymentTermsService,
+    private readonly exits: ParticipationExitService,
   ) {}
 
   @Get('auctions/:id/participation')
@@ -111,6 +114,24 @@ export class ParticipationController {
     const { code } = payFromBalanceSchema.parse(body);
     const proof = await this.terms.consumeBalanceCode(a.userId, { kind: 'participation', participationId: id }, code);
     return this.payments.payDepositFromBalance(a.userId, a.actingSubject, id, proof, langQuery.parse(q).lang, ip);
+  }
+
+  /** Stage 16 (docs/09 §3.7): the SMS code for «Выйти и вернуть аванс» of a postponed auction. */
+  @Post('participations/:id/exit/code')
+  @Auth()
+  @HttpCode(200)
+  exitCode(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.exits.requestCode(a.userId, id);
+  }
+
+  /** Leaves a postponed auction: the advance goes back at once (to the balance in the «до ТОО» mode). */
+  @Post('participations/:id/exit')
+  @Auth()
+  @Idempotent()
+  @HttpCode(200)
+  exit(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @ClientIp() ip: string) {
+    const { code } = exitParticipationSchema.parse(body);
+    return this.exits.exit(a.userId, id, code, ip);
   }
 
   @Get('payments/:id')

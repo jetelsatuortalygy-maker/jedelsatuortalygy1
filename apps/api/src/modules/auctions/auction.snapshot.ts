@@ -32,12 +32,17 @@ export interface PublicSnapshot {
    * The descent: the client computes the price of the moment with `dutchPriceAt` from `@jso/shared` (base price,
    * start price, steps, rate) and the server time — the very function the server checks a fix with.
    */
-  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number; frozen: { at: string; level: number } | null } | null;
   /** The price fixed on the descent (bid №1), if any. */
   dutchFixed: { priceTenge: number; at: string } | null;
   /** Admitted buyers: live while applications are open, as counted at the stop afterwards. */
   admittedCount: number;
   quorumMin: number;
+  /**
+   * The auction was postponed (docs/09 §3.7): automatic postponements made / allowed and the start of the live session
+   * before the first postponement. Null — never postponed.
+   */
+  postponed: { count: number; max: number; originalStartsAt: string } | null;
   serverTime: string;
 }
 
@@ -103,11 +108,18 @@ export function publicSnapshot(a: Auction, pricing: PricingParams, timerSeconds:
     admissionClosesAt: a.admissionClosesAt.toISOString(),
     dutch:
       a.dutchStartsAt && a.dutchSteps
-        ? { startsAt: a.dutchStartsAt.toISOString(), closesAt: a.admissionClosesAt.toISOString(), steps: a.dutchSteps, startPriceBp: a.startPriceBp }
+        ? {
+            startsAt: a.dutchStartsAt.toISOString(),
+            closesAt: a.admissionClosesAt.toISOString(),
+            steps: a.dutchSteps,
+            startPriceBp: a.startPriceBp,
+            frozen: a.dutchFrozenAt && a.dutchFrozenLevel !== null ? { at: a.dutchFrozenAt.toISOString(), level: a.dutchFrozenLevel } : null,
+          }
         : null,
     dutchFixed: fixed,
     admittedCount,
     quorumMin: a.quorumMin,
+    postponed: a.originalStartsAt ? { count: a.postponedCount, max: a.maxPostpones, originalStartsAt: a.originalStartsAt.toISOString() } : null,
     serverTime: now.toISOString(),
   };
 }

@@ -518,54 +518,89 @@ model LotTranslation {
 
 /// Auction of a published lot (bidding arrives in stage 5). Status machine: packages/shared/src/domain/lot.ts.
 model Auction {
-  id                      String           @id @default(uuid(7)) @db.Uuid
-  lotId                   String           @unique @map("lot_id") @db.Uuid
-  lot                     Lot              @relation(fields: [lotId], references: [id])
-  status                  String           @default("SCHEDULED") // SCHEDULED | DUTCH | READY | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | NO_QUORUM | WITHDRAWN
+  id                      String                @id @default(uuid(7)) @db.Uuid
+  lotId                   String                @unique @map("lot_id") @db.Uuid
+  lot                     Lot                   @relation(fields: [lotId], references: [id])
+  status                  String                @default("SCHEDULED") // SCHEDULED | DUTCH | READY | WAIT_FIRST_BID | ACTIVE | PAUSED | FINISHED | UNSOLD | NO_QUORUM | WITHDRAWN
   /// Start of the live session (English Up).
-  startsAt                DateTime         @map("starts_at") @db.Timestamptz(3)
-  firstBidDeadlineAt      DateTime         @map("first_bid_deadline_at") @db.Timestamptz(3)
-  endsAt                  DateTime?        @map("ends_at") @db.Timestamptz(3)
-  startPriceTenge         BigInt           @map("start_price_tenge")
-  currentPriceTenge       BigInt?          @map("current_price_tenge")
-  leaderParticipationId   String?          @map("leader_participation_id") @db.Uuid
-  winnerParticipationId   String?          @map("winner_participation_id") @db.Uuid
-  bidsCount               Int              @default(0) @map("bids_count")
-  version                 Int              @default(0)
-  rulesVersion            Int              @map("rules_version")
-  pausedAt                DateTime?        @map("paused_at") @db.Timestamptz(3)
-  pausedReason            String?          @map("paused_reason")
-  finishedAt              DateTime?        @map("finished_at") @db.Timestamptz(3)
-  cancelReason            String?          @map("cancel_reason")
-  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
-  startedAt               DateTime?        @map("started_at") @db.Timestamptz(3)
-  runnerUpParticipationId String?          @map("runner_up_participation_id") @db.Uuid
-  pausedFrom              String?          @map("paused_from") // status to return to on resume
+  startsAt                DateTime              @map("starts_at") @db.Timestamptz(3)
+  firstBidDeadlineAt      DateTime              @map("first_bid_deadline_at") @db.Timestamptz(3)
+  endsAt                  DateTime?             @map("ends_at") @db.Timestamptz(3)
+  startPriceTenge         BigInt                @map("start_price_tenge")
+  currentPriceTenge       BigInt?               @map("current_price_tenge")
+  leaderParticipationId   String?               @map("leader_participation_id") @db.Uuid
+  winnerParticipationId   String?               @map("winner_participation_id") @db.Uuid
+  bidsCount               Int                   @default(0) @map("bids_count")
+  version                 Int                   @default(0)
+  rulesVersion            Int                   @map("rules_version")
+  pausedAt                DateTime?             @map("paused_at") @db.Timestamptz(3)
+  pausedReason            String?               @map("paused_reason")
+  finishedAt              DateTime?             @map("finished_at") @db.Timestamptz(3)
+  cancelReason            String?               @map("cancel_reason")
+  createdAt               DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  startedAt               DateTime?             @map("started_at") @db.Timestamptz(3)
+  runnerUpParticipationId String?               @map("runner_up_participation_id") @db.Uuid
+  pausedFrom              String?               @map("paused_from") // status to return to on resume
   /// Approved base price: the descent starts here (docs/08 §3.2).
-  basePriceTenge          BigInt           @map("base_price_tenge")
+  basePriceTenge          BigInt                @map("base_price_tenge")
   /// Rate of the start price (5300 = 53%): the descent ends exactly at the start price.
-  startPriceBp            Int              @map("start_price_bp")
+  startPriceBp            Int                   @map("start_price_bp")
   /// Start of the descent; null — published without it.
-  dutchStartsAt           DateTime?        @map("dutch_starts_at") @db.Timestamptz(3)
-  dutchSteps              Int?             @map("dutch_steps")
+  dutchStartsAt           DateTime?             @map("dutch_starts_at") @db.Timestamptz(3)
+  dutchSteps              Int?                  @map("dutch_steps")
   /// Stop of applications: no admission after it; the quorum is counted at this moment.
-  admissionClosesAt       DateTime         @map("admission_closes_at") @db.Timestamptz(3)
-  quorumMin               Int              @default(1) @map("quorum_min")
+  admissionClosesAt       DateTime              @map("admission_closes_at") @db.Timestamptz(3)
+  quorumMin               Int                   @default(1) @map("quorum_min")
   /// When an admitted buyer fixed the price on the descent (bid №1, kind DUTCH).
-  dutchFixedAt            DateTime?        @map("dutch_fixed_at") @db.Timestamptz(3)
+  dutchFixedAt            DateTime?             @map("dutch_fixed_at") @db.Timestamptz(3)
   /// Admitted buyers at the stop of applications.
-  admittedAtClose         Int?             @map("admitted_at_close")
+  admittedAtClose         Int?                  @map("admitted_at_close")
+  /// No quorum at the stop (docs/09 §3.7), fixed at publication: POSTPONE | CANCEL (auctions before stage 16).
+  noQuorumAction          String                @default("CANCEL") @map("no_quorum_action")
+  postponeDays            Int?                  @map("postpone_days")
+  maxPostpones            Int                   @default(0) @map("max_postpones")
+  /// Automatic postponements made (an admin's postponement is not counted).
+  postponedCount          Int                   @default(0) @map("postponed_count")
+  /// The start of the live session before the first postponement (automatic or by an admin).
+  originalStartsAt        DateTime?             @map("original_starts_at") @db.Timestamptz(3)
+  /// The descent stopped by a postponement: its level holds until the new stop of applications.
+  dutchFrozenAt           DateTime?             @map("dutch_frozen_at") @db.Timestamptz(3)
+  dutchFrozenLevel        Int?                  @map("dutch_frozen_level")
   participations          Participation[]
   bids                    Bid[]
   protocol                AuctionProtocol?
   deals                   Deal[]
+  postponements           AuctionPostponement[]
 
   @@index([status, startsAt])
   @@index([status, endsAt])
   @@index([status, admissionClosesAt])
   @@index([status, dutchStartsAt])
   @@map("auctions")
+}
+
+/// One postponement of an auction (docs/09 §3.7): by the system for want of a quorum, or by an admin.
+model AuctionPostponement {
+  id                    String   @id @default(uuid(7)) @db.Uuid
+  auctionId             String   @map("auction_id") @db.Uuid
+  auction               Auction  @relation(fields: [auctionId], references: [id])
+  /// 1, 2, 3… within the auction (both kinds).
+  no                    Int
+  reason                String // NO_QUORUM | ADMIN
+  fromStartsAt          DateTime @map("from_starts_at") @db.Timestamptz(3)
+  toStartsAt            DateTime @map("to_starts_at") @db.Timestamptz(3)
+  fromAdmissionClosesAt DateTime @map("from_admission_closes_at") @db.Timestamptz(3)
+  toAdmissionClosesAt   DateTime @map("to_admission_closes_at") @db.Timestamptz(3)
+  admitted              Int
+  quorumMin             Int      @map("quorum_min")
+  /// The admin's own words; null for a postponement by the system.
+  note                  String?
+  actorUserId           String?  @map("actor_user_id") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@unique([auctionId, no])
+  @@map("auction_postponements")
 }
 
 /// An accepted bid. Rejected attempts are never stored here (they go to the audit log).
@@ -792,6 +827,8 @@ model Participation {
   depositPaymentId     String?   @map("deposit_payment_id") @db.Uuid
   pseudonymNo          Int?      @map("pseudonym_no")
   admittedAt           DateTime? @map("admitted_at") @db.Timestamptz(3)
+  /// «Выйти и вернуть аванс» after a postponement (docs/09 §3.7); `reason` = EXIT_AFTER_POSTPONE.
+  exitedAt             DateTime? @map("exited_at") @db.Timestamptz(3)
   reason               String?
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)

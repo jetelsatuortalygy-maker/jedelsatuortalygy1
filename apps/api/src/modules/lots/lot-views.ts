@@ -84,10 +84,21 @@ export function auctionOf(a: Auction | null, admittedCount?: number) {
     bidsCount: a.bidsCount,
     cancelReason: a.cancelReason,
     admissionClosesAt: a.admissionClosesAt,
-    dutch: a.dutchStartsAt && a.dutchSteps ? { startsAt: a.dutchStartsAt, closesAt: a.admissionClosesAt, steps: a.dutchSteps, startPriceBp: a.startPriceBp } : null,
+    dutch:
+      a.dutchStartsAt && a.dutchSteps
+        ? {
+            startsAt: a.dutchStartsAt,
+            closesAt: a.admissionClosesAt,
+            steps: a.dutchSteps,
+            startPriceBp: a.startPriceBp,
+            // A postponed descent holds its level (docs/09 §3.7): `dutchPriceAt` reads it from here.
+            frozen: a.dutchFrozenAt && a.dutchFrozenLevel !== null ? { at: a.dutchFrozenAt, level: a.dutchFrozenLevel } : null,
+          }
+        : null,
     dutchFixed: a.dutchFixedAt && a.currentPriceTenge !== null ? { priceTenge: a.currentPriceTenge, at: a.dutchFixedAt } : null,
     quorumMin: a.quorumMin,
     admittedCount: admittedCount ?? a.admittedAtClose ?? null,
+    postponed: a.originalStartsAt ? { count: a.postponedCount, max: a.maxPostpones, originalStartsAt: a.originalStartsAt } : null,
   };
 }
 

@@ -141,7 +141,7 @@ export class PaymentsService {
     if (payment.status === 'PENDING' && payment.redirectUrl) return { paymentId: payment.id, redirectUrl: payment.redirectUrl };
     const redirectUrl = await this.openAtProvider(
       payment,
-      `Задаток за участие в торгах: ${titleOf(a.lot.translations)}`,
+      `Аванс за участие в торгах: ${titleOf(a.lot.translations)}`,
       `${this.env.PUBLIC_WEB_URL}/lots/${a.lotId}/participate?payment=${payment.id}`,
       (db) => db.participation.update({ where: { id: participationId }, data: { depositPaymentId: payment.id } }).then(() => undefined),
     );
@@ -167,7 +167,7 @@ export class PaymentsService {
     if (payment.status === 'PENDING' && payment.redirectUrl) return { paymentId: payment.id, redirectUrl: payment.redirectUrl, status: prepared.fee.status };
     const redirectUrl = await this.openAtProvider(
       payment,
-      `Взнос продавца по лоту: ${titleOf(prepared.lot.translations)}`,
+      `Гарантийный взнос по лоту: ${titleOf(prepared.lot.translations)}`,
       `${this.env.PUBLIC_WEB_URL}/cabinet/lots/${lotId}?payment=${payment.id}`,
     );
     return { paymentId: payment.id, redirectUrl, status: prepared.fee.status };
@@ -362,7 +362,7 @@ export class PaymentsService {
     if (part.status !== 'PENDING_PAYMENT') refusal = 'DUPLICATE_PAYMENT';
     else if (paid !== part.depositTiyn) refusal = 'AMOUNT_MISMATCH';
     else if (a.lot.status !== 'PUBLISHED') refusal = 'LOT_WITHDRAWN';
-    else if (!this.participations.isOpen(a) && !(opts.admitUntilBookClosed && (await this.bookStillOpen(a)))) refusal = 'ADMISSION_CLOSED';
+    else if (!this.participations.isOpen(a) && !(opts.admitUntilBookClosed && (await this.bookStillOpen(a))) && !this.postponableBookOpen(a)) refusal = 'ADMISSION_CLOSED';
     else {
       try {
         await this.participations.assertEligible(db, part.userId, part.actingOrgId ?? 'PERSON', a.lot);
@@ -417,6 +417,15 @@ export class PaymentsService {
   }
 
   /** The stop of applications has not happened yet and the start is further than the grace period (docs/09 §2.3). */
+  /**
+   * «До ТОО» (docs/09 §3.7, guide §9): the stop time has passed but the quorum is not counted yet. An auction that is
+   * postponed without a quorum keeps such a payment: under the auction lock it either counts for the quorum, or —
+   * when the stop is counted first and moves the dates — the buyer stays admitted for the new date. Never a refund.
+   */
+  private postponableBookOpen(a: { status: string; noQuorumAction: string }): boolean {
+    return a.noQuorumAction === 'POSTPONE' && AUCTION_ADMISSION_OPEN.includes(a.status as AuctionStatus);
+  }
+
   private async bookStillOpen(a: { status: string; startsAt: Date }): Promise<boolean> {
     if (!AUCTION_ADMISSION_OPEN.includes(a.status as AuctionStatus)) return false;
     const s = await this.settings.get('manualPayments');

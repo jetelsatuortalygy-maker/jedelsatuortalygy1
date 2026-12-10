@@ -13,6 +13,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationService } from '../notifications/notification.service';
 import { LegalModule } from '../legal/legal.module';
 import { ConfirmationsModule } from '../deals/confirmation.service';
+import { ParticipationExitService } from './participation-exit.service';
 import { PaymentTermsService } from './payment-terms.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { ParticipationService } from './participation.service';
@@ -102,7 +103,7 @@ export class WalletJobs implements OnModuleInit, OnApplicationBootstrap, OnModul
 @Module({
   imports: [SanctionsModule, NotificationsModule, LegalModule, ConfirmationsModule],
   controllers: [ParticipationController, ListingFeeController, WebhooksController, DemoPayController, AdminWalletController],
-  providers: [RefundsService, ParticipationService, ListingFeeService, PaymentsService, PaymentTermsService, WalletService, WalletJobs],
+  providers: [RefundsService, ParticipationService, ParticipationExitService, ListingFeeService, PaymentsService, PaymentTermsService, WalletService, WalletJobs],
   exports: [ParticipationService, PaymentsService, RefundsService, ListingFeeService, PaymentTermsService, WalletService, WalletJobs],
 })
 export class WalletModule {}

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type Auction, type Lot, type LotTranslation, type Participation } from '@prisma/client';
 import {
   AUCTION_ADMISSION_OPEN,
+  canExit,
   PARTICIPATION_HOLDING,
   participationMachine,
   pseudonym,
@@ -158,7 +159,23 @@ export class ParticipationService {
       refund: ref ? { id: ref.id, status: ref.status, amountTiyn: ref.amountTiyn, destination: ref.destination } : null,
       /** What the user can pay the advance with right away (docs/09 §2.5). */
       availableTiyn,
+      /** Stage 16: the auction was postponed (docs/09 §3.6) and whether this participant may leave now (§3.7). */
+      postponed: postponedOf(a),
+      exit: p ? this.exitOf(p, a) : null,
     };
+  }
+
+  /** «Выйти и вернуть аванс»: allowed or the reason why not (the server checks again on the exit itself). */
+  exitOf(p: Participation, a: Auction) {
+    const reason = canExit({
+      participationStatus: p.status as ParticipationStatus,
+      auctionStatus: a.status,
+      postponed: !!a.originalStartsAt,
+      admissionClosesAt: a.admissionClosesAt,
+      now: this.clock.now(),
+      isLeaderOrFixer: a.leaderParticipationId === p.id,
+    });
+    return { allowed: reason === null, reason };
   }
 
   view(p: Participation) {
@@ -170,6 +187,7 @@ export class ParticipationService {
       admittedAt: p.admittedAt,
       reason: p.reason,
       depositTiyn: p.depositTiyn,
+      exitedAt: p.exitedAt,
     };
   }
 
@@ -300,6 +318,8 @@ export class ParticipationService {
       admissionClosesAt: p.auction.admissionClosesAt,
       auctionStatus: p.auction.status,
       refundStatus: p.refunds[0]?.status ?? null,
+      postponed: postponedOf(p.auction),
+      exit: this.exitOf(p, p.auction),
     }));
   }
 
@@ -327,4 +347,9 @@ export class ParticipationService {
       };
     });
   }
+}
+
+/** The postponements of an auction as the participant sees them (null when never postponed). */
+export function postponedOf(a: Pick<Auction, 'originalStartsAt' | 'postponedCount' | 'maxPostpones'>) {
+  return a.originalStartsAt ? { count: a.postponedCount, max: a.maxPostpones, originalStartsAt: a.originalStartsAt } : null;
 }

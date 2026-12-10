@@ -134,6 +134,39 @@ export class AuctionQuery {
     return { serverTime: new Date().toISOString(), items };
   }
 
+  /** The history of postponements with the admin who moved the dates (docs/09 §3.7). */
+  async postponements(auctionId: string) {
+    const a = await this.prisma.auction.findUnique({ where: { id: auctionId }, select: { id: true, postponedCount: true, maxPostpones: true, noQuorumAction: true, originalStartsAt: true, startsAt: true } });
+    if (!a) throw new DomainError('NOT_FOUND', 404);
+    const rows = await this.prisma.auctionPostponement.findMany({ where: { auctionId }, orderBy: { no: 'asc' } });
+    const actors = await this.prisma.user.findMany({
+      where: { id: { in: rows.map((r) => r.actorUserId).filter((x): x is string => !!x) } },
+      select: { id: true, person: { select: { fullName: true } } },
+    });
+    const name = new Map(actors.map((u) => [u.id, u.person?.fullName ?? '']));
+    return {
+      auctionId: a.id,
+      noQuorumAction: a.noQuorumAction,
+      postponedCount: a.postponedCount,
+      maxPostpones: a.maxPostpones,
+      originalStartsAt: a.originalStartsAt,
+      startsAt: a.startsAt,
+      items: rows.map((r) => ({
+        no: r.no,
+        reason: r.reason,
+        fromStartsAt: r.fromStartsAt,
+        toStartsAt: r.toStartsAt,
+        fromAdmissionClosesAt: r.fromAdmissionClosesAt,
+        toAdmissionClosesAt: r.toAdmissionClosesAt,
+        admitted: r.admitted,
+        quorumMin: r.quorumMin,
+        note: r.note,
+        actorName: r.actorUserId ? (name.get(r.actorUserId) ?? '') : null,
+        createdAt: r.createdAt,
+      })),
+    };
+  }
+
   /** Every accepted bid with the real person behind the pseudonym (admins only). */
   async adminBids(auctionId: string) {
     const a = await this.prisma.auction.findUnique({ where: { id: auctionId }, include: { lot: { include: { translations: true } }, protocol: { select: { number: true } } } });
