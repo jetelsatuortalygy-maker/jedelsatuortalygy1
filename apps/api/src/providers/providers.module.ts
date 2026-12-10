@@ -16,6 +16,7 @@ import { NcaLayerEdsProvider } from './eds/eds.ncalayer';
 import { STORAGE_PROVIDER } from './storage/storage.port';
 import { LocalStorage } from './storage/storage.local';
 import { S3Storage } from './storage/storage.s3';
+import { DatabaseStorage } from './storage/storage.database';
 import { RedisService } from '../common/redis/redis.service';
 import { PAYMENT_PROVIDER } from './payments/payment.port';
 import { PaymentSimulator } from './payments/payment.simulator';
@@ -48,9 +49,11 @@ import { FreedomPayProvider } from './payments/payment.freedompay';
     },
     {
       provide: STORAGE_PROVIDER,
-      inject: [ENV],
-      useFactory: (env: Env) =>
-        env.STORAGE_PROVIDER === 's3'
+      inject: [ENV, PrismaService],
+      useFactory: (env: Env, prisma: PrismaService) =>
+        env.STORAGE_PROVIDER === 'database'
+          ? new DatabaseStorage(prisma, env.SESSION_SECRET)
+          : env.STORAGE_PROVIDER === 's3'
           ? new S3Storage({
               endpoint: env.S3_ENDPOINT,
               publicEndpoint: env.S3_PUBLIC_ENDPOINT,

@@ -1,0 +1,52 @@
+# Hosted demo stand on Render's free plan (docs/ops/demo-hosting.md). The site and the admin panel are on Vercel
+# and proxy /api, /socket.io and /health here. Not for production: see docs/ops/deploy.md.
+services:
+  - type: web
+    name: jso-demo-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./infra/render/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - { key: APP_MODE, value: demo }
+      - { key: NODE_ENV, value: production }
+      - { key: LOG_LEVEL, value: info }
+      - { key: RUN_WORKERS, value: 'true' }
+      - { key: COOKIE_SECURE, value: 'true' }
+      - { key: STORAGE_PROVIDER, value: database }
+      - { key: IDENTITY_PROVIDER, value: simulator }
+      - { key: EDS_PROVIDER, value: simulator }
+      - { key: SMS_PROVIDER, value: simulator }
+      - { key: PAYMENT_PROVIDER, value: simulator }
+      - { key: DEMO_TIME_SCALE, value: '1' }
+      # Addresses of the Vercel projects (set after they are created).
+      - { key: PUBLIC_WEB_URL, sync: false }
+      - { key: PUBLIC_ADMIN_URL, sync: false }
+      - { key: PUBLIC_API_URL, sync: false }
+      - { key: PII_ENC_KEY_V1, generateValue: true }
+      - { key: PII_HMAC_KEY, generateValue: true }
+      - { key: SESSION_SECRET, generateValue: true }
+      - { key: PAYMENT_SIMULATOR_SECRET, generateValue: true }
+      - key: DATABASE_URL
+        fromDatabase: { name: jso-demo-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: jso-demo-redis, property: connectionString }
+
+  - type: keyvalue
+    name: jso-demo-redis
+    plan: free
+    region: frankfurt
+    maxmemoryPolicy: noeviction
+    ipAllowList: []
+
+databases:
+  - name: jso-demo-db
+    plan: free
+    region: frankfurt
+    databaseName: jso
+    user: jso
+    postgresMajorVersion: '16'
+    ipAllowList: []

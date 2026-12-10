@@ -1045,3 +1045,14 @@ model DisputeMessage {
   @@index([disputeId])
   @@map("dispute_messages")
 }
+
+/// File bytes for hosted demo stands without S3 or a persistent disk (STORAGE_PROVIDER=database). Never used in production.
+model StoredBlob {
+  visibility String // PUBLIC | PRIVATE
+  key        String
+  data       Bytes
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([visibility, key])
+  @@map("stored_blobs")
+}
