@@ -29,7 +29,7 @@ import { NotificationService } from '../notifications/notification.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { SanctionsService } from '../sanctions/sanctions.service';
 import { ConfirmationService } from '../deals/confirmation.service';
-import { PAYMENT_PROVIDER, type PaymentProvider } from '../../providers/payments/payment.port';
+import { PAYMENT_PROVIDER, PAYMENT_PROVIDERS, type PaymentProvider, type PaymentProviders } from '../../providers/payments/payment.port';
 import { ApprovalsService } from './approvals.service';
 
 interface Actor {
@@ -60,6 +60,7 @@ export class PayoutsService implements OnModuleInit {
     private readonly confirmations: ConfirmationService,
     private readonly approvals: ApprovalsService,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    @Inject(PAYMENT_PROVIDERS) private readonly providers: PaymentProviders,
   ) {}
 
   onModuleInit(): void {
@@ -295,7 +296,9 @@ export class PayoutsService implements OnModuleInit {
     await this.assertOwnerClean(db, p.userId);
     // While the books do not balance no money leaves the platform: the second approval waits too (docs/06 §1).
     if (!(await this.ledger.reconcile()).ok) throw new DomainError('PAYOUTS_PAUSED', 503);
-    await db.payout.update({ where: { id: p.id }, data: { status: 'APPROVED', approvalId: approval.id, decidedAt: this.clock.now() } });
+    // The adapter is fixed at the approval (S211): a worker that restarts with another PAYMENT_PROVIDER mid-switch
+    // still sends this payout the way the approving administrators saw it (by hand in the «до ТОО» mode).
+    await db.payout.update({ where: { id: p.id }, data: { status: 'APPROVED', approvalId: approval.id, decidedAt: this.clock.now(), provider: this.provider.name } });
     await this.outbox.enqueue(db, { type: 'payout.execute', payload: { payoutId: p.id }, dedupeKey: `payout.execute:${p.id}` });
     await this.audit.record(db, {
       actorUserId: adminId,
@@ -333,8 +336,9 @@ export class PayoutsService implements OnModuleInit {
     const p = await this.prisma.payout.findUnique({ where: { id: payoutId } });
     if (!p || p.status !== 'APPROVED') return;
     const r = await this.prisma.payoutRequisite.findUniqueOrThrow({ where: { id: p.requisitesId } });
+    const provider = p.provider && this.providers.has(p.provider) ? this.providers.get(p.provider) : this.provider;
     try {
-      const res = await this.provider.payout({
+      const res = await provider.payout({
         requisites: { type: r.type as RequisiteType, token: this.crypto.decrypt(r.valueEnc), holderName: r.holderName },
         amountTiyn: p.amountTiyn,
         idempotencyKey: `payout:${p.id}`,

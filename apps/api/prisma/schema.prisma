@@ -1042,6 +1042,8 @@ model Payout {
   status           String        @default("AWAITING_APPROVAL") // packages/shared/src/domain/payout.ts
   approvalId       String?       @map("approval_id") @db.Uuid
   providerPayoutId String?       @map("provider_payout_id")
+  /// The payment adapter of the API that approved it (S211): the worker sends it through that one, even mid-switch.
+  provider         String?
   attempts         Int           @default(0)
   lastError        String?       @map("last_error")
   closeReason      String?       @map("close_reason")
