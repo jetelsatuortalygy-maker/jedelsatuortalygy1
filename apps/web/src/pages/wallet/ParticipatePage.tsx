@@ -11,6 +11,8 @@ import type { LotCard, ParticipationState } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
 import { ManualPayDialog, useManualPayments } from './ManualPay';
 import { openAgreement } from './TransferPayPage';
+import { advanceFixed, useRules } from '../../lib/rules';
+import { ExitButton, PostponedBanner } from '../auction/Postponed';
 
 /** «Участие в лоте»: profile, rules, deposit amount, payment, admission (docs/04 этап 4). */
 export function ParticipatePage() {
@@ -35,6 +37,7 @@ export function ParticipatePage() {
   const kycOk = useKycAllows(payNeeds);
   const kycAdmit = useKycAllows('ADMIT');
   const kycStatus = useMe().data?.kycStatus;
+  const fixedAdvance = advanceFixed(useRules().data);
   const lot = useQuery({
     queryKey: ['lot', id, i18n.language],
     queryFn: () => api.get<LotCard>(`/lots/${id}?lang=${currentLang()}`),
@@ -84,7 +87,8 @@ export function ParticipatePage() {
     }
   }
 
-  const reasonText = (r: string | null) => (r ? t(`wallet.participate.reasons.${r}`, { defaultValue: r }) : '');
+  const reasonText = (r: string | null) =>
+    r === 'EXIT_AFTER_POSTPONE' ? t('pt.exit.done') : r ? t(`wallet.participate.reasons.${r}`, { defaultValue: r }) : '';
   const payStatus = s.payment?.status;
   const canPay = (!p || p.status === 'PENDING_PAYMENT') && s.admissionOpen && !s.blocked && kycOk;
   // Stage 15: an open transfer (waiting for the receipt or on review) is continued on its own page.
@@ -112,6 +116,10 @@ export function ParticipatePage() {
         </div>
         {s.quorumMin > 1 && <div className="mt-1 text-[13px] text-slate-600">{t('dutch.quorumHint', { min: s.quorumMin })}</div>}
       </Card>
+      {/* Stage 16 (docs/09 §3.6): the auction moved; the admitted keep their place and may leave with the advance. */}
+      {s.postponed && ['SCHEDULED', 'DUTCH'].includes(s.auctionStatus) && (
+        <PostponedBanner postponed={s.postponed} startsAt={s.startsAt} admissionClosesAt={s.admissionClosesAt} admitted={null} quorum={s.quorumMin} />
+      )}
 
       {p?.status === 'ADMITTED' && (
         <Alert tone="green" title={t('wallet.participate.admitted')}>
@@ -133,6 +141,17 @@ export function ParticipatePage() {
               {t('pay.wallet.download')}
             </button>
           )}
+        </Alert>
+      )}
+      {p?.status === 'ADMITTED' && s.exit?.allowed && (
+        <Card>
+          <p className="mb-3 text-sm text-ink-2">{t('pt.advance.refundTerms')}</p>
+          <ExitButton participationId={p.id} amountTiyn={p.depositTiyn} onDone={refresh} />
+        </Card>
+      )}
+      {p?.status === 'ADMITTED' && s.postponed && s.exit?.reason === 'DUTCH_FIX_BINDING' && (
+        <Alert tone="blue">
+          <span data-testid="exit-fixer">{t('pt.exit.fixer')}</span>
         </Alert>
       )}
       {p && ['HELD_RUNNER_UP', 'APPLIED_TO_DEAL', 'FORFEITED'].includes(p.status) && <Alert tone="blue">{t(`wallet.participationStatus.${p.status}`)}</Alert>}
@@ -215,13 +234,25 @@ export function ParticipatePage() {
               <li>
                 <div className="font-medium">{t('wallet.participate.depositTitle')}</div>
                 <Money tiyn={s.depositTiyn} className="text-2xl font-bold" />
-                <p className="mt-1 text-slate-600">{t('wallet.participate.depositHint')}</p>
-                {s.dutch && (
-                  <p className="text-slate-600" data-testid="participate-deposit-note">
-                    {t('dutch.depositNote', { amount: formatTenge(BigInt(s.startPriceTenge)) })}
-                  </p>
+                {fixedAdvance ? (
+                  // Stage 16 (docs/09 §3.1): a fixed amount, not a share of the price.
+                  <>
+                    <p className="mt-1 text-slate-600" data-testid="participate-advance-counted">
+                      {t('pt.advance.counted')}
+                    </p>
+                    <p className="text-slate-600">{t('pt.advance.refundTerms')}</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1 text-slate-600">{t('wallet.participate.depositHint')}</p>
+                    {s.dutch && (
+                      <p className="text-slate-600" data-testid="participate-deposit-note">
+                        {t('dutch.depositNote', { amount: formatTenge(BigInt(s.startPriceTenge)) })}
+                      </p>
+                    )}
+                    <p className="text-slate-600">{t('wallet.participate.winnerHint')}</p>
+                  </>
                 )}
-                <p className="text-slate-600">{t('wallet.participate.winnerHint')}</p>
               </li>
             </ol>
             {payStatus === 'FAILED' && (

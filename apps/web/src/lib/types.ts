@@ -15,10 +15,58 @@ export interface AuctionView {
   cancelReason: string | null;
   /** Stop of applications (stage 11). */
   admissionClosesAt: string;
-  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number; frozen?: { at: string; level: number } | null } | null;
   dutchFixed: { priceTenge: number; at: string } | null;
   quorumMin: number;
   admittedCount: number | null;
+  /** Stage 16: moved for want of a quorum or by an administrator (docs/09 §3.6); null — never postponed. */
+  postponed?: PostponedInfo | null;
+}
+
+export interface PostponedInfo {
+  count: number;
+  max: number;
+  originalStartsAt: string;
+}
+
+/** Stage 16: «Выйти и вернуть аванс» — allowed now, or why not (the server checks again). */
+export interface ExitInfo {
+  allowed: boolean;
+  reason: 'NOT_ADMITTED' | 'EXIT_NOT_ALLOWED' | 'DUTCH_FIX_BINDING' | null;
+}
+
+/** Stage 16: the default notary from the operator settings (docs/09 §3.5). */
+export interface NotaryInfo {
+  name: string;
+  address: string;
+  phone: string;
+  hours: string;
+  mapUrl: string;
+  note: string;
+}
+
+/** Stage 16: the company on the site (operator setting `company`, docs/09 §3.8). */
+export interface CompanyInfo {
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  hours: string;
+  whatsapp: string;
+  telegram: string;
+  mapUrl: string;
+  about: Record<'ru' | 'kk' | 'en' | 'zh', string>;
+  status: Record<'ru' | 'kk' | 'en' | 'zh', string>;
+}
+
+/** GET /operator — only the public keys. */
+export interface OperatorPublic {
+  company?: Partial<CompanyInfo>;
+  support?: { phone?: string; email?: string; hours?: string };
+  legalName?: string;
+  bin?: string;
+  address?: string;
+  notary?: Partial<NotaryInfo>;
 }
 
 /** Public part of a card: private attributes and the ones the moderator hid are absent from `attrs`. */
@@ -126,12 +174,33 @@ export interface ListingFeeView {
 
 /** GET /rules: the platform's public numbers (always from the settings, never hardcoded). */
 export interface PublicRules {
-  pricing: { startPriceBp: number; bidStepBp: number; depositBp: number; feeBp: number; feeSelfAdsBp: number; selfAdsEnabled: boolean };
+  pricing: {
+    startPriceBp: number;
+    bidStepBp: number;
+    depositBp: number;
+    feeBp: number;
+    feeSelfAdsBp: number;
+    selfAdsEnabled: boolean;
+    /** Stage 16: a fixed advance (by kind of asset, capped by a share of the start) or the old percent. */
+    depositMode?: 'FIXED' | 'PERCENT';
+    depositFixedTenge?: number;
+    depositFixedByCategory?: Partial<Record<AssetCategory, number>>;
+    depositMaxBpOfStart?: number;
+  };
   deadlines: { sellerAnswerHours: number; sellerBanHours: number; notaryDays: number; quarantineMonths: number; bidTimerSeconds: number };
   buyerFeeBp: number;
   listingFee: { enabled: boolean; defaultTenge: number; byCategory: Partial<Record<AssetCategory, number>> };
   /** Defaults for new lots: quorum, descent steps, the stop of applications (hours before the session). */
-  auction: { quorumMin: number; dutchEnabled: boolean; dutchSteps: number; admissionStopHours: number };
+  auction: {
+    quorumMin: number;
+    dutchEnabled: boolean;
+    dutchSteps: number;
+    admissionStopHours: number;
+    /** Stage 16: without a quorum the auction moves by `postponeDays` (at most `maxPostpones` times) or is cancelled. */
+    noQuorumAction?: 'POSTPONE' | 'CANCEL';
+    postponeDays?: number;
+    maxPostpones?: number;
+  };
 }
 
 export interface SellerLotRow {
@@ -168,6 +237,8 @@ export interface ParticipationView {
   admittedAt: string | null;
   reason: string | null;
   depositTiyn: number;
+  /** Stage 16: left a postponed auction with the advance. */
+  exitedAt?: string | null;
 }
 
 export interface ParticipationState {
@@ -190,6 +261,9 @@ export interface ParticipationState {
   refund: RefundRef | null;
   /** Stage 15: what the user can pay the advance with right away. */
   availableTiyn: number;
+  /** Stage 16: the postponements and whether this participant may leave now. */
+  postponed?: PostponedInfo | null;
+  exit?: ExitInfo | null;
 }
 
 /** Stage 15: the transfer by requisites behind a payment (docs/09 §2.2). */
@@ -275,6 +349,8 @@ export interface MyParticipation extends ParticipationView {
   admissionClosesAt: string;
   auctionStatus: string;
   refundStatus: string | null;
+  postponed?: PostponedInfo | null;
+  exit?: ExitInfo;
 }
 
 export interface WalletView {
@@ -375,9 +451,23 @@ export interface DealView extends DealBase {
     /** The seller refused or stayed silent: the entry fee kept (seller) and the winner's compensation (buyer). */
     listingFeeForfeitedTiyn: number | null;
     compensationTiyn: number | null;
+    /** Stage 16: «гарантийный взнос + аванс покупателя − комиссия» (seller and admin only). */
+    settlement?: SettlementView | null;
   };
+  /** Stage 16: the default notary and the term of the deal (docs/09 §3.5). */
+  defaultNotary?: NotaryInfo | null;
+  notaryDays?: number;
   counterparty: { fullName: string; phone: string | null; company: string | null } | null;
   sellerFrozen: boolean;
   penalty: { percent: number; amountTiyn: number; toSellerTiyn: number | null; refundTiyn: number | null } | null;
   nextOffer: { status: string; expiresAt: string } | null;
+}
+
+/** Stage 16 (docs/09 §3.4): what the seller gets or still pays at the notary. */
+export interface SettlementView {
+  listingTiyn: number;
+  advanceTiyn: number;
+  feeTiyn: number;
+  toSellerTiyn: number;
+  debtTiyn: number;
 }

@@ -5,22 +5,19 @@ import { Card, PageTitle, Spinner } from '@jso/ui';
 import { ASSET_CATEGORIES, formatTenge } from '@jso/shared';
 import { api } from '../lib/api';
 import { Markdown } from '../lib/Markdown';
-import type { PublicRules } from '../lib/types';
+import { useOperator, useRules } from '../lib/rules';
 
 const pct = (bp: number) => (bp / 100).toString();
 
 export function RulesPage() {
   const { t, i18n } = useTranslation();
-  const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<PublicRules>('/rules') });
+  const rules = useRules();
   const docs = useQuery({
     queryKey: ['legal', i18n.language],
     queryFn: () =>
       api.get<Array<{ type: string; version: number; title: string }>>(`/legal?lang=${i18n.language}`),
   });
-  const operator = useQuery({
-    queryKey: ['operator'],
-    queryFn: () => api.get<Record<string, unknown>>('/operator'),
-  });
+  const operator = useOperator();
   const r = rules.data;
   return (
     <div className="space-y-4">
@@ -34,7 +31,27 @@ export function RulesPage() {
             <li>{t('web.rules.startPrice', { pct: pct(r.pricing.startPriceBp) })}</li>
             <li>{t('web.rules.step', { pct: pct(r.pricing.bidStepBp) })}</li>
             <li>{t('web.rules.timer', { sec: r.deadlines.bidTimerSeconds })}</li>
-            <li>{t('web.rules.deposit', { pct: pct(r.pricing.depositBp) })}</li>
+            {/* Stage 16 (docs/09 §3.1): a fixed advance by kind of asset, capped by a share of the start price. */}
+            <li data-testid="rules-advance">
+              {r.pricing.depositMode === 'FIXED'
+                ? t('pt.rules.advance', {
+                    amounts: [
+                      formatTenge(BigInt(r.pricing.depositFixedTenge ?? 0)),
+                      ...ASSET_CATEGORIES.filter((c) => r.pricing.depositFixedByCategory?.[c] !== undefined).map(
+                        (c) => `${t(`assets.category.${c}.one`)} — ${formatTenge(BigInt(r.pricing.depositFixedByCategory?.[c] ?? 0))}`,
+                      ),
+                    ].join('; '),
+                    pct: pct(r.pricing.depositMaxBpOfStart ?? 10_000),
+                  })
+                : t('web.rules.deposit', { pct: pct(r.pricing.depositBp) })}
+            </li>
+            {r.auction.quorumMin > 1 && (
+              <li data-testid="rules-postpone">
+                {r.auction.noQuorumAction === 'POSTPONE'
+                  ? t('pt.rules.postpone', { quorum: r.auction.quorumMin, days: r.auction.postponeDays, max: r.auction.maxPostpones })
+                  : t('pt.rules.cancel', { quorum: r.auction.quorumMin })}
+              </li>
+            )}
             <li>
               {r.pricing.selfAdsEnabled
                 ? t('web.rules.fee', { pct: pct(r.pricing.feeBp), selfPct: pct(r.pricing.feeSelfAdsBp) })
@@ -59,7 +76,7 @@ export function RulesPage() {
                 months: r.deadlines.quarantineMonths,
               })}
             </li>
-            <li>{t('web.rules.notary', { days: r.deadlines.notaryDays })}</li>
+            <li data-testid="rules-notary">{t('web.rules.notary', { days: r.deadlines.notaryDays })}</li>
             <li>{t('common.buyerFeeZero')}</li>
           </ul>
         )}
@@ -71,7 +88,9 @@ export function RulesPage() {
           <ol className="space-y-3 text-sm text-slate-700" data-testid="rules-steps">
             {[
               t('dutch.rules.step1', { hours: r.auction.admissionStopHours }),
-              t('dutch.rules.step2', { pct: pct(r.pricing.startPriceBp), quorum: r.auction.quorumMin }),
+              r.auction.noQuorumAction === 'POSTPONE'
+                ? t('pt.rules.step2Postpone', { pct: pct(r.pricing.startPriceBp), quorum: r.auction.quorumMin, days: r.auction.postponeDays })
+                : t('dutch.rules.step2', { pct: pct(r.pricing.startPriceBp), quorum: r.auction.quorumMin }),
               t('dutch.rules.step3', { step: pct(r.pricing.bidStepBp), sec: r.deadlines.bidTimerSeconds }),
               t('dutch.rules.step4'),
             ].map((text, i) => (
@@ -100,9 +119,11 @@ export function RulesPage() {
         <Card>
           <h2 className="mb-2 font-semibold">{t('web.rules.operator')}</h2>
           <p className="text-sm text-slate-600">
-            {String(operator.data.legalName ?? '')} · {String(operator.data.bin ?? '')} ·{' '}
-            {String(operator.data.address ?? '')}
+            {[operator.data.company?.name || operator.data.legalName, operator.data.bin, operator.data.company?.address || operator.data.address].filter(Boolean).join(' · ')}
           </p>
+          <Link to="/about" className="mt-2 inline-block text-sm text-brand-700 hover:underline">
+            {t('pt.about.more')}
+          </Link>
         </Card>
       )}
     </div>

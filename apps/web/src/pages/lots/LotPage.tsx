@@ -9,11 +9,7 @@ import type { LotCard } from '../../lib/types';
 import { AuctionBadge, BankMark, Countdown } from './parts';
 import { NotFoundPage } from '../NotFoundPage';
 import { DutchPanel, isPreSession } from '../auction/DutchPanel';
-
-interface Rules {
-  pricing: { startPriceBp: number; bidStepBp: number; depositBp: number };
-  deadlines: { bidTimerSeconds: number };
-}
+import { advanceFixed, useRules } from '../../lib/rules';
 
 export function LotPage() {
   const { id } = useParams();
@@ -23,7 +19,7 @@ export function LotPage() {
     queryFn: () => api.get<LotCard>(`/lots/${id}?lang=${currentLang()}`),
     retry: false,
   });
-  const rules = useQuery({ queryKey: ['rules'], queryFn: () => api.get<Rules>('/rules') });
+  const rules = useRules();
   const [photo, setPhoto] = useState(0);
   // The descent price, «Заявок X из Y» and the phase change live (sockets); the card itself is static.
   const liveAuction = useAuctionLive(api, lot.data?.auction?.id, currentLang());
@@ -187,7 +183,12 @@ export function LotPage() {
                     pct: pct(rules.data.pricing.startPriceBp),
                     base: formatTenge(BigInt(l.approvedBaseTenge)),
                   }),
-                  a?.dutch ? t('dutch.depositNote', { amount: formatTenge(BigInt(l.startPriceTenge)) }) : t('lots.page.depositNote'),
+                  // Stage 16 (docs/09 §3.1): a fixed advance counted towards the price.
+                  advanceFixed(rules.data)
+                    ? t('pt.advance.counted')
+                    : a?.dutch
+                      ? t('dutch.depositNote', { amount: formatTenge(BigInt(l.startPriceTenge)) })
+                      : t('lots.page.depositNote'),
                   t('lots.page.stepNote', {
                     pct: pct(rules.data.pricing.bidStepBp),
                     sec: rules.data.deadlines.bidTimerSeconds,

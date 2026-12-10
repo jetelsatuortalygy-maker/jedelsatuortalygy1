@@ -443,6 +443,10 @@ export function TransferPayPage() {
             {p.operator.supportHours ? ` · ${p.operator.supportHours}` : ''}
           </div>
         )}
+        {/* Stage 16 (docs/09 §3.8): who receives the money and how to reach the company. */}
+        <Link to="/about" className="mt-1 inline-block text-[13px] font-medium text-seal hover:underline" data-testid="transfer-about">
+          {t('pt.about.more')}
+        </Link>
       </Card>
 
       <Modal open={cancelOpen} title={t('pay.page.cancel')} onClose={() => !busy && setCancelOpen(false)}>

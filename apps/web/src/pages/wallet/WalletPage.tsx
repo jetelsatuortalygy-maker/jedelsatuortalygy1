@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, Money, PageTitle, Table, Td, cx, currentLang, formatDateTime, useErrorText } from '@jso/ui';
@@ -8,6 +8,7 @@ import type { AgreementRow, MyParticipation, WalletEntries, WalletView } from '.
 import { PayoutSection, payoutTone } from './PayoutSection';
 import { useManualPayments } from './ManualPay';
 import { openAgreement } from './TransferPayPage';
+import { ExitButton } from '../auction/Postponed';
 
 interface OpenTransfer {
   paymentId: string;
@@ -225,36 +226,56 @@ export function WalletPage() {
 export function ParticipationsPage() {
   const { t, i18n } = useTranslation();
   const q = useQuery({ queryKey: ['my-participations', i18n.language], queryFn: () => api.get<MyParticipation[]>(`/me/participations?lang=${currentLang()}`) });
+  const qc = useQueryClient();
   return (
     <div className="space-y-4">
       <PageTitle>{t('wallet.parts.title')}</PageTitle>
       {q.data?.length === 0 && <Card>{t('wallet.parts.empty')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="my-participations">
         {(q.data ?? []).map((p) => (
-          // An admitted buyer goes to the auction screen: on the descent that is where the price is fixed (stage 11).
-          <Link key={p.id} to={p.pseudonymNo ? `/lots/${p.lotId}/auction` : `/lots/${p.lotId}/participate`} className="block rounded-xl border border-slate-200 bg-white p-4 hover:border-brand-400" data-testid="my-participation">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 font-medium">{p.lotTitle}</div>
-              <Badge tone={partTone(p.status)}>{t(`wallet.participationStatus.${p.status}`)}</Badge>
-            </div>
-            <div className="mt-1 text-sm text-slate-600">
-              {t('wallet.parts.colAuction')}: {formatDateTime(p.startsAt)} · {t(`lots.auctionStatus.${p.auctionStatus}`)}
-            </div>
-            {(p.auctionStatus === 'SCHEDULED' || p.auctionStatus === 'DUTCH') && (
-              <div className="mt-0.5 text-xs text-slate-500">{t('dutch.admissionUntil', { when: formatDateTime(p.admissionClosesAt) })}</div>
-            )}
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
-              <span>
-                {t('wallet.parts.colDeposit')}: <Money tiyn={p.depositTiyn} className="font-semibold" />
-              </span>
-              {p.pseudonymNo && <span className="text-slate-600">{t('wallet.participate.pseudonym', { n: p.pseudonymNo })}</span>}
-            </div>
-            {p.refundStatus && (
-              <div className="mt-1 text-xs text-slate-500">
-                {t('wallet.page.refundTo')}: {t(`wallet.refundStatus.${p.refundStatus}`)}
+          <div key={p.id} className="rounded-xl border border-slate-200 bg-white hover:border-brand-400" data-testid="my-participation">
+            {/* An admitted buyer goes to the auction screen: on the descent that is where the price is fixed (stage 11). */}
+            <Link to={p.pseudonymNo ? `/lots/${p.lotId}/auction` : `/lots/${p.lotId}/participate`} className="block p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 font-medium">{p.lotTitle}</div>
+                <Badge tone={partTone(p.status)}>{t(`wallet.participationStatus.${p.status}`)}</Badge>
+              </div>
+              <div className="mt-1 text-sm text-slate-600">
+                {t('wallet.parts.colAuction')}: {formatDateTime(p.startsAt)} · {t(`lots.auctionStatus.${p.auctionStatus}`)}
+              </div>
+              {(p.auctionStatus === 'SCHEDULED' || p.auctionStatus === 'DUTCH') && (
+                <div className="mt-0.5 text-xs text-slate-500">{t('dutch.admissionUntil', { when: formatDateTime(p.admissionClosesAt) })}</div>
+              )}
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span>
+                  {t('wallet.parts.colDeposit')}: <Money tiyn={p.depositTiyn} className="font-semibold" />
+                </span>
+                {p.pseudonymNo && <span className="text-slate-600">{t('wallet.participate.pseudonym', { n: p.pseudonymNo })}</span>}
+              </div>
+              {p.refundStatus && (
+                <div className="mt-1 text-xs text-slate-500">
+                  {t('wallet.page.refundTo')}: {t(`wallet.refundStatus.${p.refundStatus}`)}
+                </div>
+              )}
+              {/* Stage 16: the auction moved (docs/09 §3.6); a participant who left says so. */}
+              {p.postponed && (p.auctionStatus === 'SCHEDULED' || p.auctionStatus === 'DUTCH') && (
+                <div className="mt-1 text-xs font-medium text-amber-700" data-testid="my-participation-postponed">
+                  {t('pt.postponed.bannerAdmin', { when: formatDateTime(p.startsAt) })} {t('pt.postponed.original', { when: formatDateTime(p.postponed.originalStartsAt) })}
+                </div>
+              )}
+              {p.exitedAt && <div className="mt-1 text-xs text-slate-500">{t('pt.exit.exited')}</div>}
+            </Link>
+            {p.exit?.allowed && (
+              <div className="border-t border-slate-100 px-4 py-3">
+                <ExitButton
+                  participationId={p.id}
+                  amountTiyn={p.depositTiyn}
+                  className="w-full sm:w-auto"
+                  onDone={() => void qc.invalidateQueries({ queryKey: ['my-participations'] })}
+                />
               </div>
             )}
-          </Link>
+          </div>
         ))}
       </div>
     </div>

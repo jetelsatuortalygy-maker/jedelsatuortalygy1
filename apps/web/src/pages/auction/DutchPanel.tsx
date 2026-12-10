@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, ApiError, Badge, Button, Icon, Modal, Money, cx, dutchNow, newIdempotencyKey, useErrorText, useTicker, type AuctionSnapshot, type MySnapshot } from '@jso/ui';
-import { formatAlmaty, formatTenge, formatTiyn } from '@jso/shared';
+import { Alert, ApiError, Badge, Button, Icon, Modal, Money, currentLang, cx, dutchNow, newIdempotencyKey, useErrorText, useTicker, type AuctionSnapshot, type MySnapshot } from '@jso/ui';
+import { canExit, formatAlmaty, formatTenge, formatTiyn } from '@jso/shared';
 import { api } from '../../lib/api';
+import { ExitButton, PostponedBanner } from './Postponed';
 
 /** The phases before the live session: the descent, the stop of applications and its outcome (docs/08 §3). */
 export const PRE_SESSION = ['SCHEDULED', 'DUTCH', 'READY', 'NO_QUORUM'] as const;
@@ -97,6 +98,42 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
     </Link>
   );
 
+  // Stage 16 (docs/09 §3.6–3.7): the auction moved for want of a quorum (or by an administrator); an admitted
+  // participant may leave with the advance while applications are open. The server checks it again.
+  const openPhase = s.status === 'SCHEDULED' || s.status === 'DUTCH';
+  const postponedBanner = s.postponed && openPhase && (
+    <PostponedBanner postponed={s.postponed} startsAt={s.startsAt} admissionClosesAt={s.admissionClosesAt} admitted={s.admittedCount} quorum={s.quorumMin} />
+  );
+  const exitWhy =
+    me && s.postponed
+      ? canExit({
+          participationStatus: me.status as Parameters<typeof canExit>[0]['participationStatus'],
+          auctionStatus: s.status,
+          postponed: true,
+          admissionClosesAt: new Date(s.admissionClosesAt),
+          now: new Date(now),
+          isLeaderOrFixer: me.isLeader,
+        })
+      : 'NOT_ADMITTED';
+  const exitRow =
+    me && s.postponed && openPhase && admitted ? (
+      exitWhy === null ? (
+        <div className="space-y-1.5" data-testid="exit-row">
+          <ExitButton
+            participationId={me.participationId}
+            amountTiyn={depositTiyn}
+            className="w-full"
+            onDone={() => void api.get<MySnapshot>(`/auctions/${s.auctionId}/snapshot?lang=${currentLang()}`).then(apply)}
+          />
+          <p className="text-[13px] text-ink-3">{t('pt.advance.refundTerms')}</p>
+        </div>
+      ) : exitWhy === 'DUTCH_FIX_BINDING' ? (
+        <p className="text-[13px] text-ink-3" data-testid="exit-fixer">
+          {t('pt.exit.fixer')}
+        </p>
+      ) : null
+    ) : null;
+
   let body: JSX.Element;
   if (s.status === 'NO_QUORUM') {
     body = (
@@ -124,10 +161,12 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
   } else if (s.dutchFixed) {
     body = (
       <div className="space-y-3">
+        {postponedBanner}
         <Fixed s={s} />
         {admissionOpen && <p className="text-sm text-ink-2">{t('dutch.admissionGoesOn', { when: formatAlmaty(s.admissionClosesAt) })}</p>}
         {quorumRow}
         {participate}
+        {exitRow}
       </div>
     );
   } else if (s.status === 'DUTCH' && price && s.dutch) {
@@ -135,6 +174,7 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
     const pos = span > 0 ? Math.min(1, Math.max(0, (s.basePriceTenge - price.priceTenge) / span)) : 1;
     body = (
       <div className="space-y-4">
+        {postponedBanner}
         <div>
           <div className="text-sm font-medium text-ink-2">{t('dutch.priceNow')}</div>
           <div className="mt-1 text-[40px] font-semibold leading-[48px] tracking-[-0.02em] text-ink md:text-[56px] md:leading-[60px]" data-testid="dutch-price" data-price={price.priceTenge}>
@@ -171,6 +211,11 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
                 {clockText(price.nextDropAt.getTime() - now, days)}
               </span>
             </>
+          ) : s.dutch.frozen ? (
+            // Postponed: the descent waits at this level until the new stop of applications.
+            <span className="text-sm text-ink-2" data-testid="dutch-held">
+              {t('pt.postponed.priceHeld', { price: formatTenge(BigInt(price.priceTenge)) })}
+            </span>
           ) : (
             <span className="text-sm text-ink-2">{t('dutch.lastLevel')}</span>
           )}
@@ -184,6 +229,7 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
             </Button>
           </div>
         ) : null}
+        {exitRow}
         {admitted ? (
           // Room for the button fixed at the bottom of a phone screen.
           <div aria-hidden className="h-16 md:hidden" />
@@ -207,6 +253,7 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
     const target = dutchAhead && s.dutch ? s.dutch.startsAt : s.startsAt;
     body = (
       <div className="space-y-4">
+        {postponedBanner}
         <div>
           <div className="text-sm font-medium text-ink-2">{t(s.dutch ? 'dutch.basePrice' : 'auction.page.startPrice')}</div>
           <div className="mt-1 text-[40px] font-semibold leading-[48px] tracking-[-0.02em] text-ink md:text-[56px] md:leading-[60px]" data-testid="dutch-price">
@@ -228,6 +275,7 @@ export function DutchPanel({ s, skewMs, apply, depositTiyn, lotOpen }: { s: MySn
         {admissionRow}
         {quorumRow}
         {participate}
+        {exitRow}
       </div>
     );
   }

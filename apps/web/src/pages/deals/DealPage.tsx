@@ -9,6 +9,7 @@ import { Countdown } from '../lots/parts';
 import { formalizationKind } from '@jso/shared';
 import { dealStatusKey, dealTone } from './DealsPage';
 import { DisputeCard } from './DisputeCard';
+import { NotaryCard, SettlementCard } from './Settlement';
 
 const fmtTenge = (n: number) => `${new Intl.NumberFormat('ru-RU').format(n)} ₸`;
 const fmtTiyn = (n: number) => fmtTenge(Math.round(n / 100));
@@ -301,6 +302,13 @@ export function DealPage() {
             </Row>
           )}
         </Card>
+
+        {/* Stage 16 (docs/09 §3.4): the seller sees what is paid out or still owed at the notary. */}
+        {seller && m.settlement && !d.closed && <SettlementCard settlement={m.settlement} feeBp={m.feeBp} notaryDays={d.notaryDays} />}
+        {/* Stage 16 (docs/09 §3.6): the default notary and the term until the administrator sets the meeting. */}
+        {!d.meeting && !d.closed && (awaiting || d.status === 'NOTARY_PENDING') && d.notaryDays !== undefined && (
+          <NotaryCard notary={d.defaultNotary} days={d.notaryDays} />
+        )}
 
         {awaiting && seller && (
           <Card>

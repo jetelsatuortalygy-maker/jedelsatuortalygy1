@@ -9,6 +9,9 @@ import type { LotCard } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
 import { AuctionBadge } from '../lots/parts';
 import { DutchPanel, isPreSession } from './DutchPanel';
+import { NotaryCard } from '../deals/Settlement';
+import { useOperator, useRules } from '../../lib/rules';
+import { notaryFilled } from '@jso/shared';
 
 const name = (t: (k: string, o?: Record<string, unknown>) => string, no: number | null | undefined) => (no ? t('wallet.participate.pseudonym', { n: no }) : '—');
 const clock = (ms: number) => {
@@ -246,6 +249,8 @@ function Board({ s, skewMs, apply }: { s: MySnapshot; skewMs: number; apply: (fr
                   )}
                 </div>
               </Alert>
+              {/* Stage 16 (docs/09 §3.6): the winner sees the notary and the term at once. */}
+              {me?.isWinner && <WinnerNotary />}
             </div>
           )}
           {s.status === 'UNSOLD' && (
@@ -390,6 +395,20 @@ function TimerRing({ ratio, hot, text, unit, testSeconds }: { ratio: number; hot
         </span>
         {unit && <span className="mt-1 text-xs font-medium text-ink-3">{unit}</span>}
       </div>
+    </div>
+  );
+}
+
+/** «Вы победили»: the default notary from the operator settings and the term of the deal (docs/09 §3.6). */
+function WinnerNotary() {
+  const op = useOperator().data;
+  const rules = useRules().data;
+  if (!op || !rules) return null;
+  const n = op.notary;
+  const notary = notaryFilled(n) ? { name: n.name, address: n.address, phone: n.phone ?? '', hours: n.hours ?? '', mapUrl: n.mapUrl ?? '', note: n.note ?? '' } : null;
+  return (
+    <div className="mt-3">
+      <NotaryCard notary={notary} days={rules.deadlines.notaryDays} />
     </div>
   );
 }

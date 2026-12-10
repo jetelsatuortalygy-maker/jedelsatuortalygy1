@@ -6,6 +6,7 @@ import { DemoBanner, DemoPanel, Icon, LanguageSwitcher, cx, useMeta } from '@jso
 import { api, useBlocked } from './lib/api';
 import { BlockedScreen } from './pages/BlockedScreen';
 import { useMe, useSetMe } from './lib/auth';
+import { useOperator } from './lib/rules';
 
 /** Square «ЖСО» mark on the seal colour. */
 export function Mark({ size = 32, inverse }: { size?: number; inverse?: boolean }) {
@@ -196,12 +197,6 @@ export function Layout() {
   );
 }
 
-interface OperatorPublic {
-  legalName?: string;
-  bin?: string;
-  address?: string;
-  support?: { phone?: string; email?: string; hours?: string };
-}
 
 /** Dark footer: documents, help, support, operator requisites (placeholders until the ТОО is registered). */
 function SiteFooter({ version, demo }: { version?: string; demo: boolean }) {
@@ -210,7 +205,7 @@ function SiteFooter({ version, demo }: { version?: string; demo: boolean }) {
     queryKey: ['legal', i18n.language],
     queryFn: () => api.get<Array<{ type: string; version: number; title: string }>>(`/legal?lang=${i18n.language}`),
   });
-  const op = useQuery({ queryKey: ['operator'], queryFn: () => api.get<OperatorPublic>('/operator') }).data;
+  const op = useOperator().data;
   const head = 'text-[15px] font-semibold text-white';
   const link = 'text-sm leading-5 text-[#A9B1C0] hover:text-white';
   return (
@@ -243,6 +238,9 @@ function SiteFooter({ version, demo }: { version?: string; demo: boolean }) {
             </Link>
             <Link to="/rules" className={link}>
               {t('common.nav.rules')}
+            </Link>
+            <Link to="/about" className={link} data-testid="footer-about">
+              {t('pt.about.title')}
             </Link>
           </nav>
           <div className="flex flex-col gap-2.5">
