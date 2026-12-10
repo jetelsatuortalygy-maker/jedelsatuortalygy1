@@ -165,7 +165,7 @@ export async function payEntryFee(page: Page, amount = '500 000') {
   await expect(fee).toContainText(amount);
   await page.getByTestId('listing-fee-pay').click();
   await expect(page).toHaveURL(/\/demo\/pay\//);
-  await expect(page.getByTestId('demo-pay-purpose')).toContainText('Взнос продавца');
+  await expect(page.getByTestId('demo-pay-purpose')).toContainText('Гарантийный взнос');
   await page.getByTestId('demo-pay-success').click();
   await expect(page).toHaveURL(/\/cabinet\/lots\/[0-9a-f-]{36}\?payment=/);
   await expect(page.getByTestId('listing-fee-state')).toHaveText('Оплачен', { timeout: 15_000 });
@@ -197,7 +197,7 @@ export async function createAndSubmit(page: Page, title: string) {
   await uploadDoc(page, 'encumbrance_cert', 'spravka.pdf');
   const lotId = page.url().split('/').pop()!;
   // The last step before moderation is the seller's entry fee.
-  await expect(page.getByTestId('submit-missing')).toContainText('Оплатите взнос продавца');
+  await expect(page.getByTestId('submit-missing')).toContainText('Оплатите гарантийный взнос');
   await payEntryFee(page);
   await expect(page.getByTestId('submit-ready')).toBeVisible();
   await page.getByTestId('lot-submit').click();

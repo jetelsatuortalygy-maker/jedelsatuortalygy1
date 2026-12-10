@@ -57,7 +57,7 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await admin.goto(`${ADMIN}/lots/${lotId}`);
     await expect(admin.getByTestId('admission-row')).toHaveCount(3);
     await expect(admin.getByTestId('admission-status').first()).toHaveText('Допущен');
-    await expect(admin.getByTestId('admission-row').first()).toContainText('Оплата задатка');
+    await expect(admin.getByTestId('admission-row').first()).toContainText('Оплата аванса');
     await admin.goto(`${ADMIN}/payments`);
     await expect(admin.locator('[data-testid=payment-row][data-purpose=DEPOSIT]').filter({ hasText: title })).toHaveCount(3);
     await expect(admin.locator('[data-testid=payment-row][data-purpose=LISTING_FEE]').filter({ hasText: title })).toHaveCount(1);
@@ -70,7 +70,7 @@ test.describe('stage 4: wallet, deposit, admission', () => {
     await admin.getByTestId('withdraw').click();
     await admin.getByTestId('reason-input').fill('Продавец передумал (e2e)');
     await admin.getByTestId('reason-confirm').click();
-    await expect(admin.getByTestId('admission-status').first()).toHaveText('Задаток возвращён');
+    await expect(admin.getByTestId('admission-status').first()).toHaveText('Аванс возвращён');
     await admin.goto(`${ADMIN}/payments`);
     await admin.getByTestId('tab-refunds').click();
     // Withdrawn by the platform: the deposits and the seller's entry fee go back.

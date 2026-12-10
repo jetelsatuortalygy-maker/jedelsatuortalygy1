@@ -23,6 +23,7 @@ await db.connect();
 await db.query('DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
 await db.end();
 const apiDir = resolve(here, '../apps/api');
-const env = { ...process.env, DATABASE_URL: url, PRISMA_HIDE_UPDATE_MESSAGE: '1' };
+// The regression specs were written for the MVP rules; the stage-16 specs use auctions seeded with the new ones.
+const env = { ...process.env, DATABASE_URL: url, PRISMA_HIDE_UPDATE_MESSAGE: '1', SEED_RULES: 'mvp' };
 execSync('npx prisma migrate deploy', { cwd: apiDir, env, stdio: 'inherit' });
 execSync('npx tsx prisma/seed.ts', { cwd: apiDir, env, stdio: 'inherit' });

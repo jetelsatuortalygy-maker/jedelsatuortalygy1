@@ -156,7 +156,7 @@ test.describe('stage 11: the price descent and the quorum', () => {
     await expect(page.getByText('Приём заявок закрыт: Отменены: нет кворума')).toBeVisible();
     await expect(row.getByTestId('monitor-status')).toHaveText('Отменены: нет кворума');
 
-    await expect(b1.getByTestId('no-quorum')).toHaveText('Подано заявок: 2 из 5 необходимых. Задатки возвращаются автоматически.', { timeout: 10_000 });
+    await expect(b1.getByTestId('no-quorum')).toHaveText('Подано заявок: 2 из 5 необходимых. Авансы возвращаются автоматически.', { timeout: 10_000 });
     await shot(b1, 'desktop-08-no-quorum');
     const b2 = await buyerPage(browser, 'buyer2', PHONE);
     await b2.goto(`/lots/${lotId}/auction`);
@@ -169,7 +169,7 @@ test.describe('stage 11: the price descent and the quorum', () => {
 
     // Admin: both deposits and the seller's entry fee are returned; the books still agree.
     await page.goto(`${ADMIN}/lots/${lotId}`);
-    await expect(page.getByTestId('admission-status').filter({ hasText: 'Задаток возвращён' })).toHaveCount(2);
+    await expect(page.getByTestId('admission-status').filter({ hasText: 'Аванс возвращён' })).toHaveCount(2);
     await page.goto(`${ADMIN}/finance`);
     await expect(page.getByTestId('reconcile')).toHaveAttribute('data-ok', 'true');
   });
