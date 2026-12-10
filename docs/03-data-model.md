@@ -63,6 +63,19 @@
 | `payouts` | id, user_id, amount_tiyn, requisites_id, status (`REQUESTED`/`AWAITING_APPROVAL`/`APPROVED`/`SENT`/`FAILED`/`CANCELLED`), approval_id, provider_payout_id | |
 | `webhook_events` | provider, event_id, raw, signature_ok, processed_at | UNIQUE(provider, event_id) |
 
+**Этап 15 — оплата по реквизитам («до ТОО», `docs/09` §2, миграция `manual_payments`):**
+
+| Таблица | Поля | Ограничения |
+|---|---|---|
+| `payments.provider` | `manual` (перевод по реквизитам), `balance` (с доступного баланса) — рядом с `simulator`/`freedompay` | `redirect_url` ведёт на `/pay/:id` нашего сайта |
+| `refunds.destination` | `SOURCE` (как раньше, на карту) / `BALANCE` (возврат платежа `manual`/`balance` на доступный баланс, сразу `SUCCEEDED`) | CHECK по значению |
+| `manual_transfers` | id, payment_id, user_id, ref_code (`JSO-XXXXXX`), amount_tiyn, status (`AWAITING_RECEIPT`/`ON_REVIEW`/`CONFIRMED`/`REJECTED`/`EXPIRED`/`CANCELLED`/`FAILED_ATTEMPTS`), receipt_file_id, payer_name, submitted_at, review_due_at, receipt_deadline_at, auction_deadline_at, reviewed_by, reviewed_at, received_tiyn, bank_ref, reject_reason, reject_note, attempts, overdue_notified_at | UNIQUE(payment_id), UNIQUE(ref_code); частичный UNIQUE(bank_ref) — одна операция банка подтверждает один платёж; CHECK: формат кода, статусы, причины отказа, `CONFIRMED` ⇒ сумма и операция, `reviewed_by ≠ user_id` |
+| `manual_transfer_attempts` | id, transfer_id, no, receipt_file_id, payer_name, submitted_at, decision (`CONFIRMED`/`REJECTED`)?, reject_reason?, reject_note?, decided_by?, decided_at? | UNIQUE(transfer_id, no) — история каждого чека |
+| `manual_payouts` | id, payout_id, user_id, amount_tiyn, requisites_type, requisites_enc (снимок на момент согласования, шифр), requisites_masked, holder_name, status (`TODO`/`SENT`/`FAILED`), due_at, bank_ref?, proof_file_id?, done_by?, done_at?, fail_reason? | UNIQUE(payout_id); `SENT` ⇒ операция и файл подтверждения |
+| `deposit_agreements` | id, payment_id, user_id, lot_id, kind (`BUYER_ADVANCE`/`SELLER_DEPOSIT`), number, snapshot_json (стороны с маской ИИН, сумма прописью, реквизиты, версии документов), file_id? (PDF, делает outbox) | UNIQUE(payment_id), UNIQUE(number) |
+| `bank_balance_checks` | id, date, statement_tiyn, ledger_tiyn, difference_tiyn, created_by | расхождение ≠ 0 ⇒ сверка «не сошлась», выплаты стоят |
+| `operator_settings.paymentRequisites` | получатель, ИИН/БИН, банк, IBAN, БИК, КБе, Kaspi?, шаблон назначения `{code}`, demo? | меняется только через «Согласования» (владелец + код + второй админ); заглушки `[…]` = «не заполнено», перевод закрыт |
+
 **Инварианты леджера (обязательно):**
 - `SUM(amount_tiyn) = 0` для каждой `journal_entry` — проверка в коде **и** deferred constraint trigger.
 - `postings` и `journal_entries` — append-only: триггер запрещает `UPDATE`/`DELETE`. Ошибка исправляется сторнирующей проводкой.
@@ -81,6 +94,7 @@
 - Перенос взноса на повторный лот: `seller.FROZEN(hold=старый) −L`, `seller.FROZEN(hold=новый) +L` (`LISTING_FEE_TRANSFER`, `listing-fee:{oldFeeId}:transfer`).
 - Штраф (100%): `FROZEN −D`, `seller.AVAILABLE +D/2`, `PLATFORM_REVENUE +D/2` (нечётный тиын — в пользу продавца). При 50% — `D/2` штраф делится, остальное возврат.
 - Выплата: `seller.AVAILABLE −X`, `PSP_CLEARING +X` после подтверждения провайдера.
+- Этап 15. Перевод по реквизитам подтверждён: те же `DEPOSIT_IN` / `LISTING_FEE_IN` (`PSP_CLEARING` = счёт получателя в банке). Возврат такого платежа: `FROZEN(hold) −D`, `AVAILABLE +D` (`DEPOSIT_REFUND_TO_BALANCE` / `LISTING_FEE_REFUND_TO_BALANCE`, ключи `deposit-refund:{paymentId}` / `listing-fee-refund:{paymentId}`). Оплата с баланса: `AVAILABLE −D`, `FROZEN(hold) +D` (`DEPOSIT_FROM_BALANCE` / `LISTING_FEE_FROM_BALANCE`). Ручная выплата: прежние `PAYOUT_HOLD` → `PAYOUT` после «Отправлено».
 
 ## Сделки
 

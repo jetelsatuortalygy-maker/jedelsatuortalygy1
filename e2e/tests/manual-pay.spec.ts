@@ -131,9 +131,12 @@ test.describe('stage 15: payment by requisites with a receipt', () => {
 
     // 4. The receipt: the name of the sender is prefilled from the анкета.
     await expect(page.getByTestId('receipt-payer')).toHaveValue(buyer.name);
-    await page
-      .getByTestId('receipt-file')
-      .setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: JPEG });
+    // On the phone the demo button draws a sample receipt; on the computer a file is chosen.
+    if (p) await page.getByTestId('receipt-demo').click();
+    else
+      await page
+        .getByTestId('receipt-file')
+        .setInputFiles({ name: 'receipt.jpg', mimeType: 'image/jpeg', buffer: JPEG });
     await page.getByTestId('receipt-submit').click();
     await expect(transfer).toHaveAttribute('data-status', 'ON_REVIEW');
     await shot(page, `${p}03-receipt-on-review`);

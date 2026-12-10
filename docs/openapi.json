@@ -3442,6 +3442,18 @@
       }
     },
     "/api/v1/admin/finance/bank-balance": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_lastBankBalance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
       "post": {
         "operationId": "AdminManualPaymentsController_bankBalance",
         "parameters": [],

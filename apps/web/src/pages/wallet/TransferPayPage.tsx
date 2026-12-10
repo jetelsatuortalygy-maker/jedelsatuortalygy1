@@ -17,12 +17,43 @@ import {
   formatDateTime,
   newIdempotencyKey,
   useErrorText,
+  useMeta,
   type Tone,
 } from '@jso/ui';
 import { api } from '../../lib/api';
 import { useMe } from '../../lib/auth';
 import type { TransferPage } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
+
+/**
+ * Demo only: a sample receipt drawn in the browser (PNG), clearly marked «ДЕМО», so the flow can be tried on a phone
+ * without a file at hand. The server treats it like any uploaded receipt.
+ */
+async function demoReceipt(code: string, amount: string): Promise<File> {
+  const c = document.createElement('canvas');
+  c.width = 600;
+  c.height = 360;
+  const g = c.getContext('2d');
+  if (!g) throw new Error('canvas');
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 600, 360);
+  g.fillStyle = '#1E4A9C';
+  g.fillRect(0, 0, 600, 64);
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 26px sans-serif';
+  g.fillText('ДЕМО-ЧЕК · не платёжный документ', 24, 42);
+  g.fillStyle = '#121A2B';
+  g.font = '22px sans-serif';
+  g.fillText(`Сумма: ${amount}`, 24, 130);
+  g.fillText(`Назначение: код ${code}`, 24, 180);
+  g.fillText(`Дата: ${new Date().toLocaleString('ru-RU')}`, 24, 230);
+  g.fillStyle = '#8A93A6';
+  g.font = '18px sans-serif';
+  g.fillText('JSO demo · DEMO · DEMO · DEMO', 24, 320);
+  const blob = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/png'));
+  if (!blob) throw new Error('canvas');
+  return new File([blob], `demo-receipt-${code}.png`, { type: 'image/png' });
+}
 
 const TONE: Record<TransferPage['status'], Tone> = {
   AWAITING_RECEIPT: 'yellow',
@@ -102,6 +133,7 @@ export function TransferPayPage() {
   const errText = useErrorText();
   const qc = useQueryClient();
   const me = useMe().data;
+  const demo = useMeta(api).data?.mode === 'demo';
   const q = useQuery({
     queryKey: ['transfer', paymentId],
     queryFn: () => api.get<TransferPage>(`/payments/${paymentId}/transfer`),
@@ -314,6 +346,24 @@ export function TransferPayPage() {
                   onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   data-testid="receipt-file"
                 />
+                {demo && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        void demoReceipt(p.refCode, `${(p.amountTiyn / 100).toLocaleString('ru-RU')} ₸`)
+                          .then(setFile)
+                          .catch((x) => setErr(errText(x)))
+                      }
+                      data-testid="receipt-demo"
+                    >
+                      {t('pay.page.demoReceipt')}
+                    </Button>
+                    {file && <span className="text-[13px] text-ink-2">{file.name}</span>}
+                  </div>
+                )}
               </Field>
               <Field label={t('pay.page.payerName')} hint={t('pay.page.payerNameHint')}>
                 <Input

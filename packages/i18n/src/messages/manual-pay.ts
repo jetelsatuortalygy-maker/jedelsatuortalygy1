@@ -517,6 +517,12 @@ export const pay = {
       zh: '管理员将在 {{hours}} 小时内与流水核对并确认付款。',
     },
     receiptTitle: { ru: 'Чек о переводе', kk: 'Аударым чегі', en: 'Transfer receipt', zh: '转账凭证' },
+    demoReceipt: {
+      ru: 'Приложить демо-чек',
+      kk: 'Демо-чекті тіркеу',
+      en: 'Attach a demo receipt',
+      zh: '附上演示凭证',
+    },
     receiptFile: {
       ru: 'Файл чека (PDF, JPG или PNG)',
       kk: 'Чек файлы (PDF, JPG немесе PNG)',
