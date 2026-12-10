@@ -22,3 +22,4 @@ export * from './domain/payout';
 export * from './schemas/security';
 export * from './domain/bank';
 export * from './schemas/bank';
+export * from './domain/kyc';

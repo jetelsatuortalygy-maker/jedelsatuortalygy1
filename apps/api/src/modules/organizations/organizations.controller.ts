@@ -1,6 +1,6 @@
 import { Body, Controller, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { createOrganizationSchema, submitPoaSchema } from '@jso/shared';
+import { createOrganizationManualSchema, createOrganizationSchema, submitPoaSchema } from '@jso/shared';
 import { Auth, CurrentAuth } from '../../common/auth/auth.decorators';
 import { Client } from '../../common/http/client';
 import type { AuthContext } from '../../common/http/request-context';
@@ -15,6 +15,9 @@ export class OrganizationsController {
 
   @Post()
   add(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Client() client: ClientInfo) {
+    // Manual mode (stage 14): name, role and document instead of the Smart Bridge check.
+    if (this.orgs.manual)
+      return this.orgs.addManual(auth.userId, createOrganizationManualSchema.parse(body), client.ip);
     const dto = createOrganizationSchema.parse(body);
     return this.orgs.add(auth.userId, dto.bin, client.ip, dto.bank ?? false);
   }

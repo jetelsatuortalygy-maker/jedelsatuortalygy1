@@ -30,6 +30,8 @@ export interface PlatformSettings {
   listingFee: ListingFeeSettings;
   /** The descent and the quorum (docs/08 §3); fixed in the auction row at publication. */
   auction: AuctionSettings;
+  /** Stage 14 (docs/09 §1): sign-in by phone. Foreign numbers (non-residents) are off by default (assumption A41). */
+  auth: { allowForeignPhones: boolean };
 }
 
 export const DEFAULT_SETTINGS: PlatformSettings = {
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   },
   listingFee: DEFAULT_LISTING_FEE,
   auction: DEFAULT_AUCTION_SETTINGS,
+  auth: { allowForeignPhones: false },
 };
 
 export type SettingsKey = keyof PlatformSettings;

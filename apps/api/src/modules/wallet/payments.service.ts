@@ -17,6 +17,7 @@ import { RefundsService } from './refunds.service';
 import { ListingFeeService } from './listing-fee.service';
 import { OutboxService } from '../../common/outbox/outbox.service';
 import { enqueueAdmissionsChanged } from '../auctions/auction.snapshot';
+import { KycGuard } from '../sanctions/kyc-guard.service';
 
 export interface PaymentResult {
   status: 'PAID' | 'FAILED';
@@ -47,6 +48,7 @@ export class PaymentsService {
     private readonly refunds: RefundsService,
     private readonly fees: ListingFeeService,
     private readonly outbox: OutboxService,
+    private readonly kyc: KycGuard,
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
   ) {}
 
@@ -61,10 +63,17 @@ export class PaymentsService {
     const a = await this.participations.auctionWithLot(part.auctionId);
     const payment = await this.tx.run(async (db) => {
       const p = await db.participation.findUniqueOrThrow({ where: { id: participationId } });
-      if (p.status !== 'PENDING_PAYMENT') throw new DomainError(p.status === 'ADMITTED' ? 'ALREADY_ADMITTED' : 'ADMISSION_CLOSED', 409);
-      if (a.lot.status !== 'PUBLISHED' || !this.participations.isOpen(a)) throw new DomainError('ADMISSION_CLOSED', 409);
-      await this.participations.assertEligible(db, userId, actingSubject, a.lot);
-      const open = await db.payment.findFirst({ where: { participationId, status: { in: ['CREATED', 'PENDING'] } }, orderBy: { createdAt: 'desc' } });
+      if (p.status !== 'PENDING_PAYMENT')
+        throw new DomainError(p.status === 'ADMITTED' ? 'ALREADY_ADMITTED' : 'ADMISSION_CLOSED', 409);
+      if (a.lot.status !== 'PUBLISHED' || !this.participations.isOpen(a))
+        throw new DomainError('ADMISSION_CLOSED', 409);
+      // A card payment admits at once, so it needs a verified анкета (stage 14); a transfer with a receipt (stage 15)
+      // may be sent while the анкета is still checked.
+      await this.participations.assertEligible(db, userId, actingSubject, a.lot, 'ADMIT');
+      const open = await db.payment.findFirst({
+        where: { participationId, status: { in: ['CREATED', 'PENDING'] } },
+        orderBy: { createdAt: 'desc' },
+      });
       if (open) return open;
       const created = await db.payment.create({ data: { userId, participationId, provider: this.provider.name, amountTiyn: p.depositTiyn } });
       await this.audit.record(db, {
@@ -93,7 +102,11 @@ export class PaymentsService {
    * payment page. A fee that is not required (switched off, zero, a bank) is waived at once: no payment, no redirect.
    */
   async startListingFee(userId: string, actingSubject: string, lotId: string, ip: string) {
-    const prepared = await this.tx.run((db) => this.fees.preparePayment(db, userId, lotId, { actorUserId: userId, actingSubject, ip }));
+    // The fee is paid to send the lot to moderation, which needs a verified анкета (stage 14).
+    await this.kyc.assert(userId, 'SUBMIT_LOT');
+    const prepared = await this.tx.run((db) =>
+      this.fees.preparePayment(db, userId, lotId, { actorUserId: userId, actingSubject, ip }),
+    );
     const payment = prepared.payment;
     if (!payment) return { paymentId: null, redirectUrl: null, status: prepared.fee.status };
     if (payment.status === 'PENDING' && payment.redirectUrl) return { paymentId: payment.id, redirectUrl: payment.redirectUrl, status: prepared.fee.status };

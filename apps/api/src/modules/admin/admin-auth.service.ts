@@ -33,15 +33,25 @@ export class AdminAuthService {
     @Inject(ENV) private readonly env: Env,
   ) {}
 
-  private async adminByIin(iin: string) {
-    const iinHash = this.crypto.hash('iin', iin);
-    await this.sanctions.assertNotBanned([{ type: 'IIN', hash: iinHash }]);
-    const p = await this.prisma.personProfile.findUnique({
-      where: { iinHash },
-      include: { user: { include: { phones: { where: { isPrimary: true } }, adminMfa: true } } },
-    });
-    if (!p || !p.user.roles.some((r) => r === 'ADMIN' || r === 'OWNER') || !p.user.phones[0]) throw new DomainError('NOT_ADMIN', 403);
-    return p.user;
+  /** An administrator by ИИН, or (stage 14, «до ТОО») by the main phone of the account. TOTP follows in both cases. */
+  private async adminBy(who: { iin?: string; phone?: string }) {
+    const include = { phones: { where: { isPrimary: true } }, adminMfa: true } as const;
+    let user;
+    if (who.iin) {
+      const iinHash = this.crypto.hash('iin', who.iin);
+      await this.sanctions.assertNotBanned([{ type: 'IIN', hash: iinHash }]);
+      user = (
+        await this.prisma.personProfile.findUnique({ where: { iinHash }, include: { user: { include } } })
+      )?.user;
+    } else if (who.phone) {
+      const phoneHash = this.crypto.hash('phone', who.phone);
+      const phone = await this.prisma.phone.findFirst({ where: { phoneHash, isPrimary: true } });
+      if (phone) await this.sanctions.assertNotBanned(await this.sanctions.personSubjects(phone.userId));
+      user = phone ? await this.prisma.user.findUnique({ where: { id: phone.userId }, include }) : null;
+    }
+    if (!user || !user.roles.some((r) => r === 'ADMIN' || r === 'OWNER') || !user.phones[0])
+      throw new DomainError('NOT_ADMIN', 403);
+    return user;
   }
 
   private checkIp(ip: string): void {
@@ -49,20 +59,25 @@ export class AdminAuthService {
     if (allow.length && !allow.includes(ip)) throw new DomainError('ADMIN_IP_DENIED', 403);
   }
 
-  async code(iin: string, client: ClientInfo) {
+  async code(who: { iin?: string; phone?: string }, client: ClientInfo) {
     this.checkIp(client.ip);
     await this.rate.consume('admin-login-ip', client.ip, 20, 600);
-    const user = await this.adminByIin(iin);
+    const user = await this.adminBy(who);
     const phone = this.crypto.decrypt(user.phones[0].phoneEnc);
     const r = await this.tx.run((db) => this.otp.issue(db, { phone, phoneHash: user.phones[0].phoneHash, purpose: 'ADMIN_LOGIN', lang: user.lang as 'ru' }));
     return { maskedPhone: maskPhone(phone), ...r };
   }
 
   /** SMS code OK → returns a short MFA token; if TOTP is not set up yet, also an enrollment secret. */
-  async verify(iin: string, code: string, client: ClientInfo) {
+  async verify(who: { iin?: string; phone?: string }, code: string, client: ClientInfo) {
     this.checkIp(client.ip);
-    const user = await this.adminByIin(iin);
-    await this.otp.verify({ phoneHash: user.phones[0].phoneHash, purpose: 'ADMIN_LOGIN', code, allowDemoCode: user.demoAccount });
+    const user = await this.adminBy(who);
+    await this.otp.verify({
+      phoneHash: user.phones[0].phoneHash,
+      purpose: 'ADMIN_LOGIN',
+      code,
+      allowDemoCode: user.demoAccount,
+    });
     const mfaToken = this.crypto.randomToken(32);
     await this.redis.client.set(`mfa:${this.crypto.sha256(mfaToken)}`, user.id, 'EX', 300);
     if (user.adminMfa?.enabledAt) return { mfaToken, enrollment: null };
@@ -72,7 +87,8 @@ export class AdminAuthService {
       secret = authenticator.generateSecret();
       await this.prisma.adminMfa.create({ data: { userId: user.id, totpSecretEnc: this.crypto.encrypt(secret) } });
     }
-    return { mfaToken, enrollment: { secret, otpauthUrl: authenticator.keyuri(iin.slice(-4), 'JSO Admin', secret) } };
+    const label = (who.iin ?? who.phone ?? '').slice(-4);
+    return { mfaToken, enrollment: { secret, otpauthUrl: authenticator.keyuri(label, 'JSO Admin', secret) } };
   }
 
   async mfa(mfaToken: string, totp: string, client: ClientInfo, res: Response) {

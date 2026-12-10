@@ -8,7 +8,14 @@ import { useReasonDialog } from '../lib/useReason';
 
 interface MemberRow {
   memberId: string;
-  org: { id: string; name: string; maskedBin: string; directorName: string | null; kind?: string };
+  org: {
+    id: string;
+    name: string;
+    maskedBin: string;
+    directorName: string | null;
+    kind?: string;
+    verificationStatus?: string;
+  };
   user: { id: string; fullName: string };
   role: string;
   status: string;
@@ -186,8 +193,16 @@ function PoaQueue() {
               </Link>
               <div className="text-xs text-slate-500">{m.org.maskedBin}</div>
               {m.org.kind === 'BANK' && <OrgKindBadge kind="BANK" />}
+              {/* Stage 14: a company added without Smart Bridge — approving the document confirms the company too. */}
+              {m.org.verificationStatus === 'PENDING' && (
+                <div className="mt-1">
+                  <Badge tone="yellow">
+                    <span data-testid="org-manual-pending">{t('kyc.company.adminPending')}</span>
+                  </Badge>
+                </div>
+              )}
             </Td>
-            <Td>{m.org.directorName ?? '—'}</Td>
+            <Td>{m.org.directorName ?? (m.role === 'DIRECTOR' ? m.user.fullName : '—')}</Td>
             <Td>
               <Link className="text-brand-700" to={`/users/${m.user.id}`}>
                 {m.user.fullName}

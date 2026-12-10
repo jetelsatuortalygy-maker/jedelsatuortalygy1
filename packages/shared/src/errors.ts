@@ -139,6 +139,14 @@ export const ERROR_CODES = [
   'BANK_HAS_ACTIVE_LOTS',
   'ORG_ALREADY_BANK',
   'ORG_NOT_BANK',
+  // stage 14: sign-in by phone and the анкета («до ТОО», docs/09 §1)
+  'KYC_REQUIRED',
+  'KYC_PENDING',
+  'KYC_ALREADY_VERIFIED',
+  'PASSPORT_ALREADY_REGISTERED',
+  'REGISTRATION_BY_PHONE_ONLY',
+  'ORG_NOT_VERIFIED',
+  'KYC_OWN_DECISION',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

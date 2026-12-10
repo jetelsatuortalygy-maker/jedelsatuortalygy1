@@ -28,8 +28,9 @@ export const envSchema = z
     PII_HMAC_KEY: z.string().min(1).describe('base64 key for HMAC search index'),
     SESSION_SECRET: z.string().min(16),
 
-    // Providers (docs/02). In production simulators are forbidden.
-    IDENTITY_PROVIDER: z.enum(['simulator', 'smartbridge']).default('simulator'),
+    // Providers (docs/02). In production simulators are forbidden. `manual` (stage 14, «до ТОО», docs/09 §0): sign-in by
+    // phone and an анкета checked by an administrator — not a simulator, allowed in production.
+    IDENTITY_PROVIDER: z.enum(['simulator', 'smartbridge', 'manual']).default('simulator'),
     EDS_PROVIDER: z.enum(['simulator', 'ncalayer']).default('simulator'),
     SMS_PROVIDER: z.enum(['simulator', 'mobizon']).default('simulator'),
     PAYMENT_PROVIDER: z.enum(['simulator', 'freedompay']).default('simulator'),

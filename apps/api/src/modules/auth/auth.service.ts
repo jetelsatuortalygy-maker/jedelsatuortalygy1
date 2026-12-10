@@ -1,6 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Response } from 'express';
-import { isValidBin, isValidIin, payoutBlockUntil, type Lang } from '@jso/shared';
+import {
+  isValidBin,
+  isValidIin,
+  normalizeIntlPhone,
+  normalizePhone,
+  payoutBlockUntil,
+  type Lang,
+} from '@jso/shared';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { CryptoService, maskIin, maskPhone } from '../../common/crypto/crypto.service';
@@ -58,6 +67,7 @@ export class AuthService {
     private readonly me: MeService,
     private readonly otp: OtpService,
     @Inject(EDS_PROVIDER) private readonly eds: EdsProvider,
+    @Inject(ENV) private readonly env: Env,
   ) {}
 
   // ─────────── consents ───────────
@@ -74,7 +84,12 @@ export class AuthService {
 
   // ─────────── registration (resident by ИИН) ───────────
 
-  async registerStart(dto: { iin: string; lang: Lang; acceptedDocuments: Array<{ type: string; version: number }> }, client: ClientInfo) {
+  async registerStart(
+    dto: { iin: string; lang: Lang; acceptedDocuments: Array<{ type: string; version: number }> },
+    client: ClientInfo,
+  ) {
+    // «До ТОО» (docs/09 §1.1): without Smart Bridge an account is opened by phone; the ИИН goes into the анкета.
+    if (this.env.IDENTITY_PROVIDER === 'manual') throw new DomainError('REGISTRATION_BY_PHONE_ONLY', 409);
     await this.rate.consume('register', client.ip, 20, 600);
     const consents = await this.checkConsents(dto.acceptedDocuments);
     const iinHash = this.crypto.hash('iin', dto.iin);
@@ -158,6 +173,7 @@ export class AuthService {
           birthDate: result.birthDate ? new Date(result.birthDate) : null,
           isResident: result.isResident,
           verifiedAt: this.clock.now(),
+          kycStatus: 'VERIFIED',
           verificationId: v.id,
         },
       });
@@ -174,6 +190,197 @@ export class AuthService {
     });
     this.sessions.setCookies(res, 'USER', session.token, session.csrf, session.expiresAt);
     return this.me.view(userId, 'PERSON');
+  }
+
+  // ─────────── stage 14: sign-in and registration by phone («до ТОО», docs/09 §1.1–1.2) ───────────
+
+  /** A Kazakhstan number, or an international one when `auth.allowForeignPhones` is on (A36). */
+  private async normalizeLoginPhone(raw: string): Promise<string> {
+    const kz = normalizePhone(raw);
+    if (kz) return kz;
+    const intl = (await this.settings.get('auth')).allowForeignPhones ? normalizeIntlPhone(raw) : null;
+    if (!intl) throw new DomainError('INVALID_PHONE', 400);
+    return intl;
+  }
+
+  /** The account that owns the number as its main phone, if any. */
+  private primaryOwner(phoneHash: string, db: Db = this.prisma) {
+    return db.phone.findFirst({ where: { phoneHash, isPrimary: true }, include: { user: true } });
+  }
+
+  /** Current versions of the registration documents the user has not accepted yet (a new offer version, D22). */
+  private async missingConsents(
+    userId: string | null,
+    db: Db = this.prisma,
+  ): Promise<Array<{ type: LegalType; version: number }>> {
+    const out: Array<{ type: LegalType; version: number }> = [];
+    for (const type of REGISTRATION_DOCS) {
+      const version = await this.legal.currentVersion(type, db);
+      const has = userId
+        ? await db.consent.findFirst({ where: { userId, documentType: type, version }, select: { id: true } })
+        : null;
+      if (!has) out.push({ type, version });
+    }
+    return out;
+  }
+
+  /** Same answer and the same work for a known and a new number: the response never tells whether an account exists. */
+  async phoneCode(dto: { phone: string; lang: Lang }, client: ClientInfo) {
+    await this.rate.consume('login-ip', client.ip, 30, 600);
+    const phone = await this.normalizeLoginPhone(dto.phone);
+    await this.rate.consume('login-id', this.crypto.sha256(phone), 10, 600);
+    const phoneHash = this.crypto.hash('phone', phone);
+    const owner = await this.primaryOwner(phoneHash);
+    // A banned number, or the number of a banned person (ИИН / passport / ЭЦП), gets the ban screen (A39).
+    await this.sanctions.assertNotBanned(
+      owner ? await this.sanctions.personSubjects(owner.userId) : [{ type: 'PHONE', hash: phoneHash }],
+    );
+    const lang = (owner?.user.lang as Lang | undefined) ?? dto.lang;
+    const site = new URL(this.env.PUBLIC_WEB_URL).host;
+    const r = await this.tx.run((db) =>
+      this.otp.issue(db, {
+        phone,
+        phoneHash,
+        purpose: 'LOGIN',
+        lang,
+        textKey: 'sms.OTP_PHONE_LOGIN',
+        vars: { site },
+      }),
+    );
+    return { maskedPhone: maskPhone(phone), ...r };
+  }
+
+  /**
+   * Code OK → sign in, or open an account for a new number. Entering the code accepts the offer, the personal-data
+   * consent and the privacy policy shown under the field (D22): the consents keep the code id, masked phone, IP and
+   * browser as the proof. A new version of a document is accepted the same way at the next sign-in.
+   */
+  async phoneVerify(
+    dto: {
+      phone: string;
+      code: string;
+      lang: Lang;
+      acceptedDocuments?: Array<{ type: string; version: number }>;
+      fingerprint?: string;
+    },
+    client: ClientInfo,
+    res: Response,
+  ) {
+    await this.rate.consume('login-ip', client.ip, 30, 600);
+    const phone = await this.normalizeLoginPhone(dto.phone);
+    const phoneHash = this.crypto.hash('phone', phone);
+    const owner = await this.primaryOwner(phoneHash);
+    await this.sanctions.assertNotBanned(
+      owner ? await this.sanctions.personSubjects(owner.userId) : [{ type: 'PHONE', hash: phoneHash }],
+    );
+    // Documents are checked before the code is spent, so a missing consent costs the person no new SMS.
+    const needed = await this.missingConsents(owner?.userId ?? null);
+    const accepted = dto.acceptedDocuments ?? [];
+    const notAccepted = needed.filter(
+      (d) => !accepted.some((a) => a.type === d.type && a.version === d.version),
+    );
+    if (notAccepted.length)
+      throw new DomainError('CONSENT_REQUIRED', 400, {
+        type: notAccepted[0].type,
+        version: notAccepted[0].version,
+        documents: notAccepted,
+      });
+    const { otpId } = await this.otp.verify({
+      phoneHash,
+      purpose: 'LOGIN',
+      code: dto.code,
+      allowDemoCode: owner?.user.demoAccount ?? false,
+    });
+    const proof = {
+      method: 'SMS_CODE',
+      otpCodeId: otpId,
+      phoneMasked: maskPhone(phone),
+      ip: client.ip,
+      userAgent: client.userAgent?.slice(0, 300) ?? null,
+    };
+
+    const result = await this.tx.run(async (db) => {
+      // Two identical requests for a new number at once: the lock on the number lets exactly one open the account.
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`phone:${phoneHash}`}))`;
+      const existing = await this.primaryOwner(phoneHash, db);
+      if (existing) {
+        const missing = await this.missingConsents(existing.userId, db);
+        if (missing.length) {
+          await db.consent.createMany({
+            data: missing.map((d) => ({
+              userId: existing.userId,
+              documentType: d.type,
+              version: d.version,
+              lang: dto.lang,
+              ...proof,
+            })),
+          });
+          await this.audit.record(db, {
+            actorUserId: existing.userId,
+            action: 'CONSENTS_ACCEPTED_BY_SMS',
+            targetType: 'user',
+            targetId: existing.userId,
+            ip: client.ip,
+            data: { documents: missing },
+          });
+        }
+        return { userId: existing.userId, isNew: false as const };
+      }
+      const user = await db.user.create({ data: { lang: dto.lang } });
+      await db.phone.create({
+        data: {
+          userId: user.id,
+          phoneEnc: this.crypto.encrypt(phone),
+          phoneHash,
+          verifiedAt: this.clock.now(),
+        },
+      });
+      await db.consent.createMany({
+        data: needed.map((d) => ({
+          userId: user.id,
+          documentType: d.type,
+          version: d.version,
+          lang: dto.lang,
+          ...proof,
+        })),
+      });
+      if (dto.fingerprint)
+        await db.knownDevice.create({
+          data: { userId: user.id, fingerprintHash: this.crypto.sha256(dto.fingerprint) },
+        });
+      await this.audit.record(db, {
+        actorUserId: user.id,
+        actingSubject: 'PERSON',
+        action: 'USER_REGISTERED',
+        targetType: 'user',
+        targetId: user.id,
+        ip: client.ip,
+        data: { method: 'PHONE', phone: maskPhone(phone), documents: needed },
+      });
+      const session = await this.sessions.create(db, {
+        userId: user.id,
+        kind: 'USER',
+        actingSubject: 'PERSON',
+        fingerprint: dto.fingerprint,
+        ip: client.ip,
+        userAgent: client.userAgent,
+      });
+      return { userId: user.id, isNew: true as const, session };
+    });
+    if (result.isNew) {
+      this.sessions.setCookies(
+        res,
+        'USER',
+        result.session.token,
+        result.session.csrf,
+        result.session.expiresAt,
+      );
+      return { ...(await this.me.view(result.userId, 'PERSON')), isNew: true };
+    }
+    return {
+      ...(await this.startSession(result.userId, 'PERSON', dto.fingerprint, client, res, 'LOGIN_PHONE')),
+      isNew: false,
+    };
   }
 
   // ─────────── login by ИИН / БИН + SMS ───────────
@@ -345,7 +552,14 @@ export class AuthService {
       if (await db.phone.findFirst({ where: { phoneHash, isPrimary: true } })) throw new DomainError('PHONE_ALREADY_USED', 409);
       const user = await db.user.create({ data: { lang: dto.lang } });
       await db.personProfile.create({
-        data: { userId: user.id, certSubjectHash: certHash, fullName: reg.fullName, isResident: false, verifiedAt: this.clock.now() },
+        data: {
+          userId: user.id,
+          certSubjectHash: certHash,
+          fullName: reg.fullName,
+          isResident: false,
+          verifiedAt: this.clock.now(),
+          kycStatus: 'VERIFIED',
+        },
       });
       await db.identityVerification.create({
         data: {

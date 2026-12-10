@@ -16,6 +16,7 @@ import {
 import { api } from '../lib/api';
 import { safeNext, useSetMe } from '../lib/auth';
 import { EdsLogin } from './EdsLogin';
+import { PhoneLogin, useManualIdentity } from './PhoneLogin';
 
 export function useResendTimer(): [number, () => void] {
   const [left, setLeft] = useState(0);
@@ -32,6 +33,16 @@ export function LoginPage() {
   const [params] = useSearchParams();
   const [tab, setTab] = useState<'sms' | 'eds'>(params.get('tab') === 'eds' ? 'eds' : 'sms');
   const next = safeNext(params.get('next'));
+  // «До ТОО» (stage 14): one phone screen for signing in and opening an account; ИИН and ЭЦП are hidden.
+  if (useManualIdentity())
+    return (
+      <div className="mx-auto max-w-md space-y-4">
+        <h1 className="text-2xl font-semibold">{t('kyc.login.title')}</h1>
+        <Card>
+          <PhoneLogin next={next} mode="login" />
+        </Card>
+      </div>
+    );
   return (
     <div className="mx-auto max-w-md space-y-4">
       <h1 className="text-2xl font-semibold">{t('auth.login.title')}</h1>

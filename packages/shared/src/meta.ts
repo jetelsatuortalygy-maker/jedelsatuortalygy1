@@ -13,5 +13,9 @@ export const metaSchema = z.object({
   serverTime: z.string(),
   langs: z.array(langSchema),
   demoTimeScale: z.number(),
+  /** Stage 14 («до ТОО»): `manual` = phone sign-in and an анкета checked by an admin; `provider` = Smart Bridge / ЭЦП. */
+  identity: z.enum(['manual', 'provider']),
+  /** Stage 15: `manual` = transfer by requisites with a receipt; `card` = card payment through the provider. */
+  payments: z.enum(['manual', 'card']),
 });
 export type Meta = z.infer<typeof metaSchema>;

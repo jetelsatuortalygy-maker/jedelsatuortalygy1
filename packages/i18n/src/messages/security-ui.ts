@@ -262,6 +262,18 @@ export const security = {
         en: 'The restriction applies to your network address (IP).',
         zh: '该限制适用于您的网络地址（IP）。',
       },
+      PHONE: {
+        ru: 'Ограничение действует для вашего номера телефона.',
+        kk: 'Шектеу сіздің телефон нөміріңізге қолданылады.',
+        en: 'The restriction applies to your phone number.',
+        zh: '该限制适用于您的手机号码。',
+      },
+      PASSPORT: {
+        ru: 'Ограничение действует для вашего профиля (по номеру паспорта).',
+        kk: 'Шектеу сіздің профиліңізге (паспорт нөмірі бойынша) қолданылады.',
+        en: 'The restriction applies to your profile (by passport number).',
+        zh: '该限制适用于您的账户（按护照号码）。',
+      },
     },
     reason: { ru: 'Основание', kk: 'Негіздеме', en: 'Grounds', zh: '依据' },
     until: { ru: 'Действует до', kk: 'Қолданылу мерзімі', en: 'Valid until', zh: '有效期至' },

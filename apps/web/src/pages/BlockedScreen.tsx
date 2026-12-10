@@ -16,7 +16,11 @@ export function BlockedScreen({ blocked }: { blocked: Blocked }) {
       <Card>
         <div className="text-4xl">⛔</div>
         <h1 className="mt-2 text-xl font-bold text-slate-900">{t('security.blocked.title')}</h1>
-        <p className="mt-2 text-sm text-slate-600">{t(`security.blocked.subject.${['IIN', 'BIN', 'IP', 'EDS'].includes(blocked.subjectType) ? blocked.subjectType : 'IIN'}`)}</p>
+        <p className="mt-2 text-sm text-slate-600">
+          {t(
+            `security.blocked.subject.${['IIN', 'BIN', 'IP', 'EDS', 'PHONE', 'PASSPORT'].includes(blocked.subjectType) ? blocked.subjectType : 'IIN'}`,
+          )}
+        </p>
         <dl className="mt-4 space-y-2 text-sm">
           <div>
             <dt className="text-slate-500">{t('security.blocked.reason')}</dt>

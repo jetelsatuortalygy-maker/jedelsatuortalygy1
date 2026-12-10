@@ -6,6 +6,7 @@ import { PrismaService } from '../common/db/prisma.service';
 import { IDENTITY_PROVIDER } from './identity/identity.port';
 import { IdentitySimulator } from './identity/identity.simulator';
 import { SmartBridgeIdentityProvider } from './identity/identity.smartbridge';
+import { ManualIdentityProvider } from './identity/identity.manual';
 import { SMS_PROVIDER } from './sms/sms.port';
 import { SmsSimulator } from './sms/sms.simulator';
 import { MobizonSmsProvider } from './sms/sms.mobizon';
@@ -31,7 +32,9 @@ import { FreedomPayProvider } from './payments/payment.freedompay';
       useFactory: (env: Env) =>
         env.IDENTITY_PROVIDER === 'smartbridge'
           ? new SmartBridgeIdentityProvider(env.SMARTBRIDGE_BASE_URL ?? '', env.SMARTBRIDGE_TOKEN ?? '')
-          : new IdentitySimulator(env.NODE_ENV === 'test' ? 0 : 2000),
+          : env.IDENTITY_PROVIDER === 'manual'
+            ? new ManualIdentityProvider()
+            : new IdentitySimulator(env.NODE_ENV === 'test' ? 0 : 2000),
     },
     {
       provide: SMS_PROVIDER,

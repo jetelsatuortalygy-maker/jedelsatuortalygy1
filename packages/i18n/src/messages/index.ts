@@ -16,14 +16,15 @@ import { fee } from './listing-fee';
 import { bank } from './bank';
 import { security } from './security-ui';
 import { securityErrors, securityNotifications, securitySms } from './security';
+import { kyc, kycErrors, kycNotifications, kycSms } from './kyc';
 
 export const messages = {
   common,
-  errors: { ...errors, ...securityErrors },
+  errors: { ...errors, ...securityErrors, ...kycErrors },
   admin,
   web,
-  notifications: { ...notifications, ...securityNotifications },
-  sms: { ...sms, ...securitySms },
+  notifications: { ...notifications, ...securityNotifications, ...kycNotifications },
+  sms: { ...sms, ...securitySms, ...kycSms },
   auth,
   lots,
   assets,
@@ -34,5 +35,6 @@ export const messages = {
   fee,
   bank,
   security,
+  kyc,
   ds,
 } satisfies MessageTree;

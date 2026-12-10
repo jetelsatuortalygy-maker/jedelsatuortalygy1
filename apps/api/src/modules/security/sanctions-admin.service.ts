@@ -5,14 +5,15 @@ import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
 import { ClockService } from '../../common/clock/clock.service';
-import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
+import { CryptoService, maskIin, maskPhone } from '../../common/crypto/crypto.service';
+import { maskPassport } from '../identity/kyc.service';
 import { RealtimeService } from '../../common/realtime/realtime.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { SanctionsService } from '../sanctions/sanctions.service';
 import { ApprovalsService } from './approvals.service';
 
 interface Subject {
-  type: 'IIN' | 'BIN' | 'IP' | 'EDS';
+  type: 'IIN' | 'BIN' | 'IP' | 'EDS' | 'PASSPORT' | 'PHONE';
   hash: string;
   /** Users whose sessions die with the ban. */
   userIds: string[];
@@ -61,10 +62,17 @@ export class SanctionsAdminService implements OnModuleInit {
       return { type: 'BIN', hash: org.binHash, userIds: org.members.map((m) => m.userId) };
     }
     const person = await db.personProfile.findUnique({ where: { userId: dto.userId } });
-    if (!person) throw new DomainError('NOT_FOUND', 404);
-    // Non-residents have no ИИН: they are banned by the certificate of their ЭЦП.
+    if (!person) {
+      // Stage 14: an account with only a phone (no анкета yet) is banned by its main number (A39).
+      const phone = await db.phone.findFirst({ where: { userId: dto.userId, isPrimary: true } });
+      if (!phone) throw new DomainError('NOT_FOUND', 404);
+      return { type: 'PHONE', hash: phone.phoneHash, userIds: [phone.userId] };
+    }
+    // Non-residents have no ИИН: they are banned by the certificate of their ЭЦП, or (stage 14) by their passport.
     if (person.iinHash) return { type: 'IIN', hash: person.iinHash, userIds: [person.userId] };
-    if (person.certSubjectHash) return { type: 'EDS', hash: person.certSubjectHash, userIds: [person.userId] };
+    if (person.certSubjectHash)
+      return { type: 'EDS', hash: person.certSubjectHash, userIds: [person.userId] };
+    if (person.passportHash) return { type: 'PASSPORT', hash: person.passportHash, userIds: [person.userId] };
     throw new DomainError('NOT_FOUND', 404);
   }
 
@@ -155,10 +163,15 @@ export class SanctionsAdminService implements OnModuleInit {
   /** Who stands behind a hash, for the admin's eyes: a name and a masked number, never the full ИИН. */
   private async describe(subjects: Array<{ type: string; hash: string }>) {
     const by = (t: string) => [...new Set(subjects.filter((s) => s.type === t).map((s) => s.hash))];
-    const [people, certs, orgs] = await Promise.all([
+    const [people, certs, orgs, passports, phones] = await Promise.all([
       this.prisma.personProfile.findMany({ where: { iinHash: { in: by('IIN') } } }),
       this.prisma.personProfile.findMany({ where: { certSubjectHash: { in: by('EDS') } } }),
       this.prisma.organization.findMany({ where: { binHash: { in: by('BIN') } } }),
+      this.prisma.personProfile.findMany({ where: { passportHash: { in: by('PASSPORT') } } }),
+      this.prisma.phone.findMany({
+        where: { phoneHash: { in: by('PHONE') } },
+        include: { user: { include: { person: { select: { fullName: true } } } } },
+      }),
     ]);
     return (type: string, hash: string): { label: string; masked: string | null; userId: string | null; orgId: string | null } => {
       if (type === 'IP') return { label: hash, masked: null, userId: null, orgId: null };
@@ -166,8 +179,34 @@ export class SanctionsAdminService implements OnModuleInit {
         const o = orgs.find((x) => x.binHash === hash);
         return { label: o?.name ?? '', masked: o ? maskIin(this.crypto.decrypt(o.binEnc)) : null, userId: null, orgId: o?.id ?? null };
       }
-      const p = type === 'IIN' ? people.find((x) => x.iinHash === hash) : certs.find((x) => x.certSubjectHash === hash);
-      return { label: p?.fullName ?? '', masked: p?.iinEnc ? maskIin(this.crypto.decrypt(p.iinEnc)) : null, userId: p?.userId ?? null, orgId: null };
+      if (type === 'PHONE') {
+        const ph = phones.find((x) => x.phoneHash === hash);
+        return {
+          label: ph?.user.person?.fullName ?? '',
+          masked: ph ? maskPhone(this.crypto.decrypt(ph.phoneEnc)) : null,
+          userId: ph?.userId ?? null,
+          orgId: null,
+        };
+      }
+      if (type === 'PASSPORT') {
+        const pp = passports.find((x) => x.passportHash === hash);
+        return {
+          label: pp?.fullName ?? '',
+          masked: pp?.passportEnc ? maskPassport(this.crypto.decrypt(pp.passportEnc)) : null,
+          userId: pp?.userId ?? null,
+          orgId: null,
+        };
+      }
+      const p =
+        type === 'IIN'
+          ? people.find((x) => x.iinHash === hash)
+          : certs.find((x) => x.certSubjectHash === hash);
+      return {
+        label: p?.fullName ?? '',
+        masked: p?.iinEnc ? maskIin(this.crypto.decrypt(p.iinEnc)) : null,
+        userId: p?.userId ?? null,
+        orgId: null,
+      };
     };
   }
 

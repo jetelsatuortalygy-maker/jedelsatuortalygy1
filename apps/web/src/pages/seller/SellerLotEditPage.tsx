@@ -38,6 +38,7 @@ import {
   type SaleBasis,
 } from '@jso/shared';
 import { api } from '../../lib/api';
+import { KycNotice, useKycAllows } from '../cabinet/KycCard';
 import { useMe } from '../../lib/auth';
 import type { FileRef, PublicRules, SellerLot } from '../../lib/types';
 import { lotTone } from './SellerLotsPage';
@@ -105,6 +106,8 @@ export function SellerLotEditPage() {
   const errText = useErrorText();
   const nav = useNavigate();
   const qc = useQueryClient();
+  // Stage 14: sending a lot to moderation needs a verified анкета.
+  const canSubmitKyc = useKycAllows('SUBMIT_LOT');
   const lot = useQuery({
     queryKey: ['seller-lot', id],
     queryFn: () => api.get<SellerLot>(`/seller/lots/${id}`),
@@ -445,9 +448,13 @@ export function SellerLotEditPage() {
                     {t('assets.ui.readyToSubmit')}
                   </p>
                 )}
+                <div className="mb-3 empty:hidden">
+                  <KycNotice action="SUBMIT_LOT" />
+                </div>
                 <Button
                   className="w-full"
                   loading={busy}
+                  disabled={!canSubmitKyc}
                   onClick={() => void submit()}
                   data-testid="lot-submit"
                 >
