@@ -55,3 +55,21 @@ export function normalizePhone(raw: string): string | null {
   if (!/^7[67]\d{9}$/.test(d)) return null;
   return `+${d}`;
 }
+
+/**
+ * Any international mobile number in E.164 (`+` and 8–15 digits), for non-residents in the «до ТОО» mode when the
+ * setting `auth.allowForeignPhones` is on. Kazakhstan numbers still go through `normalizePhone` first.
+ */
+export function normalizeIntlPhone(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('+')) return null;
+  const d = trimmed.slice(1).replace(/[\s()-]/g, '');
+  if (!/^[1-9]\d{7,14}$/.test(d)) return null;
+  return `+${d}`;
+}
+
+/** Passport number of a non-resident: letters and digits only, upper case, 5–20 characters. */
+export function normalizePassportNo(raw: string): string | null {
+  const v = raw.replace(/[\s-]/g, '').toUpperCase();
+  return /^[A-Z0-9]{5,20}$/.test(v) ? v : null;
+}

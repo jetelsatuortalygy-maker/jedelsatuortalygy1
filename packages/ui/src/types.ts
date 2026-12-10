@@ -11,6 +11,8 @@ export interface MeView {
   frozenReason: string | null;
   actingSubject: string;
   demoAccount: boolean;
+  /** Stage 14 («до ТОО»): NONE (phone only) → PENDING → VERIFIED | REJECTED. */
+  kycStatus?: 'NONE' | 'PENDING' | 'VERIFIED' | 'REJECTED';
   organizations: Array<{
     id: string;
     name: string;
@@ -22,6 +24,8 @@ export interface MeView {
     /** Stage 12: BANK — accredited by an administrator; `bankRequested` — added as a bank, waits for it. */
     kind?: 'COMPANY' | 'BANK';
     bankRequested?: boolean;
+    /** Stage 14: a company added without Smart Bridge waits for the administrator (PENDING). */
+    verificationStatus?: string;
   }>;
 }
 
