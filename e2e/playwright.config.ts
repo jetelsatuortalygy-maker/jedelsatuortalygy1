@@ -36,7 +36,7 @@ const manualApiEnv = {
   PUBLIC_WEB_URL: 'http://localhost:4175',
   PUBLIC_ADMIN_URL: 'http://localhost:4176',
 } as Record<string, string>;
-const PHONE_AUTH = /(phone-auth|manual-pay)\.spec\.ts/;
+const PHONE_AUTH = /(phone-auth|manual-pay|pre-too)\.spec\.ts/;
 
 /** Set to test a deployed stand instead of the locally started apps (docs/ops/acceptance.md). */
 const STAND = process.env.E2E_WEB_URL;
