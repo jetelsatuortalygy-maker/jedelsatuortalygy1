@@ -178,7 +178,7 @@ describe('requisites of the recipient', () => {
     iinBin: '160540000128',
     bank: 'АО «Банк»',
     iban: 'KZ86 125K ZT50 0410 0100',
-    bik: 'caspkzka',
+    bik: 'testkzka',
     kbe: '17',
     purposeTemplate: 'Аванс, код {code}',
   };
@@ -191,7 +191,7 @@ describe('requisites of the recipient', () => {
   it('IBAN is checked and normalised', () => {
     const r = paymentRequisitesSchema.parse(ok);
     expect(r.iban).toBe('KZ86125KZT5004100100');
-    expect(r.bik).toBe('CASPKZKA');
+    expect(r.bik).toBe('TESTKZKA');
     expect(paymentRequisitesSchema.safeParse({ ...ok, iban: 'KZ00125KZT5004100100' }).success).toBe(false);
     expect(paymentRequisitesSchema.safeParse({ ...ok, iinBin: '12345' }).success).toBe(false);
   });
