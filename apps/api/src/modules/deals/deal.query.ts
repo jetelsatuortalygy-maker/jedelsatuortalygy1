@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { BackupOffer, Deal, ListingFee } from '@prisma/client';
-import { dealFee, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type AssetCategory, type DealStatus, type SaleBasis } from '@jso/shared';
+import { dealFee, sellerSettlementView, settleFee, tengeToTiyn, DEAL_CLOSED, DEAL_CONTACTS_OPEN, DEAL_STATUSES, type AssetCategory, type DealStatus, type SaleBasis } from '@jso/shared';
 import { PrismaService } from '../../common/db/prisma.service';
 import { ClockService } from '../../common/clock/clock.service';
+import { SettingsService } from '../../common/settings/settings.service';
+import { defaultNotaryOf } from '../legal/legal.service';
 import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { titleOf } from '../wallet/participation.service';
@@ -24,7 +26,21 @@ export class DealQuery {
     private readonly clock: ClockService,
     private readonly crypto: CryptoService,
     private readonly deals: DealService,
+    private readonly settings: SettingsService,
   ) {}
+
+  /**
+   * The default notary and the deal term (docs/09 §3.6): the winner sees them from the moment the deal exists; the
+   * exact meeting (possibly another notary) is set by an admin later.
+   */
+  private async notaryInfo(d: { sellerRespondedAt: Date | null; notaryDeadlineAt: Date | null }) {
+    const [notary, deadlines] = await Promise.all([defaultNotaryOf(this.prisma), this.settings.get('deadlines')]);
+    // Once the seller agreed, the term is the one this deal got (a later change of the setting does not touch it).
+    // Almaty has no daylight saving, so whole days are exact; a time-scaled demo falls back to the setting.
+    const own =
+      d.sellerRespondedAt && d.notaryDeadlineAt ? Math.round((d.notaryDeadlineAt.getTime() - d.sellerRespondedAt.getTime()) / 86_400_000) : 0;
+    return { defaultNotary: notary, notaryDays: own >= 1 ? own : deadlines.notaryDays };
+  }
 
   private async lotInfo(lotIds: string[], lang: string) {
     const lots = await this.prisma.lot.findMany({ where: { id: { in: lotIds } }, include: { translations: true } });
@@ -87,6 +103,11 @@ export class DealQuery {
       /** The seller refused or kept silent: the entry fee was kept; the winner got this part of it. */
       listingFeeForfeitedTiyn: sellerSide && forfeited ? forfeited.amountTiyn : null,
       compensationTiyn: forfeited && (viewer === 'ADMIN' || (viewer === 'BUYER' && forfeited.compensationUserId === d.buyerUserId)) ? forfeited.compensationTiyn : null,
+      /**
+       * «Гарантийный взнос + аванс покупателя − комиссия = к выплате / к доплате у нотариуса» (docs/09 §3.4), the same
+       * numbers the ledger will post. The seller's side only; null until the winner's advance is with the deal.
+       */
+      settlement: sellerSide && deposit && !forfeited ? sellerSettlementView(s) : null,
     };
   }
 
@@ -163,6 +184,7 @@ export class DealQuery {
       role,
       serverTime: this.clock.now(),
       money: this.money(d, info?.feeBp ?? 500, await this.listingFee(d), role),
+      ...(await this.notaryInfo(d)),
       counterparty: open ? (role === 'SELLER' ? await this.contact(d.buyerUserId, part?.actingOrgId ?? null) : await this.contact(d.sellerUserId, d.sellerOrgId)) : null,
       sellerFrozen: role === 'SELLER' && seller?.status === 'FROZEN',
       penalty: penalty ? { percent: penalty.percent, amountTiyn: penalty.amountTiyn, toSellerTiyn: role === 'SELLER' ? penalty.toSellerTiyn : null, refundTiyn: role === 'BUYER' ? penalty.refundTiyn : null } : null,
@@ -192,7 +214,8 @@ export class DealQuery {
     });
     const info = await this.lotInfo([...new Set(deals.map((d) => d.lotId))], lang);
     const people = await this.people([...new Set(deals.flatMap((d) => [d.buyerUserId, d.sellerUserId]))]);
-    const tasks = await this.prisma.adminTask.findMany({ where: { status: 'OPEN' }, orderBy: { createdAt: 'asc' }, take: 200 });
+    // Receipts to check have their own queue («Деньги → Чеки», stage 15); overdue ones stay here as alerts.
+    const tasks = await this.prisma.adminTask.findMany({ where: { status: 'OPEN', type: { not: 'RECEIPT_TO_REVIEW' } }, orderBy: { createdAt: 'asc' }, take: 200 });
     const pending = await this.prisma.approval.findMany({ where: { status: 'PENDING', actionType: 'PENALTY', refType: 'deal' }, select: { refId: true } });
     const pendingIds = new Set(pending.map((p) => p.refId));
     const offers = await this.prisma.backupOffer.findMany({ where: { status: 'SENT' }, select: { dealIdPrev: true, expiresAt: true } });
@@ -238,6 +261,7 @@ export class DealQuery {
       ...this.base(d, info),
       serverTime: this.clock.now(),
       money: this.money(d, info?.feeBp ?? 500, await this.listingFee(d), 'ADMIN'),
+      ...(await this.notaryInfo(d)),
       buyer: { ...people.get(d.buyerUserId), pseudonymNo: part?.pseudonymNo ?? null, participationStatus: part?.status ?? null },
       seller: { ...people.get(d.sellerUserId), company: org?.name ?? null },
       buyerRefusedAt: d.buyerRefusedAt,

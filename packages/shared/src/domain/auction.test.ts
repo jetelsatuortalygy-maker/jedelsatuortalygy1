@@ -8,13 +8,16 @@ import {
   evaluateDutchFix,
   nextAmount,
   pickWinners,
+  postponedSchedule,
   protocolNumber,
+  type PostponeSource,
   resumeTimers,
   startDecision,
   type AuctionState,
   type Bidder,
 } from './auction';
-import type { DutchSchedule } from './dutch';
+import { dutchPriceAt, type DutchSchedule } from './dutch';
+import { auctionMachine } from './lot';
 
 const T0 = new Date('2026-12-10T10:00:00.000Z');
 const at = (s: number) => new Date(T0.getTime() + s * 1000);
@@ -252,5 +255,118 @@ describe('pickWinners', () => {
 describe('protocolNumber', () => {
   it('pads the running number', () => {
     expect(protocolNumber(2026, 42)).toBe('JSO-2026-000042');
+  });
+});
+
+describe('no quorum: postponement (docs/09 §3.7, AT53–AT54)', () => {
+  const policy = { action: 'POSTPONE' as const, postponedCount: 0, maxPostpones: 3 };
+
+  it('quorum → READY whatever the policy', () => {
+    expect(closeBookDecision(5, 5, policy)).toBe('READY');
+    expect(closeBookDecision(5, 5, { ...policy, postponedCount: 3 })).toBe('READY');
+  });
+
+  it('no quorum → postponed while postponements are left, then cancelled', () => {
+    expect(closeBookDecision(4, 5, policy)).toBe('POSTPONE');
+    expect(closeBookDecision(0, 5, { ...policy, postponedCount: 2 })).toBe('POSTPONE');
+    expect(closeBookDecision(4, 5, { ...policy, postponedCount: 3 })).toBe('NO_QUORUM');
+    expect(closeBookDecision(4, 5, { ...policy, maxPostpones: 0 })).toBe('NO_QUORUM');
+  });
+
+  it('auctions published before stage 16 (CANCEL, no policy) are cancelled as before', () => {
+    expect(closeBookDecision(4, 5, { ...policy, action: 'CANCEL' })).toBe('NO_QUORUM');
+    expect(closeBookDecision(4, 5)).toBe('NO_QUORUM');
+  });
+});
+
+describe('postponedSchedule', () => {
+  // Almaty is UTC+5: the stop at 18:00, the session at 15:00 next day, first-bid window 30 min.
+  const almaty = (iso: string) => new Date(`${iso}+05:00`);
+  const row: PostponeSource = {
+    status: 'DUTCH',
+    startsAt: almaty('2026-12-12T15:00:00'),
+    firstBidDeadlineAt: almaty('2026-12-12T15:30:00'),
+    admissionClosesAt: almaty('2026-12-11T18:00:00'),
+    basePriceTenge: 30_000_000n,
+    startPriceTenge: 15_900_000n,
+    dutchSteps: 47,
+    dutchStartsAt: almaty('2026-12-10T18:00:00'),
+    dutchFrozenAt: null,
+    dutchFrozenLevel: null,
+  };
+  const plan = (a: PostponeSource, by: Parameters<typeof postponedSchedule>[1], now: Date) => {
+    const r = postponedSchedule(a, by, now);
+    if (!r.ok) throw new Error(r.code);
+    return r.plan;
+  };
+
+  it('+7 calendar days at the same Almaty time; the gaps stay; the descent freezes at the bottom', () => {
+    const p = plan(row, { days: 7 }, row.admissionClosesAt);
+    expect(p.admissionClosesAt).toEqual(almaty('2026-12-18T18:00:00'));
+    expect(p.startsAt).toEqual(almaty('2026-12-19T15:00:00'));
+    expect(p.firstBidDeadlineAt).toEqual(almaty('2026-12-19T15:30:00'));
+    expect(p.status).toBe('DUTCH');
+    expect(p.dutchStartsAt).toEqual(row.dutchStartsAt);
+    expect(p.dutchFrozenAt).toEqual(row.admissionClosesAt);
+    expect(p.dutchFrozenLevel).toBe(47);
+  });
+
+  it('the price does not go up after the postponement — server and screen use the same schedule', () => {
+    const before = dutchPriceAt(dutchScheduleOf(row)!, row.admissionClosesAt, 5300);
+    const p = plan(row, { days: 7 }, new Date(row.admissionClosesAt.getTime() + 5000));
+    const after = dutchScheduleOf({ ...row, ...p })!;
+    for (const t of [row.admissionClosesAt, almaty('2026-12-15T12:00:00'), p.admissionClosesAt]) {
+      expect(dutchPriceAt(after, t, 5300).priceTenge).toBe(before.priceTenge);
+    }
+    expect(before.priceTenge).toBe(15_900_000n);
+  });
+
+  it('a second postponement keeps the freeze and moves only the dates', () => {
+    const first = plan(row, { days: 7 }, row.admissionClosesAt);
+    const second = plan({ ...row, ...first }, { days: 7 }, first.admissionClosesAt);
+    expect(second.admissionClosesAt).toEqual(almaty('2026-12-25T18:00:00'));
+    expect(second.dutchFrozenAt).toEqual(first.dutchFrozenAt);
+    expect(second.dutchFrozenLevel).toBe(47);
+  });
+
+  it('an admin postponement in the middle of the descent freezes the level of «now»', () => {
+    const now = almaty('2026-12-11T06:00:00'); // half of the descent
+    const p = plan(row, { startsAt: almaty('2026-12-20T15:00:00') }, now);
+    expect(p.startsAt).toEqual(almaty('2026-12-20T15:00:00'));
+    expect(p.admissionClosesAt).toEqual(almaty('2026-12-19T18:00:00'));
+    expect(p.firstBidDeadlineAt).toEqual(almaty('2026-12-20T15:30:00'));
+    expect(p.dutchFrozenAt).toEqual(now);
+    expect(p.dutchFrozenLevel).toBe(dutchPriceAt(dutchScheduleOf(row)!, now, 5300).level);
+    expect(p.dutchFrozenLevel).toBe(24);
+  });
+
+  it('a descent that has not begun moves with the dates; an auction without a descent stays SCHEDULED', () => {
+    const early = almaty('2026-12-10T12:00:00');
+    const p = plan({ ...row, status: 'SCHEDULED' }, { days: 3 }, early);
+    expect(p.status).toBe('SCHEDULED');
+    expect(p.dutchStartsAt).toEqual(almaty('2026-12-13T18:00:00'));
+    expect(p.dutchFrozenAt).toBeNull();
+    const plain = plan({ ...row, status: 'SCHEDULED', dutchStartsAt: null, dutchSteps: null }, { days: 7 }, row.admissionClosesAt);
+    expect(plain).toMatchObject({ status: 'SCHEDULED', dutchStartsAt: null, dutchFrozenAt: null, dutchFrozenLevel: null });
+  });
+
+  it('READY (quorum reached, the session ahead) can be postponed by an admin; the machine allows it', () => {
+    const p = plan({ ...row, status: 'READY' }, { days: 1 }, almaty('2026-12-12T10:00:00'));
+    expect(p.status).toBe('DUTCH');
+    expect(p.dutchFrozenLevel).toBe(47);
+    expect(auctionMachine.can('READY', 'DUTCH')).toBe(true);
+    expect(auctionMachine.can('READY', 'SCHEDULED')).toBe(true);
+    expect(auctionMachine.can('DUTCH', 'SCHEDULED')).toBe(false);
+  });
+
+  it('refuses live or final auctions, non-positive shifts and a stop in the past', () => {
+    for (const s of ['WAIT_FIRST_BID', 'ACTIVE', 'PAUSED', 'FINISHED', 'NO_QUORUM', 'WITHDRAWN'] as const) {
+      expect(postponedSchedule({ ...row, status: s }, { days: 7 }, row.admissionClosesAt)).toEqual({ ok: false, code: 'INVALID_STATE_TRANSITION' });
+    }
+    expect(postponedSchedule(row, { days: 0 }, row.admissionClosesAt)).toEqual({ ok: false, code: 'INVALID_SCHEDULE' });
+    expect(postponedSchedule(row, { days: 1.5 }, row.admissionClosesAt)).toEqual({ ok: false, code: 'INVALID_SCHEDULE' });
+    expect(postponedSchedule(row, { startsAt: row.startsAt }, row.admissionClosesAt)).toEqual({ ok: false, code: 'INVALID_SCHEDULE' });
+    // the server was down for more than the postponement: the new stop is already past
+    expect(postponedSchedule(row, { days: 7 }, almaty('2026-12-20T00:00:00'))).toEqual({ ok: false, code: 'INVALID_SCHEDULE' });
   });
 });

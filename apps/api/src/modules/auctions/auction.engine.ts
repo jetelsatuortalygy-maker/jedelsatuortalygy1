@@ -18,7 +18,12 @@ import {
   sellerAnswerDeadline,
   sellerBanDeadline,
   startDecision,
+  nextReceiptDeadline,
+  postponedSchedule,
+  receiptDeadline,
   BUSINESS_TZ,
+  type PostponeBy,
+  type PostponeSource,
   type AssetCategory,
   type SaleBasis,
   type AuctionStatus,
@@ -43,6 +48,7 @@ import { ListingFeeService } from '../wallet/listing-fee.service';
 import { admittedCountOf, bidKind, enqueueAuctionEvent, publicSnapshot, type BidView, type PublicSnapshot } from './auction.snapshot';
 import { publicCardOf } from '../lots/lot-views';
 import { bankNames } from '../organizations/bank';
+import { defaultNotaryOf } from '../legal/legal.service';
 import { assetSummary } from '@jso/i18n';
 
 export const PROTOCOL_PDF_OUTBOX = 'auction.protocol.pdf';
@@ -103,6 +109,9 @@ export interface ProtocolJson {
   dutch?: { startsAt: string; closesAt: string; steps: number; fixedPriceTenge: number | null; fixedByNo: number | null; fixedAt: string | null } | null;
   quorumMin?: number;
   admittedAtClose?: number | null;
+  /** Stage 16 (docs/09 §3.7): how many times the auction was postponed and the start before the first postponement. */
+  postponements?: number;
+  originalStartsAt?: string | null;
   /** Stage 12 (docs/08 §4): the basis of the sale and the bank selling the lot (null for other sellers). */
   saleBasis?: SaleBasis;
   sellerBank?: string | null;
@@ -374,7 +383,8 @@ export class AuctionEngine {
 
   /**
    * The stop of applications (D16): the admitted buyers are counted under the auction lock — an admission racing
-   * with the stop is decided by whichever takes the lock first. Quorum → READY. No quorum → NO_QUORUM: every deposit
+   * with the stop is decided by whichever takes the lock first. Quorum → READY. No quorum and postponements left
+   * (docs/09 §3.7) → the dates move by the auction's own `postpone_days`. Otherwise → NO_QUORUM: every deposit
    * (the fixer's too, A21) and the seller's entry fee go back, the lot is closed and may be listed again.
    * Lock order: auction → lot → fee → participations → accounts.
    */
@@ -384,8 +394,26 @@ export class AuctionEngine {
       const now = this.clock.now();
       if (dueAction(a as Auction & { status: AuctionStatus }, now) !== 'CLOSE_BOOK') return false;
       if (a.lot.status !== 'PUBLISHED') return false;
+      // Payment by requisites (docs/09 §2.3): receipts sent before the stop are still being checked against the bank
+      // statement — wait for them, but no later than `closeBookGraceMinutes` before the start.
+      const { closeBookGraceMinutes } = await this.settings.get('manualPayments', db);
+      if (now.getTime() < a.startsAt.getTime() - closeBookGraceMinutes * 60_000) {
+        const onReview = await db.manualTransfer.count({ where: { status: 'ON_REVIEW', payment: { participation: { auctionId: a.id } } } });
+        if (onReview > 0) return false;
+      }
       const admitted = await db.participation.findMany({ where: { auctionId: a.id, status: 'ADMITTED' }, select: { userId: true }, orderBy: { id: 'asc' } });
-      const decision = closeBookDecision(admitted.length, a.quorumMin);
+      let decision = closeBookDecision(admitted.length, a.quorumMin, {
+        action: a.noQuorumAction === 'POSTPONE' ? 'POSTPONE' : 'CANCEL',
+        postponedCount: a.postponedCount,
+        maxPostpones: a.maxPostpones,
+      });
+      if (decision === 'POSTPONE') {
+        // «До ТОО» (docs/09 §3.7): the dates move, admissions and advances stay, applications are open again.
+        const moved = await this.postponeLocked(db, a, { days: a.postponeDays ?? 7 }, 'NO_QUORUM', { admitted: admitted.length });
+        if (moved) return true;
+        // The server was down for longer than the postponement itself: nothing to move to — cancelled as before.
+        decision = 'NO_QUORUM';
+      }
       auctionMachine.assertTransition(a.status as AuctionStatus, decision);
       const title = titleOf(a.lot.translations);
       const vars = { title, admitted: admitted.length, quorum: a.quorumMin, when: formatAlmaty(a.startsAt) };
@@ -424,6 +452,137 @@ export class AuctionEngine {
       }
       await this.emit(db, 'AUCTION_NO_QUORUM', updated);
       return true;
+    });
+  }
+
+  // ───────────────────────── postponement («до ТОО», docs/09 §3.7) ─────────────────────────
+
+  /**
+   * Moves the dates of an auction whose row lock the caller holds. A descent that began freezes at its level, the
+   * fixed price stays, admissions and advances stay, open receipts get the new deadline. `NO_QUORUM` counts towards
+   * `max_postpones`; an admin's postponement (`ADMIN`) does not. Returns null when the new dates would already be in
+   * the past (only possible after a long outage) — the caller decides what then.
+   */
+  private async postponeLocked(
+    db: Db,
+    a: AuctionWithLot,
+    by: PostponeBy,
+    reason: 'NO_QUORUM' | 'ADMIN',
+    who: { admitted: number; actorUserId?: string | null; note?: string | null; ip?: string | null },
+  ): Promise<Auction | null> {
+    const now = this.clock.now();
+    const r = postponedSchedule(a as unknown as PostponeSource, by, now);
+    if (!r.ok) {
+      if (reason === 'NO_QUORUM') return null;
+      throw new DomainError(r.code === 'INVALID_STATE_TRANSITION' ? 'AUCTION_NOT_POSTPONABLE' : 'INVALID_SCHEDULE', r.code === 'INVALID_STATE_TRANSITION' ? 409 : 400, { status: a.status });
+    }
+    const p = r.plan;
+    if (p.status !== a.status) auctionMachine.assertTransition(a.status as AuctionStatus, p.status);
+    const no = (await db.auctionPostponement.count({ where: { auctionId: a.id } })) + 1;
+    const updated = await db.auction.update({
+      where: { id: a.id },
+      data: {
+        status: p.status,
+        startsAt: p.startsAt,
+        firstBidDeadlineAt: p.firstBidDeadlineAt,
+        admissionClosesAt: p.admissionClosesAt,
+        dutchStartsAt: p.dutchStartsAt,
+        dutchFrozenAt: p.dutchFrozenAt,
+        dutchFrozenLevel: p.dutchFrozenLevel,
+        originalStartsAt: a.originalStartsAt ?? a.startsAt,
+        admittedAtClose: null,
+        ...(reason === 'NO_QUORUM' ? { postponedCount: { increment: 1 } } : {}),
+        version: { increment: 1 },
+      },
+    });
+    await db.auctionPostponement.create({
+      data: {
+        auctionId: a.id,
+        no,
+        reason,
+        fromStartsAt: a.startsAt,
+        toStartsAt: p.startsAt,
+        fromAdmissionClosesAt: a.admissionClosesAt,
+        toAdmissionClosesAt: p.admissionClosesAt,
+        admitted: who.admitted,
+        quorumMin: a.quorumMin,
+        note: who.note ?? null,
+        actorUserId: who.actorUserId ?? null,
+      },
+    });
+    // Receipts for an advance (stage 15) are accepted until the new stop minus the review time.
+    const ms = await this.settings.get('manualPayments', db);
+    const newCap = receiptDeadline(p.admissionClosesAt, ms);
+    const open = await db.manualTransfer.findMany({
+      where: { status: { in: ['AWAITING_RECEIPT', 'REJECTED', 'ON_REVIEW'] }, payment: { participation: { auctionId: a.id } } },
+      select: { id: true, status: true, receiptDeadlineAt: true, auctionDeadlineAt: true },
+    });
+    for (const t of open) {
+      // A deadline cut by the old stop gets a fresh window up to the new cap; an earlier own deadline stays.
+      const capped = !!t.auctionDeadlineAt && t.receiptDeadlineAt.getTime() >= t.auctionDeadlineAt.getTime();
+      const fresh = nextReceiptDeadline(now, ms, newCap);
+      const receiptDeadlineAt = capped && t.status !== 'ON_REVIEW' && fresh > t.receiptDeadlineAt ? fresh : t.receiptDeadlineAt;
+      await db.manualTransfer.update({ where: { id: t.id }, data: { auctionDeadlineAt: newCap, receiptDeadlineAt } });
+    }
+    const postponed = reason === 'NO_QUORUM' ? a.postponedCount + 1 : a.postponedCount;
+    await this.audit.record(db, {
+      actorUserId: who.actorUserId ?? null,
+      action: 'AUCTION_POSTPONED',
+      targetType: 'auction',
+      targetId: a.id,
+      reason: who.note ?? reason,
+      ip: who.ip ?? null,
+      data: {
+        lotId: a.lotId,
+        no,
+        reason,
+        admitted: who.admitted,
+        quorumMin: a.quorumMin,
+        postponedCount: postponed,
+        maxPostpones: a.maxPostpones,
+        from: { startsAt: a.startsAt.toISOString(), admissionClosesAt: a.admissionClosesAt.toISOString() },
+        to: { startsAt: p.startsAt.toISOString(), admissionClosesAt: p.admissionClosesAt.toISOString() },
+        dutchFrozenLevel: p.dutchFrozenLevel,
+        receiptsMoved: open.length,
+      },
+    });
+    const admitted = await db.participation.findMany({ where: { auctionId: a.id, status: 'ADMITTED' }, select: { userId: true } });
+    const vars = {
+      title: titleOf(a.lot.translations),
+      admitted: who.admitted,
+      quorum: a.quorumMin,
+      when: formatAlmaty(p.startsAt),
+      until: formatAlmaty(p.admissionClosesAt),
+      no: postponed,
+      max: a.maxPostpones,
+    };
+    for (const userId of new Set([...admitted.map((x) => x.userId), a.lot.sellerUserId])) {
+      const seller = userId === a.lot.sellerUserId;
+      await this.notifications.notify(db, {
+        userId,
+        type: reason === 'ADMIN' ? (seller ? 'AUCTION_MOVED_SELLER' : 'AUCTION_MOVED') : seller ? 'AUCTION_POSTPONED_SELLER' : 'AUCTION_POSTPONED',
+        vars,
+        lotId: a.lotId,
+        dedupeKey: `auction-postponed:${a.id}:${no}`,
+        sms: true,
+      });
+    }
+    await this.emit(db, 'AUCTION_POSTPONED', updated);
+    return updated;
+  }
+
+  /**
+   * «Перенести торги» by an admin (docs/09 §3.7, S166): before the live session, by a number of days or to a new start;
+   * the reason is required. The same code as the automatic postponement, not counted towards `max_postpones`.
+   */
+  async postponeByAdmin(adminId: string, auctionId: string, input: { days?: number; startsAt?: Date; reason: string }, ip: string | null) {
+    return this.tx.run(async (db) => {
+      const a = await this.lock(db, auctionId);
+      if (a.lot.status !== 'PUBLISHED') throw new DomainError('AUCTION_NOT_POSTPONABLE', 409, { status: a.status });
+      const admitted = await db.participation.count({ where: { auctionId: a.id, status: 'ADMITTED' } });
+      const by: PostponeBy = input.startsAt ? { startsAt: input.startsAt } : { days: input.days ?? 7 };
+      const updated = await this.postponeLocked(db, a, by, 'ADMIN', { admitted, actorUserId: adminId, note: input.reason, ip });
+      return this.snapshotOf(updated as Auction, db);
     });
   }
 
@@ -584,6 +743,8 @@ export class AuctionEngine {
           : null,
         quorumMin: a.quorumMin,
         admittedAtClose: a.admittedAtClose,
+        postponements: await db.auctionPostponement.count({ where: { auctionId: a.id } }),
+        originalStartsAt: a.originalStartsAt ? a.originalStartsAt.toISOString() : null,
         saleBasis: card.saleBasis,
         sellerBank: a.lot.sellerOrgId ? ((await bankNames(db, [a.lot.sellerOrgId])).get(a.lot.sellerOrgId) ?? null) : null,
       };
@@ -611,7 +772,17 @@ export class AuctionEngine {
         targetId: a.id,
         data: { lotId: a.lotId, protocol: number, finalPriceTenge: finalPrice.toString(), winnerParticipationId: winner.participationId, runnerUpParticipationId: runnerUp?.participationId ?? null, dealId: deal.id, bids: bids.length, refunded },
       });
-      await this.notifications.notify(db, { userId: winnerUserId, type: 'AUCTION_WON', vars: { title, price, name: pseudonym(winnerNo) }, lotId: a.lotId, dealId: deal.id, dedupeKey: `auction-won:${a.id}`, sms: true });
+      // The winner learns at once where the deal will be and in what time (docs/09 §3.6); the exact meeting comes later.
+      const notary = await defaultNotaryOf(db);
+      await this.notifications.notify(db, {
+        userId: winnerUserId,
+        type: notary ? 'AUCTION_WON_NOTARY' : 'AUCTION_WON',
+        vars: { title, price, name: pseudonym(winnerNo), days: r.deadlines.notaryDays, notary: notary?.name ?? '', address: notary?.address ?? '' },
+        lotId: a.lotId,
+        dealId: deal.id,
+        dedupeKey: `auction-won:${a.id}`,
+        sms: true,
+      });
       await this.notifications.notify(db, { userId: a.lot.sellerUserId, type: 'AUCTION_SOLD', vars: { title, price, hours: r.deadlines.sellerAnswerHours }, lotId: a.lotId, dealId: deal.id, dedupeKey: `auction-sold:${a.id}`, sms: true });
       await this.outbox.enqueue(db, { type: PROTOCOL_PDF_OUTBOX, payload: { auctionId: a.id }, dedupeKey: `protocol-pdf:${a.id}` });
       await this.emit(db, 'AUCTION_FINISHED', updated);

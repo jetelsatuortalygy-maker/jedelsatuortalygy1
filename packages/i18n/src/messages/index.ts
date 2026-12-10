@@ -17,14 +17,16 @@ import { bank } from './bank';
 import { security } from './security-ui';
 import { securityErrors, securityNotifications, securitySms } from './security';
 import { kyc, kycErrors, kycNotifications, kycSms } from './kyc';
+import { manualPayErrors, manualPayNotifications, manualPaySms, pay } from './manual-pay';
+import { preTooErrors, preTooNotifications, preTooSms, pt } from './pre-too';
 
 export const messages = {
   common,
-  errors: { ...errors, ...securityErrors, ...kycErrors },
+  errors: { ...errors, ...securityErrors, ...kycErrors, ...manualPayErrors, ...preTooErrors },
   admin,
   web,
-  notifications: { ...notifications, ...securityNotifications, ...kycNotifications },
-  sms: { ...sms, ...securitySms, ...kycSms },
+  notifications: { ...notifications, ...securityNotifications, ...kycNotifications, ...manualPayNotifications, ...preTooNotifications },
+  sms: { ...sms, ...securitySms, ...kycSms, ...manualPaySms, ...preTooSms },
   auth,
   lots,
   assets,
@@ -36,5 +38,7 @@ export const messages = {
   bank,
   security,
   kyc,
+  pay,
+  pt,
   ds,
 } satisfies MessageTree;

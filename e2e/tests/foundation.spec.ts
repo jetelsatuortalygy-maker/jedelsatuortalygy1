@@ -23,7 +23,7 @@ test.describe('stage 1: foundation', () => {
     await page.goto('/rules');
     await expect(page.getByTestId('rules-list')).toContainText('53%');
     await expect(page.getByTestId('rules-list')).toContainText('50');
-    await page.getByRole('main').getByRole('link', { name: 'Условия задатка' }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Условия аванса' }).click();
     await expect(page.getByText('[Текст будет предоставлен после регистрации ТОО]')).toBeVisible();
   });
 

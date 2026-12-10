@@ -44,6 +44,7 @@ export function renderProtocolPdf(p: ProtocolJson, operatorName: string): Promis
     row('Шаг / таймер', `+${p.bidStepBp / 100}% / ${p.timerSeconds} с`);
     row('Допущено участников', String(p.participants));
     if (p.quorumMin !== undefined) row('Кворум / допущено на стоп заявок', `${p.quorumMin} / ${p.admittedAtClose ?? p.participants}`);
+    if (p.postponements) row('Переносы торгов', `${p.postponements}${p.originalStartsAt ? `, исходная дата ${formatAlmaty(p.originalStartsAt, true)}` : ''}`);
     row('Победитель', pseudonym(p.winnerNo));
     row('Второе место', p.runnerUpNo ? pseudonym(p.runnerUpNo) : '—');
 

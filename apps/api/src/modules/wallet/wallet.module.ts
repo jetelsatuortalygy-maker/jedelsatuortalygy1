@@ -6,12 +6,15 @@ import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
 import { OutboxRegistry } from '../../common/outbox/outbox.registry';
 import { RedisService } from '../../common/redis/redis.service';
-import { PAYMENT_PROVIDER, type PaymentProvider } from '../../providers/payments/payment.port';
+import { PAYMENT_PROVIDERS, type PaymentProviders } from '../../providers/payments/payment.port';
 import { PaymentSimulator, SIM_WEBHOOK_OUTBOX, type SimWebhook } from '../../providers/payments/payment.simulator';
 import { SanctionsModule } from '../sanctions/sanctions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationService } from '../notifications/notification.service';
 import { LegalModule } from '../legal/legal.module';
+import { ConfirmationsModule } from '../deals/confirmation.service';
+import { ParticipationExitService } from './participation-exit.service';
+import { PaymentTermsService } from './payment-terms.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { ParticipationService } from './participation.service';
 import { PaymentsService } from './payments.service';
@@ -28,7 +31,7 @@ export class WalletJobs implements OnModuleInit, OnApplicationBootstrap, OnModul
 
   constructor(
     @Inject(ENV) private readonly env: Env,
-    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    @Inject(PAYMENT_PROVIDERS) private readonly providers: PaymentProviders,
     private readonly registry: OutboxRegistry,
     private readonly payments: PaymentsService,
     private readonly ledger: LedgerService,
@@ -43,11 +46,13 @@ export class WalletJobs implements OnModuleInit, OnApplicationBootstrap, OnModul
     // Simulated bank notifications travel through the same handler as real ones.
     this.registry.register(SIM_WEBHOOK_OUTBOX, async (p) => {
       const hook = p as SimWebhook;
-      if (this.provider instanceof PaymentSimulator) {
+      // The simulator may no longer be the current provider (a demo stand switched to transfers): its refunds still end.
+      const sim = this.providers.has('simulator') ? this.providers.get('simulator') : null;
+      if (sim instanceof PaymentSimulator) {
         const body = JSON.parse(hook.body) as { kind: string; providerId: string };
-        if (body.kind === 'REFUND') await this.provider.markRefundDone(body.providerId);
+        if (body.kind === 'REFUND') await sim.markRefundDone(body.providerId);
       }
-      await this.payments.handleWebhook(hook.headers, Buffer.from(hook.body), 'simulator');
+      await this.payments.handleWebhook(hook.headers, Buffer.from(hook.body), 'simulator', 'simulator');
     });
   }
 
@@ -98,9 +103,9 @@ export class WalletJobs implements OnModuleInit, OnApplicationBootstrap, OnModul
 
 /** Wallet, deposit payments, admission and refunds (stage 4); the seller's entry fee (stage 10). */
 @Module({
-  imports: [SanctionsModule, NotificationsModule, LegalModule],
+  imports: [SanctionsModule, NotificationsModule, LegalModule, ConfirmationsModule],
   controllers: [ParticipationController, ListingFeeController, WebhooksController, DemoPayController, AdminWalletController],
-  providers: [RefundsService, ParticipationService, ListingFeeService, PaymentsService, WalletService, WalletJobs],
-  exports: [ParticipationService, PaymentsService, RefundsService, ListingFeeService, WalletJobs],
+  providers: [RefundsService, ParticipationService, ParticipationExitService, ListingFeeService, PaymentsService, PaymentTermsService, WalletService, WalletJobs],
+  exports: [ParticipationService, PaymentsService, RefundsService, ListingFeeService, PaymentTermsService, WalletService, WalletJobs],
 })
 export class WalletModule {}

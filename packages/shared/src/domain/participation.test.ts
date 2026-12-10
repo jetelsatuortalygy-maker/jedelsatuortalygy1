@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { InvalidTransitionError } from './state-machine';
 import {
+  canExit,
   PARTICIPATION_HOLDING,
   PARTICIPATION_STATUSES,
   participationMachine,
@@ -64,5 +65,33 @@ describe('refund machine', () => {
 describe('pseudonym', () => {
   it('formats the public bidder name', () => {
     expect(pseudonym(7)).toBe('Участник 7');
+  });
+});
+
+describe('exit after a postponement (docs/09 §3.7)', () => {
+  const now = new Date('2026-12-18T10:00:00Z');
+  const ok = {
+    participationStatus: 'ADMITTED' as const,
+    auctionStatus: 'DUTCH',
+    postponed: true,
+    admissionClosesAt: new Date('2026-12-18T13:00:00Z'),
+    now,
+    isLeaderOrFixer: false,
+  };
+
+  it('an admitted participant of a postponed auction may leave while applications are open', () => {
+    expect(canExit(ok)).toBeNull();
+    expect(canExit({ ...ok, auctionStatus: 'SCHEDULED' })).toBeNull();
+  });
+
+  it('not before a postponement, not after the stop, not once the session is decided', () => {
+    expect(canExit({ ...ok, postponed: false })).toBe('EXIT_NOT_ALLOWED');
+    expect(canExit({ ...ok, now: ok.admissionClosesAt })).toBe('EXIT_NOT_ALLOWED');
+    for (const s of ['READY', 'WAIT_FIRST_BID', 'ACTIVE', 'NO_QUORUM', 'WITHDRAWN']) expect(canExit({ ...ok, auctionStatus: s })).toBe('EXIT_NOT_ALLOWED');
+  });
+
+  it('only an admitted participant; the one who fixed the price stays', () => {
+    for (const p of ['PENDING_PAYMENT', 'REFUNDED', 'REJECTED', 'HELD_RUNNER_UP'] as const) expect(canExit({ ...ok, participationStatus: p })).toBe('NOT_ADMITTED');
+    expect(canExit({ ...ok, isLeaderOrFixer: true })).toBe('DUTCH_FIX_BINDING');
   });
 });

@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put } from '
 import { ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { ASSET_CATEGORIES, auctionSettingsSchema, checklistSchema, iinSchema, LANGS, listingFeeSettingsSchema } from '@jso/shared';
+import { ASSET_CATEGORIES, auctionSettingsSchema, checklistSchema, iinSchema, LANGS, listingFeeSettingsSchema, manualPaymentsSettingsSchema, pricingSettingsSchema, companyInfoSchema, notaryInfoSchema } from '@jso/shared';
 import { AdminAuth, CurrentAuth } from '../../common/auth/auth.decorators';
 import { Client } from '../../common/http/client';
 import type { AuthContext } from '../../common/http/request-context';
@@ -15,6 +15,9 @@ import { SettingsService } from '../../common/settings/settings.service';
 import { DEFAULT_SETTINGS, SETTINGS_KEYS, type SettingsKey } from '../../common/settings/defaults';
 import type { ClientInfo } from '../auth/auth.service';
 import { LEGAL_TYPES } from '../legal/legal.service';
+
+/** Operator keys that `PUT /admin/operator` never writes (they have their own path with an approval). */
+export const PROTECTED_OPERATOR_KEYS = ['paymentRequisites'] as const;
 
 @ApiTags('admin')
 @Controller('api/v1/admin')
@@ -67,7 +70,8 @@ export class AdminSettingsController {
   @Get('operator')
   @AdminAuth()
   async operator() {
-    const rows = await this.prisma.operatorSetting.findMany({ orderBy: { key: 'asc' } });
+    // The recipient's requisites have their own screen and path (GET /admin/operator/payment-requisites).
+    const rows = await this.prisma.operatorSetting.findMany({ where: { key: { notIn: [...PROTECTED_OPERATOR_KEYS] } }, orderBy: { key: 'asc' } });
     return Object.fromEntries(rows.map((r) => [r.key, r.valueJson]));
   }
 
@@ -75,6 +79,11 @@ export class AdminSettingsController {
   @AdminAuth(['OWNER'])
   async setOperator(@CurrentAuth() auth: AuthContext, @Body() body: unknown, @Client() client: ClientInfo) {
     const dto = z.record(z.string().regex(/^[a-zA-Z]+$/), z.unknown()).parse(body);
+    // The recipient's requisites move money: they change only through a second administrator (docs/09 §2.7).
+    if (PROTECTED_OPERATOR_KEYS.some((k) => k in dto)) throw new DomainError('FIELD_NOT_ALLOWED', 400, { field: 'paymentRequisites' });
+    // The company and the default notary are shown to everybody: checked field by field (docs/09 §3.6, §3.8).
+    if ('company' in dto) dto.company = companyInfoSchema.parse(dto.company);
+    if ('notary' in dto) dto.notary = notaryInfoSchema.parse(dto.notary);
     await this.tx.run(async (db) => {
       for (const [key, value] of Object.entries(dto)) {
         await db.operatorSetting.upsert({
@@ -115,10 +124,16 @@ export class AdminSettingsController {
       value.checklists = { ...(current as { checklists: Record<string, unknown> }).checklists, ...lists };
     }
     const merged = { ...def, ...current, ...value };
+    // The advance and the rates are money: the whole value is checked (docs/09 §3.1).
+    if (k === 'pricing') pricingSettingsSchema.parse(merged);
+    // The deal deadline and the other terms: whole positive numbers (the 50 s timer included).
+    if (k === 'deadlines') z.record(z.number().int().min(1).max(10_000)).parse(merged);
     // The entry fee is money: the whole value is checked (whole tenge, known categories, share 0–100%).
     if (k === 'listingFee') listingFeeSettingsSchema.parse(merged);
     // Quorum, steps and the default stop of applications: whole numbers in sane ranges (docs/08 §3).
     if (k === 'auction') auctionSettingsSchema.parse(merged);
+    // Payment by requisites (docs/09 §2.3): whole hours in sane ranges, a work window HH:MM–HH:MM inside one day.
+    if (k === 'manualPayments') manualPaymentsSettingsSchema.parse(merged);
     const version = await this.tx.run(async (db) => {
       const ver = await this.settings.set(db, k, merged as never, auth.userId);
       await this.audit.record(db, { actorUserId: auth.userId, action: 'PLATFORM_SETTING_UPDATED', targetType: 'platform_settings', targetId: k, ip: client.ip, data: { version: ver } });

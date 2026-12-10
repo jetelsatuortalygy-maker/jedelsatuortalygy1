@@ -4,8 +4,12 @@ import { expect, test, type Browser, type BrowserContextOptions, type Page } fro
 export const API = process.env.E2E_API_URL ?? 'http://localhost:3100/api/v1';
 export const ADMIN = process.env.E2E_ADMIN_URL ?? 'http://localhost:4174';
 
-/** Latest 6-digit code sent to a phone (demo SMS inbox). Waits until a message newer than `since` arrives. */
-export async function smsCode(page: Page, phone: string, since = 0): Promise<string> {
+/**
+ * Latest 6-digit code sent to a phone (demo SMS inbox). Waits until a message newer than `since` arrives. `match`
+ * picks the message of this step when another code went to the same phone a moment earlier (`since` keeps a 2 s
+ * margin for a stand whose clock differs, so a sign-in code sent just before would otherwise be taken).
+ */
+export async function smsCode(page: Page, phone: string, since = 0, match?: RegExp): Promise<string> {
   let code: string | undefined;
   await expect
     .poll(
@@ -13,7 +17,11 @@ export async function smsCode(page: Page, phone: string, since = 0): Promise<str
         const res = await page.request.get(`${API}/demo/sms`);
         const rows = (await res.json()) as Array<{ phone: string; text: string; createdAt: string }>;
         const m = rows.find(
-          (r) => r.phone === phone && Date.parse(r.createdAt) >= since && /\b\d{6}\b/.test(r.text),
+          (r) =>
+            r.phone === phone &&
+            Date.parse(r.createdAt) >= since &&
+            /\b\d{6}\b/.test(r.text) &&
+            (!match || match.test(r.text)),
         );
         code = m?.text.match(/\b\d{6}\b/)?.[0];
         return code;
@@ -157,7 +165,7 @@ export async function payEntryFee(page: Page, amount = '500 000') {
   await expect(fee).toContainText(amount);
   await page.getByTestId('listing-fee-pay').click();
   await expect(page).toHaveURL(/\/demo\/pay\//);
-  await expect(page.getByTestId('demo-pay-purpose')).toContainText('Взнос продавца');
+  await expect(page.getByTestId('demo-pay-purpose')).toContainText('Гарантийный взнос');
   await page.getByTestId('demo-pay-success').click();
   await expect(page).toHaveURL(/\/cabinet\/lots\/[0-9a-f-]{36}\?payment=/);
   await expect(page.getByTestId('listing-fee-state')).toHaveText('Оплачен', { timeout: 15_000 });
@@ -189,7 +197,7 @@ export async function createAndSubmit(page: Page, title: string) {
   await uploadDoc(page, 'encumbrance_cert', 'spravka.pdf');
   const lotId = page.url().split('/').pop()!;
   // The last step before moderation is the seller's entry fee.
-  await expect(page.getByTestId('submit-missing')).toContainText('Оплатите взнос продавца');
+  await expect(page.getByTestId('submit-missing')).toContainText('Оплатите гарантийный взнос');
   await payEntryFee(page);
   await expect(page.getByTestId('submit-ready')).toBeVisible();
   await page.getByTestId('lot-submit').click();

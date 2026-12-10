@@ -7,6 +7,7 @@ import { AppModule } from '../src/app.module';
 import { PrismaService } from '../src/common/db/prisma.service';
 import { installBigIntJson } from '../src/common/http/json';
 import { seedFoundation } from '../src/seed/foundation';
+import { applyMvpRules } from '../src/seed/rules';
 import { ClockService } from '../src/common/clock/clock.service';
 import { SettingsService } from '../src/common/settings/settings.service';
 
@@ -46,8 +47,12 @@ export async function createTestApp(
   };
 }
 
-/** Wipes all business data (TRUNCATE bypasses append-only row triggers) and re-seeds foundation rows. */
-export async function resetDb(ctx: TestCtx): Promise<void> {
+/**
+ * Wipes all business data (TRUNCATE bypasses append-only row triggers) and re-seeds foundation rows. The suites
+ * written before stage 16 run on the MVP rules (10% deposit, cancellation without a quorum, 5 days for the deal);
+ * `{ rules: 'current' }` keeps the «до ТОО» defaults (docs/09 §3).
+ */
+export async function resetDb(ctx: TestCtx, o: { rules?: 'mvp' | 'current' } = {}): Promise<void> {
   const tables = await ctx.prisma.$queryRawUnsafe<Array<{ tablename: string }>>(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`,
   );
@@ -55,6 +60,7 @@ export async function resetDb(ctx: TestCtx): Promise<void> {
     `TRUNCATE ${tables.map((t) => `"${t.tablename}"`).join(', ')} RESTART IDENTITY CASCADE`,
   );
   await seedFoundation(ctx.prisma);
+  if ((o.rules ?? 'mvp') === 'mvp') await applyMvpRules(ctx.prisma);
   ctx.app.get(SettingsService).invalidate();
   ctx.clock.reset();
 }

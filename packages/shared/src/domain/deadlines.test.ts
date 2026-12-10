@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  DEFAULT_DEADLINES,
   addCalendarDays,
   bidDeadline,
   formatAlmaty,
@@ -26,8 +27,11 @@ describe('deadlines', () => {
     expect(() => sellerAnswerDeadline(end, undefined, 0)).toThrow();
   });
 
-  it('notary: +5 calendar days in Almaty', () => {
+  it('notary: +10 calendar days in Almaty («до ТОО», D28)', () => {
     expect(notaryDeadline(almaty('2026-12-28T23:30:00')).toISOString()).toBe(
+      almaty('2027-01-07T23:30:00').toISOString(),
+    );
+    expect(notaryDeadline(almaty('2026-12-28T23:30:00'), { ...DEFAULT_DEADLINES, notaryDays: 5 }).toISOString()).toBe(
       almaty('2027-01-02T23:30:00').toISOString(),
     );
     expect(addCalendarDays(almaty('2026-02-27T12:00:00'), 2).toISOString()).toBe(

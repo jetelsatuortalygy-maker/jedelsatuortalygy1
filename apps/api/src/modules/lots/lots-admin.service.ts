@@ -5,7 +5,8 @@ import {
   SALE_BASIS_CHECKLIST,
   auctionMachine,
   checklistComplete,
-  deposit,
+  depositFor,
+  withdrawalOutcome,
   effectiveSelfAdvertising,
   feeBp,
   lotChecklist,
@@ -232,6 +233,11 @@ export class LotsAdminService implements OnModuleInit {
         feeSelfAdsBp: pricing.feeSelfAdsBp,
         /** The 2% choice is hidden while this is off (D19). */
         selfAdsEnabled: pricing.selfAdsEnabled,
+        /** Stage 16 (docs/09 §3.1): the advance the publication will fix. */
+        depositMode: pricing.depositMode,
+        depositFixedTenge: pricing.depositFixedTenge,
+        depositFixedByCategory: pricing.depositFixedByCategory,
+        depositMaxBpOfStart: pricing.depositMaxBpOfStart,
       },
       /** The seller's entry fee (docs/08 §2). */
       listingFee: await this.fees.view(this.prisma, lot),
@@ -452,7 +458,8 @@ export class LotsAdminService implements OnModuleInit {
       const sched = publicationSchedule(dto, now, auctionSettings);
       if (!sched.ok) throw new DomainError(sched.code, 400, { field: sched.field });
       const start = startPrice(dto.approvedBaseTenge, pricing);
-      const dep = deposit(start, pricing);
+      // «До ТОО» (docs/09 §3.1): a fixed advance by the kind of asset, capped by half of the start price.
+      const dep = depositFor(category, start, pricing);
       const selfAdvertising = effectiveSelfAdvertising(dto.selfAdvertising ?? lot.selfAdvertising, pricing);
       await db.lot.update({ where: { id }, data: { status: 'APPROVED' } });
       lotMachine.assertTransition('APPROVED', 'PUBLISHED');
@@ -484,6 +491,11 @@ export class LotsAdminService implements OnModuleInit {
           dutchStartsAt: sched.dutchStartsAt,
           dutchSteps: sched.dutchSteps,
           quorumMin: auctionSettings.quorumMin,
+          // What happens without a quorum is fixed now too (docs/09 §3.7): a later change of the settings never
+          // touches published auctions.
+          noQuorumAction: auctionSettings.noQuorumAction,
+          postponeDays: auctionSettings.noQuorumAction === 'POSTPONE' ? auctionSettings.postponeDays : null,
+          maxPostpones: auctionSettings.noQuorumAction === 'POSTPONE' ? auctionSettings.maxPostpones : 0,
           rulesVersion,
         },
       });
@@ -504,6 +516,7 @@ export class LotsAdminService implements OnModuleInit {
           dutchStartsAt: sched.dutchStartsAt?.toISOString() ?? null,
           dutchSteps: sched.dutchSteps,
           quorumMin: auctionSettings.quorumMin,
+          noQuorumAction: auctionSettings.noQuorumAction,
           rulesVersion,
         },
       });
@@ -527,8 +540,8 @@ export class LotsAdminService implements OnModuleInit {
   /**
    * Withdraw a published lot before the first bid (AT03). The auction row is locked, so a bid racing with
    * the withdrawal is decided by whichever commits first. All deposits are returned in the same transaction.
-   * The seller's entry fee (docs/08 §2.2): withdrawn at the seller's request → kept by the platform; on the admin's
-   * own initiative → returned. `refundListingFee` overrides the default. Lock order: auction → lot → fee → deposits.
+   * The seller's guarantee deposit (docs/09 §3.2): returned. Only with `listingFee.keepOnSellerWithdrawal` on (the MVP
+   * rule, docs/08 §2.2) a withdrawal at the seller's request keeps it, and `refundListingFee` overrides that default. Lock order: auction → lot → fee → deposits.
    */
   async withdraw(adminId: string, id: string, reason: string, ip: string, refundListingFee?: boolean) {
     await this.tx.run(async (db) => {
@@ -561,7 +574,8 @@ export class LotsAdminService implements OnModuleInit {
         // Every deposit goes back to its card; unpaid applications are closed (docs/01 §4).
         await this.participations.refundAllForAuction(db, a.id, 'LOT_WITHDRAWN', { actorUserId: adminId, ip });
       }
-      const refundFee = refundListingFee ?? !lot.withdrawRequestedAt;
+      // «До ТОО» (docs/09 §3.2): with `keepOnSellerWithdrawal` off the guarantee deposit always goes back.
+      const refundFee = withdrawalOutcome(await this.settings.get('listingFee', db)) === 'REFUND' || (refundListingFee ?? !lot.withdrawRequestedAt);
       let feeOutcome: 'REFUNDED' | 'FORFEITED' | null = null;
       if (fee?.status === 'PAID') {
         if (refundFee) await this.fees.refund(db, lot, fee, 'LOT_WITHDRAWN', { actorUserId: adminId, ip });

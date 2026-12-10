@@ -2,11 +2,13 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Alert, Badge, Button, Money, PageTitle, Select, Table, Td, formatDateTime, newIdempotencyKey, useErrorText } from '@jso/ui';
+import { Alert, Badge, Button, Money, PageTitle, Segmented, Select, Table, Td, formatDateTime, newIdempotencyKey, useErrorText } from '@jso/ui';
 import { PAYOUT_STATUSES } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useAdminMe } from '../../lib/auth';
 import { useReasonDialog } from '../../lib/useReason';
+import { ManualPayoutsTab } from '../money/ManualMoney';
+import { useManualCounters, useManualQueues } from '../money/ReceiptsPage';
 
 export interface PayoutRow {
   id: string;
@@ -27,8 +29,36 @@ export interface PayoutRow {
 export const payoutTone = (s: string) =>
   (({ AWAITING_APPROVAL: 'yellow', APPROVED: 'blue', SENT: 'green', FAILED: 'red', REJECTED: 'red', CANCELLED: 'gray' }) as const)[s as 'SENT'] ?? 'gray';
 
-/** «Выплаты»: withdrawal requests. One admin asks to pay, a different one approves; refusing needs one admin. */
+/**
+ * «Выплаты»: withdrawal requests. One admin asks to pay, a different one approves; refusing needs one admin.
+ * Stage 15 («до ТОО»): approved payouts are then sent by hand from the bank, tab «К отправке».
+ */
 export function PayoutsPage() {
+  const { t } = useTranslation();
+  // After the switch to card payments the tab stays while payouts wait to be sent by hand (go-live §7).
+  const manual = useManualQueues().payouts;
+  const counters = useManualCounters().data;
+  const [view, setView] = useState<'requests' | 'send'>('requests');
+  return (
+    <div className="space-y-3">
+      <PageTitle>{t('security.admin.payouts.title')}</PageTitle>
+      {manual && (
+        <Segmented
+          value={view}
+          onChange={setView}
+          label={t('security.admin.payouts.title')}
+          options={[
+            { value: 'requests', label: t('pay.admin.payouts.requests') },
+            { value: 'send', label: t('pay.admin.payouts.tab'), count: counters?.payoutsTodo },
+          ]}
+        />
+      )}
+      {manual && view === 'send' ? <ManualPayoutsTab /> : <PayoutRequests />}
+    </div>
+  );
+}
+
+function PayoutRequests() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const errText = useErrorText();
@@ -53,7 +83,6 @@ export function PayoutsPage() {
   };
   return (
     <div className="space-y-3">
-      <PageTitle>{t('security.admin.payouts.title')}</PageTitle>
       <Alert tone="blue">{t('security.admin.payouts.hint')}</Alert>
       <Select className="max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)} data-testid="payout-filter">
         <option value="">{t('admin.common.all')}</option>

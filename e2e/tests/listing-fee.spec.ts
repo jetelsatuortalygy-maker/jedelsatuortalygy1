@@ -50,11 +50,11 @@ test.describe('stage 10: seller entry fee', () => {
     await expect(fee).toContainText('500 000');
     await expect(fee).toContainText('Взнос засчитывается в комиссию 5% после продажи');
     await expect(fee).toContainText('При отказе от продажи после торгов взнос не возвращается');
-    await expect(page.getByTestId('submit-missing')).toContainText('Оплатите взнос продавца');
+    await expect(page.getByTestId('submit-missing')).toContainText('Оплатите гарантийный взнос');
     await shot(page, `${p}-01-lot-fee-unpaid`);
     // The server is the source of truth: without the fee the lot is not accepted (AT30).
     await page.getByTestId('lot-submit').click();
-    await expect(page.getByText('Сначала оплатите взнос продавца')).toBeVisible();
+    await expect(page.getByText('Сначала оплатите гарантийный взнос')).toBeVisible();
 
     await payEntryFee(page);
     await expect(page.getByTestId('submit-ready')).toBeVisible();
@@ -69,9 +69,9 @@ test.describe('stage 10: seller entry fee', () => {
     // The wallet: the fee is frozen under the lot; the history has the payment.
     await page.goto('/cabinet/wallet');
     const hold = page.getByTestId('wallet-holds').locator('li', { hasText: title });
-    await expect(hold).toContainText('Взнос продавца по лоту');
+    await expect(hold).toContainText('Гарантийный взнос по лоту');
     await expect(hold).toContainText('500 000');
-    await expect(page.getByTestId('wallet-entry').filter({ hasText: title }).first()).toContainText('Оплата взноса продавца');
+    await expect(page.getByTestId('wallet-entry').filter({ hasText: title }).first()).toContainText('Оплата гарантийного взноса');
     await shot(page, `${p}-03-wallet-fee`);
 
     // Rules: the fee paragraph; the 2% rate is not mentioned while it is switched off.
@@ -89,7 +89,7 @@ test.describe('stage 10: seller entry fee', () => {
     await dealStatus(d, 'COMPLETED');
     await expect(d.getByTestId('deal-fee')).toContainText('662 500');
     await expect(d.getByTestId('deal-fee-breakdown')).toContainText('Из взноса: 500 000');
-    await expect(d.getByTestId('deal-fee-breakdown')).toContainText('из задатка: 162 500');
+    await expect(d.getByTestId('deal-fee-breakdown')).toContainText('из аванса: 162 500');
     await expect(d.getByTestId('deal-fee-breakdown')).toContainText('К выводу: 1 162 500');
     await shot(d, `${p}-04-deal-breakdown`);
     await director.close();
@@ -123,7 +123,7 @@ test.describe('stage 10: seller entry fee', () => {
     await admin.goto(`${ADMIN}/lots/${published}`);
     await admin.getByTestId('withdraw').click();
     const dialog = admin.getByTestId('withdraw-dialog');
-    await expect(dialog).toContainText('Взнос продавца 500 000');
+    await expect(dialog).toContainText('Гарантийный взнос 500 000');
     await expect(admin.getByTestId('withdraw-fee-refund')).toBeChecked(); // the platform's own initiative
     await expect(dialog).toContainText('снятие по просьбе продавца — взнос удерживается');
     await admin.getByTestId('reason-input').fill('Проверка окна снятия');

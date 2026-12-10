@@ -27,9 +27,11 @@ import {
   ASSET_RULES,
   CITIES,
   DEFAULT_PRICING,
+  dealFee,
   SALE_BASES,
   formatAlmaty,
   formatTenge,
+  formatTiyn,
   isRealEstate,
   lotDocs,
   startPrice,
@@ -348,6 +350,23 @@ export function SellerLotEditPage() {
                 />
                 {t('lots.seller.selfAds')}
               </label>
+            )}
+            {/* Stage 16 (docs/09 §3.3): one rate read from the settings, with an example on the proposed base price. */}
+            {rulesQ.data && (
+              <div className="rounded-lg bg-paper px-4 py-3 text-sm" data-testid="lot-commission">
+                <div className="font-medium text-ink">
+                  {t('pt.fee.title', { pct: (form.selfAdvertising && selfAdsEnabled ? rulesQ.data.pricing.feeSelfAdsBp : rulesQ.data.pricing.feeBp) / 100 })}
+                </div>
+                {base !== null && (
+                  <p className="mt-1 text-ink-2" data-testid="lot-commission-example">
+                    {t('pt.fee.example', {
+                      price: formatTenge(base),
+                      fee: formatTiyn(dealFee(base, form.selfAdvertising && selfAdsEnabled ? rulesQ.data.pricing.feeSelfAdsBp : rulesQ.data.pricing.feeBp)),
+                    })}
+                  </p>
+                )}
+                {!selfAdsEnabled && <p className="mt-1 text-[13px] text-ink-3">{t('pt.fee.noChoice')}</p>}
+              </div>
             )}
             <Field label={t('lots.seller.sourceLang')}>
               <Select

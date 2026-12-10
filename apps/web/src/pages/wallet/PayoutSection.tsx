@@ -18,6 +18,9 @@ interface PayoutRow {
   closeReason: string | null;
   createdAt: string;
   sentAt: string | null;
+  /** Stage 15: a payout sent by hand: by when the administrator sends it, and the bank operation once sent. */
+  dueAt?: string | null;
+  bankRef?: string | null;
 }
 
 export const payoutTone = (s: string) =>
@@ -259,6 +262,16 @@ export function PayoutSection({ availableTiyn }: { availableTiyn: number }) {
                 {p.closeReason && (
                   <div className="text-xs text-slate-600">
                     {t('security.payout.reason')}: {p.closeReason}
+                  </div>
+                )}
+                {p.dueAt && (
+                  <div className="text-xs text-slate-600" data-testid="payout-due">
+                    {t('pay.wallet.payoutDue', { when: formatDateTime(p.dueAt) })}
+                  </div>
+                )}
+                {p.bankRef && (
+                  <div className="text-xs text-slate-600" data-testid="payout-bank-ref">
+                    {t('pay.wallet.payoutRef', { ref: p.bankRef })}
                   </div>
                 )}
               </div>

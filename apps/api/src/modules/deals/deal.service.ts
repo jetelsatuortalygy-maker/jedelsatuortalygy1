@@ -20,6 +20,7 @@ import {
   sellerAnswerDeadline,
   sellerBanDeadline,
   sellerMayAnswer,
+  refusalOutcome,
   settleFee,
   DEAL_AWAITING_ANSWER,
   type BackupOfferStatus,
@@ -33,6 +34,7 @@ import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
 import { ClockService } from '../../common/clock/clock.service';
+import { defaultNotaryOf } from '../legal/legal.service';
 import { DomainError } from '../../common/errors/domain-error';
 import { SettingsService } from '../../common/settings/settings.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -263,12 +265,18 @@ export class DealService implements OnModuleInit {
 
     // Money back: the buyer of this deal and the runner-up still waiting.
     const refunded = await this.refundHeld(db, deal, kind, actor);
-    // The seller's entry fee is kept: a share to the winner, the rest to the platform (docs/08 §2.2).
+    // The seller's guarantee deposit is kept: a share to the winner, the rest to the platform (docs/09 §3.2). With
+    // `listingFee.forfeitOnRefusal` off it goes back to the seller instead.
     const fee = await this.fees.current(db, deal.lotId);
-    const kept =
-      fee?.status === 'PAID'
-        ? await this.fees.forfeit(db, deal.lot, fee, kind, { actorUserId: actor?.userId ?? null, actingSubject: actor?.actingSubject ?? null, ip: actor?.ip ?? null }, { id: deal.id, buyerUserId: deal.buyerUserId })
-        : null;
+    const feeActor = { actorUserId: actor?.userId ?? null, actingSubject: actor?.actingSubject ?? null, ip: actor?.ip ?? null };
+    let kept: { toBuyer: bigint; toPlatform: bigint } | null = null;
+    if (fee?.status === 'PAID') {
+      if (refusalOutcome(await this.settings.get('listingFee', db)) === 'FORFEIT_SPLIT') {
+        kept = await this.fees.forfeit(db, deal.lot, fee, kind, feeActor, { id: deal.id, buyerUserId: deal.buyerUserId });
+      } else {
+        await this.fees.refund(db, deal.lot, fee, kind, feeActor);
+      }
+    }
     const updated = await db.deal.update({
       where: { id: deal.id },
       data: { status: to, closedAt: now, closedReason: kind, ...(kind === 'SELLER_REFUSAL' ? { sellerRespondedAt: now, sellerRespondedBy: actor?.userId ?? null } : {}) },
@@ -476,10 +484,14 @@ export class DealService implements OnModuleInit {
 
   // ───────────────────────── admin commands ─────────────────────────
 
-  async setMeeting(adminId: string, dealId: string, m: { at: string; notary: string; address: string; note?: string }, ip: string): Promise<Deal> {
+  async setMeeting(adminId: string, dealId: string, input: { at: string; notary?: string; address?: string; note?: string }, ip: string): Promise<Deal> {
     return this.tx.run(async (db) => {
       const deal = await this.lock(db, dealId);
       if (deal.status !== 'NOTARY_PENDING') throw new DomainError('DEAL_WRONG_STATE', 409, { status: deal.status });
+      // Without a notary of its own the meeting is at the default notary of the settings (docs/09 §3.6).
+      const def = input.notary && input.address ? null : await defaultNotaryOf(db);
+      const m = { at: input.at, notary: input.notary ?? def?.name ?? '', address: input.address ?? def?.address ?? '', note: input.note };
+      if (!m.notary || !m.address) throw new DomainError('VALIDATION_FAILED', 400, { issues: [{ path: m.notary ? 'address' : 'notary', message: 'REQUIRED' }] });
       const updated = await db.deal.update({ where: { id: deal.id }, data: { notaryMeetingJson: { at: m.at, notary: m.notary, address: m.address, note: m.note ?? '' } } });
       await this.audit.record(db, { actorUserId: adminId, action: 'DEAL_MEETING_SET', targetType: 'deal', targetId: deal.id, ip, data: { at: m.at, notary: m.notary, address: m.address } });
       const v = { ...this.vars(deal), at: formatAlmaty(m.at), notary: m.notary, address: m.address };

@@ -1,10 +1,9 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
-  DEFAULT_AUCTION_SETTINGS,
   DEFAULT_PRICING,
   assetAttrsSchema,
   assetRegistryKey,
-  deposit,
+  depositFor,
   lotChecklist,
   publicFieldKeys,
   startPrice,
@@ -17,6 +16,7 @@ import { sellerSubject } from '../modules/sanctions/subjects';
 import { admitDemoBuyers } from './demo-wallet';
 import { lotCard, seedLotDocs, seedLotPhotos, upsertAsset, type StoreFn } from './demo-lots';
 import { seedPaidListingFee } from './demo-fees';
+import { quorumPolicyOf, seedRules } from './rules';
 
 type Texts = Record<Lang, readonly [title: string, description: string]>;
 
@@ -178,8 +178,16 @@ export function seedDemoAssets(prisma: PrismaClient, ids: Record<string, string>
 }
 
 /** Seeds the given demo lots (stage 9 kinds, stage 12 bank lots). Skips a lot whose asset already has one. */
-export async function seedAssetList(prisma: PrismaClient, ids: Record<string, string>, list: readonly DemoAsset[], store?: StoreFn): Promise<void> {
+export async function seedAssetList(
+  prisma: PrismaClient,
+  ids: Record<string, string>,
+  list: readonly DemoAsset[],
+  store?: StoreFn,
+  /** Stage 16: publish with these rules instead of the stored ones (the «до ТОО» demo lots). */
+  rulesOverride?: Awaited<ReturnType<typeof seedRules>>,
+): Promise<void> {
   const now = Date.now();
+  const rules = rulesOverride ?? (await seedRules(prisma));
   for (const d of list) {
     const sellerUserId = ids[d.sellerKey];
     if (!sellerUserId) continue;
@@ -196,7 +204,7 @@ export async function seedAssetList(prisma: PrismaClient, ids: Record<string, st
 
     const published = d.status === 'PUBLISHED';
     const start = startPrice(d.baseTenge, DEFAULT_PRICING);
-    const dep = deposit(start, DEFAULT_PRICING);
+    const dep = depositFor(d.category, start, rules.pricing);
     const texts = Object.entries(d.texts) as Array<[Lang, Texts[Lang]]>;
     const lot = await prisma.lot.create({
       data: {
@@ -244,10 +252,11 @@ export async function seedAssetList(prisma: PrismaClient, ids: Record<string, st
         status: dutchStartsAt && dutchStartsAt.getTime() <= now ? 'DUTCH' : 'SCHEDULED',
         startsAt,
         firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000),
-        admissionClosesAt: new Date(startsAt.getTime() - DEFAULT_AUCTION_SETTINGS.admissionStopHours * 3_600_000),
+        admissionClosesAt: new Date(startsAt.getTime() - rules.auction.admissionStopHours * 3_600_000),
         dutchStartsAt,
-        dutchSteps: dutchStartsAt ? DEFAULT_AUCTION_SETTINGS.dutchSteps : null,
-        quorumMin: DEFAULT_AUCTION_SETTINGS.quorumMin,
+        dutchSteps: dutchStartsAt ? rules.auction.dutchSteps : null,
+        quorumMin: rules.auction.quorumMin,
+        ...quorumPolicyOf(rules.auction),
         basePriceTenge: d.baseTenge,
         startPriceBp: DEFAULT_PRICING.startPriceBp,
         startPriceTenge: start,

@@ -45,7 +45,7 @@ export const lots = {
   },
   card: {
     startPrice: { ru: 'Стартовая цена', kk: 'Бастапқы баға', en: 'Start price', zh: '起拍价' },
-    deposit: { ru: 'Задаток', kk: 'Кепілақы', en: 'Deposit', zh: '保证金' },
+    deposit: { ru: 'Аванс', kk: 'Аванс', en: 'Advance', zh: '预付款' },
     startsAt: { ru: 'Торги {{when}}', kk: 'Сауда {{when}}', en: 'Auction {{when}}', zh: '拍卖时间{{when}}' },
     startsIn: { ru: 'До старта', kk: 'Басталуға дейін', en: 'Starts in', zh: '距开始' },
     d: { ru: 'д', kk: 'к', en: 'd', zh: '天' },
@@ -76,10 +76,10 @@ export const lots = {
       zh: '起拍价为基准价（{{base}}）的{{pct}}%，即卖方最低价：一次出价即成交。',
     },
     depositNote: {
-      ru: 'Задаток оплачивается картой до стопа заявок и возвращается, если вы не победили.',
-      kk: 'Кепілақы өтінім қабылдау тоқтатылғанға дейін картамен төленеді және жеңбесеңіз қайтарылады.',
-      en: 'The deposit is paid by card before applications close and refunded if you do not win.',
-      zh: '保证金须在报名截止前用银行卡支付，未中标将退还。',
+      ru: 'Аванс оплачивается картой до стопа заявок и возвращается, если вы не победили.',
+      kk: 'Аванс өтінім қабылдау тоқтатылғанға дейін картамен төленеді және жеңбесеңіз қайтарылады.',
+      en: 'The advance is paid by card before applications close and refunded if you do not win.',
+      zh: '预付款须在报名截止前用银行卡支付，未中标将退还。',
     },
     stepNote: {
       ru: 'Шаг ставки +{{pct}}%, таймер {{sec}} с после каждой ставки.',
@@ -95,10 +95,10 @@ export const lots = {
     },
     start: { ru: 'Старт торгов', kk: 'Сауда басталуы', en: 'Auction start', zh: '拍卖开始' },
     participateSoon: {
-      ru: 'Заявка на участие и оплата задатка доступны в кабинете до стопа заявок.',
-      kk: 'Қатысуға өтінім және кепілақы төлеу өтінім қабылдау тоқтатылғанға дейін кабинетте қолжетімді.',
-      en: 'Applying and paying the deposit are available in your account until applications close.',
-      zh: '报名截止前可在个人中心申请参拍并支付保证金。',
+      ru: 'Заявка на участие и оплата аванса доступны в кабинете до стопа заявок.',
+      kk: 'Қатысуға өтінім және аванс төлеу өтінім қабылдау тоқтатылғанға дейін кабинетте қолжетімді.',
+      en: 'Applying and paying the advance are available in your account until applications close.',
+      zh: '报名截止前可在个人中心申请参拍并支付预付款。',
     },
     withdrawn: {
       ru: 'Лот снят с торгов.',
@@ -322,10 +322,10 @@ export const lots = {
       zh: '确认基准价，₸',
     },
     computed: {
-      ru: 'Старт {{start}} · задаток {{deposit}} · комиссия {{fee}}%',
-      kk: 'Бастапқы {{start}} · кепілақы {{deposit}} · комиссия {{fee}}%',
-      en: 'Start {{start}} · deposit {{deposit}} · fee {{fee}}%',
-      zh: '起拍{{start}} · 保证金{{deposit}} · 佣金{{fee}}%',
+      ru: 'Старт {{start}} · аванс {{deposit}} · комиссия {{fee}}%',
+      kk: 'Бастапқы {{start}} · аванс {{deposit}} · комиссия {{fee}}%',
+      en: 'Start {{start}} · advance {{advance}} · fee {{fee}}%',
+      zh: '起拍{{start}} · 预付款{{deposit}} · 佣金{{fee}}%',
     },
     startsAt: {
       ru: 'Старт торгов (время Алматы)',

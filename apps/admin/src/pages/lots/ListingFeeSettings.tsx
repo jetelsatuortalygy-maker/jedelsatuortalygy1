@@ -14,7 +14,7 @@ interface Settings {
 const digits = (v: string) => v.replace(/\D/g, '');
 
 /**
- * Settings → «Взнос продавца» (docs/08 §2.1) and the 2% switch (§2.4). Everyone in the admin sees them; only the
+ * Settings → «Гарантийный взнос» (docs/08 §2.1, docs/09 §3.3) and the 2% switch (§2.4). Everyone in the admin sees them; only the
  * owner edits. The amounts by kind are saved as a whole map: an empty field means the default amount.
  */
 export function ListingFeeSettings() {
@@ -30,6 +30,9 @@ export function ListingFeeSettings() {
   const [share, setShare] = useState('');
   const [banks, setBanks] = useState(true);
   const [selfAds, setSelfAds] = useState(false);
+  // Stage 16 (docs/09 §3.3): what happens to the guarantee deposit on a withdrawal and on the seller's refusal.
+  const [keepOnWithdrawal, setKeepOnWithdrawal] = useState(false);
+  const [forfeitOnRefusal, setForfeitOnRefusal] = useState(true);
   const [msg, setMsg] = useState<{ tone: 'green' | 'red'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -39,6 +42,8 @@ export function ListingFeeSettings() {
     setByCat(Object.fromEntries(Object.entries(stored.byCategory).map(([c, v]) => [c, String(v)])));
     setShare(String(stored.refusalToBuyerBp / 100));
     setBanks(stored.exemptBanks);
+    setKeepOnWithdrawal(stored.keepOnSellerWithdrawal);
+    setForfeitOnRefusal(stored.forfeitOnRefusal);
   }, [stored]);
   useEffect(() => {
     if (q.data) setSelfAds(q.data.pricing.value.selfAdsEnabled);
@@ -56,6 +61,8 @@ export function ListingFeeSettings() {
           byCategory: Object.fromEntries(Object.entries(byCat).filter(([, v]) => v !== '' && v !== undefined).map(([c, v]) => [c, Number(v)])),
           refusalToBuyerBp: Number.isFinite(pct) ? Math.round(pct * 100) : -1,
           exemptBanks: banks,
+          keepOnSellerWithdrawal: keepOnWithdrawal,
+          forfeitOnRefusal,
         },
       });
       if (q.data && q.data.pricing.value.selfAdsEnabled !== selfAds) await api.put('/admin/settings/pricing', { value: { selfAdsEnabled: selfAds } });
@@ -110,6 +117,14 @@ export function ListingFeeSettings() {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="h-4 w-4" checked={banks} disabled={!owner} onChange={(e) => setBanks(e.target.checked)} />
             {t('fee.admin.settings.exemptBanks')}
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4" checked={keepOnWithdrawal} disabled={!owner} onChange={(e) => setKeepOnWithdrawal(e.target.checked)} data-testid="fee-keep-on-withdrawal" />
+            {t('pt.admin.settings.keepOnWithdrawal')}
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4" checked={forfeitOnRefusal} disabled={!owner} onChange={(e) => setForfeitOnRefusal(e.target.checked)} data-testid="fee-forfeit-on-refusal" />
+            {t('pt.admin.settings.forfeitOnRefusal')}
           </label>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="h-4 w-4" checked={selfAds} disabled={!owner} onChange={(e) => setSelfAds(e.target.checked)} data-testid="selfads-enabled" />

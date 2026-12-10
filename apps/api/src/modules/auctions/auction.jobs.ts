@@ -133,7 +133,13 @@ export class AuctionJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
     const window = Math.max(60_000, a.firstBidDeadlineAt.getTime() - a.startsAt.getTime());
     const updated = await db.auction.update({
       where: { id: a.id },
-      data: { ...next, firstBidDeadlineAt: new Date(next.startsAt.getTime() + window), version: { increment: 1 } },
+      data: {
+        ...next,
+        // Without a descent there is nothing frozen either (docs/09 §3.7).
+        ...(next.dutchStartsAt ? {} : { dutchFrozenAt: null, dutchFrozenLevel: null }),
+        firstBidDeadlineAt: new Date(next.startsAt.getTime() + window),
+        version: { increment: 1 },
+      },
     });
     await this.audit.record(db, {
       actorUserId: adminId,
@@ -183,6 +189,8 @@ export class AuctionJobs implements OnModuleInit, OnApplicationBootstrap, OnModu
       if (!(a.status === 'DUTCH' || (a.status === 'SCHEDULED' && a.bidsCount === 0))) throw new DomainError('INVALID_STATE_TRANSITION', 409, { status: a.status });
       const now = this.clock.now();
       const steps = a.dutchSteps ?? (await this.settings.get('auction', db)).dutchSteps;
+      // A descent frozen by a postponement starts over too: that is what the demo button is for.
+      if (a.dutchFrozenAt) await db.auction.update({ where: { id: a.id }, data: { dutchFrozenAt: null, dutchFrozenLevel: null } });
       return this.reschedule(db, a, adminId, ip, 'DEMO_AUCTION_DUTCH_SOON', {
         dutchStartsAt: now,
         dutchSteps: steps,

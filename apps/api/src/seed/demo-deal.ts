@@ -4,7 +4,7 @@ import {
   DEFAULT_PRICING,
   completionPostings,
   dealFee,
-  deposit,
+  depositFor,
   depositInPostings,
   depositToSellerPostings,
   listingFeeAmountTiyn,
@@ -17,6 +17,7 @@ import { postEntry } from '../modules/ledger/ledger.core';
 import type { CryptoService } from '../common/crypto/crypto.service';
 import { DEMO_CADASTRAL, seedLotDocs, seedLotPhotos, upsertFlat, type StoreFn } from './demo-lots';
 import { seedPaidListingFee } from './demo-fees';
+import { seedRules } from './rules';
 
 /** Fictional account with a valid IBAN checksum. */
 const DEMO_IBAN = 'KZ86125KZT5004100100';
@@ -54,7 +55,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
   const at = (daysAgo: number, minutes = 0) => new Date(now - daysAgo * day + minutes * 60_000);
   const base = 25_000_000n;
   const price = startPrice(base, DEFAULT_PRICING);
-  const dep = deposit(price, DEFAULT_PRICING);
+  const dep = depositFor('APARTMENT', price, (await seedRules(prisma)).pricing);
   const feeBp = DEFAULT_PRICING.feeBp;
   const fee = dealFee(price, feeBp);
   // The seller paid the 500 000 ₸ entry fee before moderation; it covers most of the fee (docs/08 §2.3).
@@ -122,7 +123,7 @@ export async function seedDemoDeal(prisma: PrismaClient, ids: Record<string, str
       data: { userId: buyerId, participationId: part.id, provider: 'simulator', providerPaymentId, amountTiyn: dep, paidTiyn: dep, status: 'PAID', rawStatus: 'seed', paidAt: part.admittedAt },
     });
     await db.participation.update({ where: { id: part.id }, data: { depositPaymentId: pay.id } });
-    await db.demoPspOperation.create({ data: { id: providerPaymentId, kind: 'PAYMENT', orderId: pay.id, amountTiyn: dep, description: 'Демо: задаток', status: 'PAID' } });
+    await db.demoPspOperation.create({ data: { id: providerPaymentId, kind: 'PAYMENT', orderId: pay.id, amountTiyn: dep, description: 'Демо: аванс', status: 'PAID' } });
     await db.bid.create({ data: { auctionId: auction.id, participationId: part.id, seq: 1, amountTenge: price, acceptedAt: bidAt, endsAt, idempotencyKey: 'seed-sold-bid-1', auctionVersion: 1 } });
     await db.auction.update({ where: { id: auction.id }, data: { leaderParticipationId: part.id, winnerParticipationId: part.id } });
 

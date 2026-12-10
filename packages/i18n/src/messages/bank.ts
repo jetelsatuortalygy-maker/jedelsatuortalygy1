@@ -59,10 +59,10 @@ export const bank = {
   register: {
     title: { ru: 'Банк', kk: 'Банк', en: 'Bank', zh: '银行' },
     hint: {
-      ru: 'Для сотрудников банков: залоговое имущество и имущество на балансе банка. Без взноса продавца.',
-      kk: 'Банк қызметкерлеріне: кепіл мүлкі және банк балансындағы мүлік. Сатушы жарнасынсыз.',
-      en: 'For bank employees: pledged and bank-owned property. No seller entry fee.',
-      zh: '面向银行员工：抵押财产及银行自有财产。免卖方入场费。',
+      ru: 'Для сотрудников банков: залоговое имущество и имущество на балансе банка. Без гарантийного взноса.',
+      kk: 'Банк қызметкерлеріне: кепіл мүлкі және банк балансындағы мүлік. Кепілдік жарнасыз.',
+      en: 'For bank employees: pledged and bank-owned property. No guarantee deposit.',
+      zh: '面向银行员工：抵押财产及银行自有财产。免卖方保证金。',
     },
     stepsTitle: { ru: 'Как банк начинает работу', kk: 'Банк жұмысты қалай бастайды', en: 'How a bank gets started', zh: '银行如何开始使用' },
     step1: {
@@ -97,10 +97,10 @@ export const bank = {
     pending: { ru: 'Ожидает аккредитации', kk: 'Аккредиттеуді күтуде', en: 'Awaiting accreditation', zh: '等待认证' },
     isBank: { ru: 'Это банк', kk: 'Бұл банк', en: 'This is a bank', zh: '这是银行' },
     isBankHint: {
-      ru: 'Платформа проверит лицензию и отметит организацию как банк. Банки не платят взнос продавца и могут продавать залоговое имущество.',
-      kk: 'Платформа лицензияны тексеріп, ұйымды банк ретінде белгілейді. Банктер сатушы жарнасын төлемейді және кепіл мүлкін сата алады.',
-      en: 'The platform will check the licence and mark the organization as a bank. Banks pay no seller entry fee and may sell pledged property.',
-      zh: '平台将核实许可证并将该机构标记为银行。银行无需支付卖方入场费，并可出售抵押财产。',
+      ru: 'Платформа проверит лицензию и отметит организацию как банк. Банки не платят гарантийный взнос и могут продавать залоговое имущество.',
+      kk: 'Платформа лицензияны тексеріп, ұйымды банк ретінде белгілейді. Банктер кепілдік жарнаны төлемейді және кепіл мүлкін сата алады.',
+      en: 'The platform will check the licence and mark the organization as a bank. Banks pay no guarantee deposit and may sell pledged property.',
+      zh: '平台将核实许可证并将该机构标记为银行。银行无需支付卖方保证金，并可出售抵押财产。',
     },
   },
 
@@ -156,15 +156,15 @@ export const bank = {
     accreditHint: {
       ru: 'Проверьте банковскую лицензию в реестре АРРФР. С этого момента лоты банка не платят взнос, ему доступны основания «залог» и «на балансе банка». Комиссия, сроки и санкции — как у всех.',
       kk: 'Банк лицензиясын ҚНРДА тізілімінен тексеріңіз. Осы сәттен бастап банк лоттары жарна төлемейді, оған «кепіл» және «банк балансында» негіздері қолжетімді. Комиссия, мерзімдер және санкциялар — барлығы сияқты.',
-      en: 'Check the banking licence in the ARDFM register. From now on the bank’s lots pay no entry fee and the “pledge” and “bank-owned” bases are open to it. Commission, deadlines and sanctions are the same as for everyone.',
-      zh: '请在金融市场监管署登记册中核实银行许可证。此后该银行的拍品免入场费，并可使用“抵押”和“银行自有”依据。佣金、期限和处罚与其他人相同。',
+      en: 'Check the banking licence in the ARDFM register. From now on the bank’s lots pay no guarantee deposit and the “pledge” and “bank-owned” bases are open to it. Commission, deadlines and sanctions are the same as for everyone.',
+      zh: '请在金融市场监管署登记册中核实银行许可证。此后该银行的拍品免保证金，并可使用“抵押”和“银行自有”依据。佣金、期限和处罚与其他人相同。',
     },
     revoke: { ru: 'Снять статус банка', kk: 'Банк мәртебесін алып тастау', en: 'Revoke bank status', zh: '取消银行身份' },
     revokeHint: {
       ru: 'Нельзя, пока у организации есть незавершённые лоты на основании «залог» или «на балансе банка». Уже отправленные лоты остаются без взноса.',
       kk: 'Ұйымда «кепіл» немесе «банк балансында» негізіндегі аяқталмаған лоттар болғанда мүмкін емес. Жіберілген лоттар жарнасыз қалады.',
-      en: 'Not possible while the organization has unfinished lots on the “pledge” or “bank-owned” basis. Lots already sent stay free of the entry fee.',
-      zh: '机构存在“抵押”或“银行自有”依据的未完成拍品时无法取消。已提交的拍品仍免入场费。',
+      en: 'Not possible while the organization has unfinished lots on the “pledge” or “bank-owned” basis. Lots already sent stay free of the guarantee deposit.',
+      zh: '机构存在“抵押”或“银行自有”依据的未完成拍品时无法取消。已提交的拍品仍免保证金。',
     },
     accredited: { ru: 'Организация отмечена как банк', kk: 'Ұйым банк ретінде белгіленді', en: 'The organization is marked as a bank', zh: '已将该机构标记为银行' },
     revoked: { ru: 'Статус банка снят', kk: 'Банк мәртебесі алынды', en: 'Bank status revoked', zh: '已取消银行身份' },

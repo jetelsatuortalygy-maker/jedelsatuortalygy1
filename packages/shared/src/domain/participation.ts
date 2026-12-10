@@ -23,6 +23,30 @@ export const participationMachine = defineMachine<ParticipationStatus>('particip
   FORFEITED: [],
 });
 
+/** Why a participant cannot leave a postponed auction. */
+export type ExitRejection = 'NOT_ADMITTED' | 'EXIT_NOT_ALLOWED' | 'DUTCH_FIX_BINDING';
+
+/**
+ * «Выйти и вернуть аванс» (docs/09 §3.7): only an admitted participant, only after the auction was postponed (by
+ * the system or an admin) and only while applications are open; the one who fixed the price on the descent stays —
+ * that bid is binding. Null = may leave. The server calls it under the auction lock with «now» read after it.
+ */
+export function canExit(x: {
+  participationStatus: ParticipationStatus;
+  auctionStatus: string;
+  postponed: boolean;
+  admissionClosesAt: Date;
+  now: Date;
+  isLeaderOrFixer: boolean;
+}): ExitRejection | null {
+  if (x.participationStatus !== 'ADMITTED') return 'NOT_ADMITTED';
+  if (x.isLeaderOrFixer) return 'DUTCH_FIX_BINDING';
+  if (!x.postponed) return 'EXIT_NOT_ALLOWED';
+  if (x.auctionStatus !== 'SCHEDULED' && x.auctionStatus !== 'DUTCH') return 'EXIT_NOT_ALLOWED';
+  if (x.now.getTime() >= x.admissionClosesAt.getTime()) return 'EXIT_NOT_ALLOWED';
+  return null;
+}
+
 /** Statuses in which the deposit is still frozen on the platform. */
 export const PARTICIPATION_HOLDING: readonly ParticipationStatus[] = ['ADMITTED', 'HELD_RUNNER_UP', 'APPLIED_TO_DEAL'];
 

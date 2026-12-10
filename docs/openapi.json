@@ -246,6 +246,20 @@
         ]
       }
     },
+    "/api/v1/admin/files": {
+      "post": {
+        "operationId": "AdminFilesController_upload",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/api/v1/auth/register/start": {
       "post": {
         "operationId": "AuthController_start",
@@ -1250,9 +1264,124 @@
         ]
       }
     },
+    "/api/v1/auctions/{id}/participation/code": {
+      "post": {
+        "operationId": "ParticipationController_applyCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "participation"
+        ]
+      }
+    },
     "/api/v1/participations/{id}/deposit": {
       "post": {
         "operationId": "ParticipationController_deposit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "participation"
+        ]
+      }
+    },
+    "/api/v1/participations/{id}/deposit/from-balance/code": {
+      "post": {
+        "operationId": "ParticipationController_balanceCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "participation"
+        ]
+      }
+    },
+    "/api/v1/participations/{id}/deposit/from-balance": {
+      "post": {
+        "operationId": "ParticipationController_fromBalance",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "participation"
+        ]
+      }
+    },
+    "/api/v1/participations/{id}/exit/code": {
+      "post": {
+        "operationId": "ParticipationController_exitCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "participation"
+        ]
+      }
+    },
+    "/api/v1/participations/{id}/exit": {
+      "post": {
+        "operationId": "ParticipationController_exit",
         "parameters": [
           {
             "name": "id",
@@ -1384,9 +1513,78 @@
         ]
       }
     },
+    "/api/v1/lots/{id}/listing-fee/code": {
+      "post": {
+        "operationId": "ListingFeeController_payCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
     "/api/v1/lots/{id}/listing-fee/pay": {
       "post": {
         "operationId": "ListingFeeController_pay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
+    "/api/v1/lots/{id}/listing-fee/pay-from-balance/code": {
+      "post": {
+        "operationId": "ListingFeeController_balanceCode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "seller"
+        ]
+      }
+    },
+    "/api/v1/lots/{id}/listing-fee/pay-from-balance": {
+      "post": {
+        "operationId": "ListingFeeController_payFromBalance",
         "parameters": [
           {
             "name": "id",
@@ -1871,6 +2069,52 @@
       "post": {
         "operationId": "AdminAuctionController_resume",
         "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin: auctions"
+        ]
+      }
+    },
+    "/api/v1/admin/auctions/{id}/postpone": {
+      "post": {
+        "operationId": "AdminAuctionController_postpone",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin: auctions"
+        ]
+      }
+    },
+    "/api/v1/admin/auctions/{id}/postponements": {
+      "get": {
+        "operationId": "AdminAuctionController_postponements",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""
@@ -2923,6 +3167,395 @@
         },
         "tags": [
           "admin: security"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/transfer": {
+      "get": {
+        "operationId": "ManualPaymentsController_transfer",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "manual-payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/transfer/receipt": {
+      "post": {
+        "operationId": "ManualPaymentsController_receipt",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "manual-payments"
+        ]
+      }
+    },
+    "/api/v1/payments/{id}/transfer/cancel": {
+      "post": {
+        "operationId": "ManualPaymentsController_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "manual-payments"
+        ]
+      }
+    },
+    "/api/v1/me/transfers": {
+      "get": {
+        "operationId": "ManualPaymentsController_myOpen",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "manual-payments"
+        ]
+      }
+    },
+    "/api/v1/me/agreements": {
+      "get": {
+        "operationId": "ManualPaymentsController_myAgreements",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "manual-payments"
+        ]
+      }
+    },
+    "/api/v1/me/agreements/{id}/file": {
+      "get": {
+        "operationId": "ManualPaymentsController_agreementFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "manual-payments"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-transfers": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-transfers/counters": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_counters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-transfers/{id}": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_one",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-transfers/{id}/confirm": {
+      "post": {
+        "operationId": "AdminManualPaymentsController_confirm",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-transfers/{id}/reject": {
+      "post": {
+        "operationId": "AdminManualPaymentsController_reject",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-payouts": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_payoutsList",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-payouts/{id}/reveal": {
+      "post": {
+        "operationId": "AdminManualPaymentsController_reveal",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-payouts/{id}/sent": {
+      "post": {
+        "operationId": "AdminManualPaymentsController_sent",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/manual-payouts/{id}/failed": {
+      "post": {
+        "operationId": "AdminManualPaymentsController_failed",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/agreements/{id}/file": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_agreementFile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/operator/payment-requisites": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_paymentRequisites",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
+      "put": {
+        "operationId": "AdminManualPaymentsController_changePaymentRequisites",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/operator/payment-requisites/code": {
+      "post": {
+        "operationId": "AdminManualPaymentsController_paymentRequisitesCode",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/finance/bank-balance": {
+      "get": {
+        "operationId": "AdminManualPaymentsController_lastBankBalance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminManualPaymentsController_bankBalance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
         ]
       }
     },

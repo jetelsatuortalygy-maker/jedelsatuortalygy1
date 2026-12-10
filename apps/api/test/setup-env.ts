@@ -10,3 +10,5 @@ process.env.RUN_WORKERS = 'false';
 process.env.LOG_LEVEL = 'silent';
 // Stages 1–13 run against the identity simulator whatever .env says; phone-auth tests switch to `manual` themselves.
 process.env.IDENTITY_PROVIDER = 'simulator';
+// Same for payments: card payments run on the simulator; manual-payments tests switch to `manual` themselves.
+process.env.PAYMENT_PROVIDER = 'simulator';

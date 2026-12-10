@@ -10,8 +10,9 @@ process.env.E2E_DATABASE_URL = E2E_DB;
 const apiEnv = {
   ...process.env,
   DATABASE_URL: E2E_DB,
-  // Stages 1–13 run against the identity simulator whatever .env says (stage 14 has its own stack below).
+  // Stages 1–13 run against the simulators whatever .env says (stages 14–15 have their own stack below).
   IDENTITY_PROVIDER: 'simulator',
+  PAYMENT_PROVIDER: 'simulator',
   NODE_ENV: 'production',
   APP_MODE: 'demo',
   RUN_WORKERS: 'true',
@@ -22,18 +23,20 @@ const apiEnv = {
 } as Record<string, string>;
 
 /**
- * Stage 14 («до ТОО»): a second API on the same database with IDENTITY_PROVIDER=manual (sign-in by phone, the анкета
- * checked by an administrator) and its own site and admin. Its workers are off: the first API delivers the outbox.
+ * Stages 14–15 («до ТОО»): a second API on the same database with IDENTITY_PROVIDER=manual (sign-in by phone, the
+ * анкета checked by an administrator) and PAYMENT_PROVIDER=manual (transfer by requisites with a receipt), with its own
+ * site and admin. Its workers are off: the first API delivers the outbox and runs the timers.
  */
 const manualApiEnv = {
   ...apiEnv,
   IDENTITY_PROVIDER: 'manual',
+  PAYMENT_PROVIDER: 'manual',
   RUN_WORKERS: 'false',
   PORT: '3101',
   PUBLIC_WEB_URL: 'http://localhost:4175',
   PUBLIC_ADMIN_URL: 'http://localhost:4176',
 } as Record<string, string>;
-const PHONE_AUTH = /phone-auth\.spec\.ts/;
+const PHONE_AUTH = /(phone-auth|manual-pay|pre-too)\.spec\.ts/;
 
 /** Set to test a deployed stand instead of the locally started apps (docs/ops/acceptance.md). */
 const STAND = process.env.E2E_WEB_URL;

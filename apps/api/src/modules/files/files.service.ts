@@ -7,8 +7,12 @@ import { DomainError } from '../../common/errors/domain-error';
 import { STORAGE_PROVIDER, type StorageProvider, type Visibility } from '../../providers/storage/storage.port';
 import { MAX_FILE_BYTES, sniffMime } from './file-type';
 
-export const FILE_KINDS = ['PHOTO', 'OWNERSHIP_DOC', 'POA', 'ID_DOC', 'DISPUTE', 'OTHER'] as const;
-export type FileKind = (typeof FILE_KINDS)[number] | 'PROTOCOL';
+/** Kinds a user uploads. RECEIPT (stage 15): the receipt of a transfer by requisites, private (owner and admins). */
+export const FILE_KINDS = ['PHOTO', 'OWNERSHIP_DOC', 'POA', 'ID_DOC', 'DISPUTE', 'OTHER', 'RECEIPT'] as const;
+/** Kinds an administrator uploads: BANK_PROOF — the bank's confirmation of a payout sent by hand (stage 15). */
+export const ADMIN_FILE_KINDS = ['BANK_PROOF'] as const;
+/** PROTOCOL and AGREEMENT are built by the server (PDF). */
+export type FileKind = (typeof FILE_KINDS)[number] | (typeof ADMIN_FILE_KINDS)[number] | 'PROTOCOL' | 'AGREEMENT';
 
 /** Who may read a private file. Extended by lots/deals/disputes in later stages. */
 export type FileAccessRule = (file: { id: string; ownerUserId: string; lotId: string | null; dealId: string | null; kind: string }, userId: string) => Promise<boolean>;

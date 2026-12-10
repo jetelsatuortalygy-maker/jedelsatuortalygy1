@@ -20,6 +20,7 @@ import { CalendarPage } from './pages/lots/CalendarPage';
 import { LotReviewPage } from './pages/lots/LotReviewPage';
 import { ChecklistsPage } from './pages/lots/ChecklistsPage';
 import { PaymentsPage } from './pages/money/PaymentsPage';
+import { ReceiptCardPage, ReceiptsPage } from './pages/money/ReceiptsPage';
 import { FinancePage } from './pages/money/FinancePage';
 import { MonitorPage } from './pages/auction/MonitorPage';
 import { AuctionBidsPage } from './pages/auction/AuctionBidsPage';
@@ -44,6 +45,7 @@ const READY: Record<string, JSX.Element> = {
   lots: <LotsPage />,
   calendar: <CalendarPage />,
   payments: <PaymentsPage />,
+  receipts: <ReceiptsPage />,
   finance: <FinancePage />,
   monitor: <MonitorPage />,
   deals: <DealsBoardPage />,
@@ -74,6 +76,7 @@ export function App() {
         <Route path="deals/:id" element={<DealCardPage />} />
         <Route path="disputes/:id" element={<DisputeCardPage />} />
         <Route path="verifications/kyc/:id" element={<KycCardPage />} />
+        <Route path="receipts/:id" element={<ReceiptCardPage />} />
         {MENU.filter((m) => m.path !== '/').map((m) => (
           <Route
             key={m.key}

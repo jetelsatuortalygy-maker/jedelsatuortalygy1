@@ -23,3 +23,5 @@ export * from './schemas/security';
 export * from './domain/bank';
 export * from './schemas/bank';
 export * from './domain/kyc';
+export * from './domain/manual-transfer';
+export * from './schemas/operator';

@@ -25,8 +25,9 @@ function MeetingForm({ deal, onSaved }: { deal: AdminDeal; onSaved: () => Promis
   const { t } = useTranslation();
   const errText = useErrorText();
   const [at, setAt] = useState(deal.meeting ? dateToAlmatyInput(deal.meeting.at) : '');
-  const [notary, setNotary] = useState(deal.meeting?.notary ?? '');
-  const [address, setAddress] = useState(deal.meeting?.address ?? '');
+  // Stage 16 (docs/09 §3.6): the default notary from the settings fills the form; another one may be named.
+  const [notary, setNotary] = useState(deal.meeting?.notary ?? deal.defaultNotary?.name ?? '');
+  const [address, setAddress] = useState(deal.meeting?.address ?? deal.defaultNotary?.address ?? '');
   const [note, setNote] = useState(deal.meeting?.note ?? '');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: 'green' | 'red'; text: string } | null>(null);
@@ -357,6 +358,32 @@ export function DealCardPage() {
             <Row label={t('deal.page.feeDebt')} testid="deal-fee-debt">
               {m.feeDebtPaid ? t('deal.page.feeDebtPaid') : <Money tiyn={m.feeDebtTiyn ?? 0} />}
             </Row>
+          )}
+          {m.settlement && !d.closed && (
+            // Stage 16 (docs/09 §3.4): the same block the seller sees.
+            <div className="my-2 rounded-lg bg-paper px-3 py-2" data-testid="deal-settlement">
+              <div className="text-sm font-medium text-ink">{t('pt.settle.title')}</div>
+              <div className="text-xs text-ink-3">{t('pt.settle.formula')}</div>
+              <Row label={t('pt.settle.listing')}>
+                <Money tiyn={m.settlement.listingTiyn} />
+              </Row>
+              <Row label={t('pt.settle.advance')}>
+                <Money tiyn={m.settlement.advanceTiyn} />
+              </Row>
+              <Row label={t('pt.settle.fee')}>
+                − <Money tiyn={m.settlement.feeTiyn} />
+              </Row>
+              {m.settlement.debtTiyn > 0 ? (
+                <Row label={t('pt.settle.debt')} testid="deal-settlement-debt">
+                  <Money tiyn={m.settlement.debtTiyn} />
+                </Row>
+              ) : (
+                <Row label={t('pt.settle.toSeller')} testid="deal-settlement-to-seller">
+                  <Money tiyn={m.settlement.toSellerTiyn} />
+                </Row>
+              )}
+              {d.notaryDays !== undefined && <div className="pt-1 text-xs text-ink-3">{t('pt.settle.term', { days: d.notaryDays })}</div>}
+            </div>
           )}
           {d.status === 'AWAITING_SELLER' && <Row label={t('deal.admin.deadline')}>{formatDateTime(d.sellerDeadlineAt)}</Row>}
           {d.status === 'SELLER_SILENT' && <Row label={t('deal.admin.deadline')}>{formatDateTime(d.sellerBanAt)}</Row>}

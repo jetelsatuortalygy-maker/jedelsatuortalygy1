@@ -33,7 +33,7 @@ export const envSchema = z
     IDENTITY_PROVIDER: z.enum(['simulator', 'smartbridge', 'manual']).default('simulator'),
     EDS_PROVIDER: z.enum(['simulator', 'ncalayer']).default('simulator'),
     SMS_PROVIDER: z.enum(['simulator', 'mobizon']).default('simulator'),
-    PAYMENT_PROVIDER: z.enum(['simulator', 'freedompay']).default('simulator'),
+    PAYMENT_PROVIDER: z.enum(['simulator', 'freedompay', 'manual']).default('simulator'),
     STORAGE_PROVIDER: z.enum(['local', 's3']).default('local'),
 
     DEMO_TIME_SCALE: z.coerce.number().min(1).default(1),

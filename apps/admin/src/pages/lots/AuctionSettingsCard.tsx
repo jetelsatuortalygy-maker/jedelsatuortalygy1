@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, Card, Field, Input, useErrorText } from '@jso/ui';
-import type { AuctionSettings } from '@jso/shared';
+import { Alert, Button, Card, Field, Input, Select, useErrorText } from '@jso/ui';
+import type { AuctionSettings, NoQuorumAction } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useIsOwner } from '../../lib/auth';
 
@@ -23,6 +23,10 @@ export function AuctionSettingsCard() {
   const [steps, setSteps] = useState('');
   const [stop, setStop] = useState('');
   const [enabled, setEnabled] = useState(true);
+  // Stage 16 (docs/09 §3.7): without a quorum — move by N days, at most M times, or cancel.
+  const [action, setAction] = useState<NoQuorumAction>('POSTPONE');
+  const [postponeDays, setPostponeDays] = useState('');
+  const [maxPostpones, setMaxPostpones] = useState('');
   const [msg, setMsg] = useState<{ tone: 'green' | 'red'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -31,6 +35,9 @@ export function AuctionSettingsCard() {
     setSteps(String(stored.dutchSteps));
     setStop(String(stored.admissionStopHours));
     setEnabled(stored.dutchEnabled);
+    setAction(stored.noQuorumAction);
+    setPostponeDays(String(stored.postponeDays));
+    setMaxPostpones(String(stored.maxPostpones));
   }, [stored]);
 
   async function save() {
@@ -38,7 +45,15 @@ export function AuctionSettingsCard() {
     setBusy(true);
     try {
       await api.put('/admin/settings/auction', {
-        value: { quorumMin: Number(quorum || '0'), dutchSteps: Number(steps || '0'), admissionStopHours: Number(stop || '0'), dutchEnabled: enabled },
+        value: {
+          quorumMin: Number(quorum || '0'),
+          dutchSteps: Number(steps || '0'),
+          admissionStopHours: Number(stop || '0'),
+          dutchEnabled: enabled,
+          noQuorumAction: action,
+          postponeDays: Number(postponeDays || '0'),
+          maxPostpones: Number(maxPostpones || '0'),
+        },
       });
       await qc.invalidateQueries({ queryKey: ['admin', 'settings'] });
       setMsg({ tone: 'green', text: t('admin.common.saved') });
@@ -73,6 +88,28 @@ export function AuctionSettingsCard() {
             <input type="checkbox" className="h-4 w-4" checked={enabled} disabled={!owner} onChange={(e) => setEnabled(e.target.checked)} data-testid="set-dutch-enabled" />
             {t('dutch.admin.dutchEnabled')}
           </label>
+          <fieldset className="border-t border-line pt-4">
+            <legend className="sr-only">{t('pt.admin.settings.quorum')}</legend>
+            <div className="mb-2 text-sm font-medium">{t('pt.admin.settings.quorum')}</div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label={t('pt.admin.settings.action')}>
+                <Select value={action} disabled={!owner} onChange={(e) => setAction(e.target.value as NoQuorumAction)} data-testid="set-no-quorum-action">
+                  <option value="POSTPONE">{t('pt.admin.settings.POSTPONE')}</option>
+                  <option value="CANCEL">{t('pt.admin.settings.CANCEL')}</option>
+                </Select>
+              </Field>
+              {action === 'POSTPONE' && (
+                <>
+                  <Field label={t('pt.admin.settings.postponeDays')}>
+                    <Input value={postponeDays} inputMode="numeric" disabled={!owner} onChange={(e) => setPostponeDays(digits(e.target.value))} data-testid="set-postpone-days" />
+                  </Field>
+                  <Field label={t('pt.admin.settings.maxPostpones')}>
+                    <Input value={maxPostpones} inputMode="numeric" disabled={!owner} onChange={(e) => setMaxPostpones(digits(e.target.value))} data-testid="set-max-postpones" />
+                  </Field>
+                </>
+              )}
+            </div>
+          </fieldset>
         </div>
         {msg && (
           <div className="mt-3">

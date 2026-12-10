@@ -7,6 +7,8 @@ import { api } from '../../lib/api';
 import { useIsOwner } from '../../lib/auth';
 import { ListingFeeSettings } from './ListingFeeSettings';
 import { AuctionSettingsCard } from './AuctionSettingsCard';
+import { PricingSettingsCard } from './PricingSettingsCard';
+import { ManualPaymentsSettingsCard, useManualMode } from '../money/ManualMoney';
 
 interface Settings {
   moderation: { value: { slaHours: number; checklists: Record<AssetCategory, ChecklistItem[]> }; version: number };
@@ -27,6 +29,7 @@ export function ChecklistsPage() {
   const { t } = useTranslation();
   const errText = useErrorText();
   const owner = useIsOwner();
+  const manual = useManualMode();
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api.get<Settings>('/admin/settings') });
   const [category, setCategory] = useState<AssetCategory>('APARTMENT');
@@ -60,8 +63,10 @@ export function ChecklistsPage() {
   return (
     <div className="space-y-3">
       <PageTitle>{t('admin.menu.settings')}</PageTitle>
+      <PricingSettingsCard />
       <ListingFeeSettings />
       <AuctionSettingsCard />
+      {manual && <ManualPaymentsSettingsCard />}
       <Card>
         <h2 className="text-h4 text-ink">{t('assets.settings.checklistsTitle')}</h2>
         <p className="mt-1 text-sm text-slate-600">{t('assets.settings.checklistsHint')}</p>

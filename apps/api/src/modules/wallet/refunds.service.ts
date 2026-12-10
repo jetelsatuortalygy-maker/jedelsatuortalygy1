@@ -1,6 +1,16 @@
 import { Inject, Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Prisma, type Payment, type Refund } from '@prisma/client';
-import { depositRefundPostings, formatTiyn, listingFeeRefundPostings, paymentMachine, refundMachine, type PaymentStatus, type RefundStatus } from '@jso/shared';
+import {
+  depositRefundPostings,
+  formatTiyn,
+  listingFeeRefundPostings,
+  paymentMachine,
+  refundDestination,
+  refundMachine,
+  refundToBalancePostings,
+  type PaymentStatus,
+  type RefundStatus,
+} from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
@@ -11,7 +21,7 @@ import { OUTBOX_MAX_ATTEMPTS } from '../../common/outbox/outbox.worker';
 import { DomainError } from '../../common/errors/domain-error';
 import { NotificationService } from '../notifications/notification.service';
 import { LedgerService } from '../ledger/ledger.service';
-import { PAYMENT_PROVIDER, type PaymentProvider, type WebhookEvent } from '../../providers/payments/payment.port';
+import { PAYMENT_PROVIDERS, type PaymentProviders, type WebhookEvent } from '../../providers/payments/payment.port';
 
 /**
  * Refunds to the same card (docs/01 §3, docs/06 §1) of buyers' deposits and sellers' entry fees (docs/08 §2). The
@@ -31,7 +41,7 @@ export class RefundsService implements OnModuleInit {
     private readonly registry: OutboxRegistry,
     private readonly notifications: NotificationService,
     private readonly ledger: LedgerService,
-    @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProvider,
+    @Inject(PAYMENT_PROVIDERS) private readonly providers: PaymentProviders,
   ) {}
 
   onModuleInit(): void {
@@ -43,6 +53,8 @@ export class RefundsService implements OnModuleInit {
    * Returns null when this payment has already been refunded.
    * A deposit releases the participation's hold; an entry fee releases the hold of `ctx.listingFeeId` (the current fee
    * of the lot: after a transfer to a re-listed lot it differs from the fee the payment was made for).
+   * Stage 15 (docs/09 §2.5): a payment accepted by transfer or from the balance goes to the user's available balance
+   * at once (no bank, no outbox); a card payment goes back to the card through the provider that accepted it.
    */
   async create(
     db: Db,
@@ -55,6 +67,7 @@ export class RefundsService implements OnModuleInit {
     const isFee = payment.purpose === 'LISTING_FEE';
     const holdId = isFee ? (ctx.listingFeeId ?? payment.listingFeeId) : payment.participationId;
     if (!holdId) throw new DomainError('INTERNAL', 500, { reason: 'REFUND_TARGET_MISSING', paymentId: payment.id });
+    if (refundDestination(payment.provider) === 'BALANCE') return this.toBalance(db, payment, holdId, amountTiyn, reason, ctx);
     const posted = await this.ledger.post(db, {
       type: isFee ? 'LISTING_FEE_REFUND' : 'DEPOSIT_REFUND',
       refType: isFee ? 'listing_fee' : 'participation',
@@ -88,6 +101,70 @@ export class RefundsService implements OnModuleInit {
     return refund;
   }
 
+  /**
+   * The refund of a transfer or a balance payment: the hold goes to the available balance in the caller's transaction,
+   * the refund row is SUCCEEDED at once and the payment REFUNDED / PARTIALLY_REFUNDED. Same idempotency keys as a card
+   * refund (one refund per payment).
+   */
+  private async toBalance(
+    db: Db,
+    payment: Payment,
+    holdId: string,
+    amountTiyn: bigint,
+    reason: string,
+    ctx: { actorUserId?: string | null; lotTitle: string; ip?: string | null; lotId?: string },
+  ): Promise<Refund | null> {
+    const isFee = payment.purpose === 'LISTING_FEE';
+    const posted = await this.ledger.post(db, {
+      type: isFee ? 'LISTING_FEE_REFUND_TO_BALANCE' : 'DEPOSIT_REFUND_TO_BALANCE',
+      refType: isFee ? 'listing_fee' : 'participation',
+      refId: holdId,
+      idempotencyKey: isFee ? `listing-fee-refund:${payment.id}` : `deposit-refund:${payment.id}`,
+      createdBy: ctx.actorUserId ?? null,
+      memo: reason,
+      postings: refundToBalancePostings(payment.userId, holdId, amountTiyn),
+    });
+    if (!posted.created) return null;
+    const now = this.clock.now();
+    const refund = await db.refund.create({
+      data: {
+        paymentId: payment.id,
+        ...(isFee ? { listingFeeId: holdId } : { participationId: holdId }),
+        amountTiyn,
+        idempotencyKey: `refund:${payment.id}`,
+        reason,
+        destination: 'BALANCE',
+        status: 'SUCCEEDED',
+        completedAt: now,
+      },
+    });
+    const current = await db.payment.findUniqueOrThrow({ where: { id: payment.id }, select: { status: true } });
+    const paid = payment.paidTiyn ?? payment.amountTiyn;
+    const next: PaymentStatus = amountTiyn >= paid ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    if (current.status !== next) {
+      paymentMachine.assertTransition(current.status as PaymentStatus, next);
+      await db.payment.update({ where: { id: payment.id }, data: { status: next } });
+    }
+    await this.audit.record(db, {
+      actorUserId: ctx.actorUserId ?? null,
+      action: isFee ? 'LISTING_FEE_REFUNDED_TO_BALANCE' : 'DEPOSIT_REFUNDED_TO_BALANCE',
+      targetType: 'refund',
+      targetId: refund.id,
+      reason,
+      ip: ctx.ip ?? null,
+      data: { paymentId: payment.id, [isFee ? 'listingFeeId' : 'participationId']: holdId, amountTiyn: amountTiyn.toString(), entryId: posted.entryId },
+    });
+    await this.notifications.notify(db, {
+      userId: payment.userId,
+      type: 'REFUND_TO_BALANCE',
+      vars: { amount: formatTiyn(amountTiyn), title: ctx.lotTitle },
+      lotId: ctx.lotId,
+      dedupeKey: `refund-to-balance:${refund.id}`,
+      sms: true,
+    });
+    return refund;
+  }
+
   /** Outbox handler: asks the provider to return the money. Technical errors are retried with backoff. */
   async execute(refundId: string, attempt: number): Promise<void> {
     const refund = await this.prisma.refund.findUnique({ where: { id: refundId }, include: { payment: true } });
@@ -97,7 +174,8 @@ export class RefundsService implements OnModuleInit {
       return;
     }
     try {
-      const res = await this.provider.refund({
+      // The provider that accepted the payment returns it (a card payment stays a card refund after a switch to manual).
+      const res = await this.providers.get(refund.payment.provider).refund({
         providerPaymentId: refund.payment.providerPaymentId,
         amountTiyn: refund.amountTiyn,
         idempotencyKey: refund.idempotencyKey,

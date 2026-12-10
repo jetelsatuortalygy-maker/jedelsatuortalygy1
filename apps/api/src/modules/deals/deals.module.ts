@@ -3,7 +3,7 @@ import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
 import { AccountsModule } from '../accounts.module';
 import { WalletModule } from '../wallet/wallet.module';
-import { ConfirmationService } from './confirmation.service';
+import { ConfirmationsModule } from './confirmation.service';
 import { AdminDealController, DealController } from './deal.controller';
 import { DealQuery } from './deal.query';
 import { DealService } from './deal.service';
@@ -43,9 +43,9 @@ export class DealJobs implements OnApplicationBootstrap, OnModuleDestroy {
 }
 
 @Module({
-  imports: [AccountsModule, WalletModule],
+  imports: [AccountsModule, WalletModule, ConfirmationsModule],
   controllers: [DealController, AdminDealController],
-  providers: [ConfirmationService, DealService, DealQuery, DealJobs],
-  exports: [DealService, DealQuery, ConfirmationService],
+  providers: [DealService, DealQuery, DealJobs],
+  exports: [DealService, DealQuery, ConfirmationsModule],
 })
 export class DealsModule {}

@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 import { Layout } from './Layout';
 import { HomePage } from './pages/HomePage';
 import { RulesPage, LegalDocPage } from './pages/RulesPage';
+import { AboutPage } from './pages/AboutPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -15,6 +16,7 @@ import { ParticipatePage } from './pages/wallet/ParticipatePage';
 import { AuctionPage } from './pages/auction/AuctionPage';
 import { ProtocolPage } from './pages/auction/ProtocolPage';
 import { DemoPayPage } from './pages/wallet/DemoPayPage';
+import { TransferPayPage } from './pages/wallet/TransferPayPage';
 import { DealsPage } from './pages/deals/DealsPage';
 import { DealPage } from './pages/deals/DealPage';
 import { ParticipationsPage, WalletPage } from './pages/wallet/WalletPage';
@@ -26,6 +28,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="rules" element={<RulesPage />} />
         <Route path="rules/:type" element={<LegalDocPage />} />
+        <Route path="about" element={<AboutPage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route path="lots/:id" element={<LotPage />} />
@@ -43,6 +46,14 @@ export function App() {
           element={
             <RequireAuth>
               <ParticipatePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="pay/:paymentId"
+          element={
+            <RequireAuth>
+              <TransferPayPage />
             </RequireAuth>
           }
         />

@@ -49,6 +49,8 @@ export interface AdminAdmissionRow extends Who {
   status: string;
   pseudonym: string | null;
   admittedAt: string | null;
+  /** Stage 16: left a postponed auction with the advance (docs/09 §3.7). */
+  exitedAt?: string | null;
   reason: string | null;
   depositTiyn: number;
   actingOrgName: string | null;

@@ -58,7 +58,7 @@ test.describe('stage 6: deal', () => {
     const dealHold = page.getByTestId('wallet-holds').locator('li', { hasText: title }).filter({ hasText: 'Оформление у нотариуса' });
     await expect(dealHold).toContainText('1 590 000');
     // The entry fee waits frozen next to it until the deal is completed.
-    await expect(page.getByTestId('wallet-holds').locator('li', { hasText: title }).filter({ hasText: 'Взнос продавца' })).toContainText('500 000');
+    await expect(page.getByTestId('wallet-holds').locator('li', { hasText: title }).filter({ hasText: 'Гарантийный взнос' })).toContainText('500 000');
     await page.goBack();
 
     // Stage 7: the buyer opens a dispute; the admin answers both sides and resolves it, the deal goes on.

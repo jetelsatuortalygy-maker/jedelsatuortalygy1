@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { Catalog } from './lots/CatalogPage';
+import { CompanyBlock } from './AboutPage';
 
 /** S01 «Каталог»: title, the asset kinds, «how it works» in four steps, category tabs, filters and lot cards. */
 export function HomePage() {
@@ -46,6 +47,9 @@ export function HomePage() {
       </section>
 
       <Catalog />
+
+      {/* Stage 16 (docs/09 §3.8): who runs the platform, once the company is filled in the admin. */}
+      <CompanyBlock />
     </div>
   );
 }
