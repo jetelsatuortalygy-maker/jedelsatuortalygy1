@@ -61,7 +61,7 @@
 | `refunds` | id, payment_id, participation_id? / listing_fee_id? (ровно одно), amount_tiyn, status, reason, provider_refund_id, idempotency_key | UNIQUE(idempotency_key); `refunds_target_chk` |
 | `listing_fees` (этап 10) | id, lot_id, user_id (создатель лота, S47), amount_tiyn, status (`PENDING`/`PAID`/`WAIVED`/`APPLIED`/`REFUNDED`/`FORFEITED`/`TRANSFERRED`), carried_from_id?, waived_by?, waive_reason?, paid_at?, settled_at?, settle_reason?, journal_entry_id?, deal_id?, compensation_tiyn, compensation_user_id? | частичный UNIQUE(lot_id) WHERE status IN (`PENDING`,`PAID`,`WAIVED`,`APPLIED`,`FORFEITED`) — один «живой» взнос на лот; UNIQUE(carried_from_id); CHECK: суммы кратны 100 тиынам, `WAIVED` ⇒ причина, `PAID…` ⇒ сумма > 0, компенсация ≤ суммы. Этап 12: `waive_reason = 'BANK'` у лотов банка; возврат админом — `settle_reason = 'ADMIN_REFUND'` (S146) |
 | `payout_requisites` | user_id, type (`CARD`/`IBAN`), masked, token/enc, verified_at, changed_at | |
-| `payouts` | id, user_id, amount_tiyn, requisites_id, status (`REQUESTED`/`AWAITING_APPROVAL`/`APPROVED`/`SENT`/`FAILED`/`CANCELLED`), approval_id, provider_payout_id | |
+| `payouts` | id, user_id, amount_tiyn, requisites_id, status (`REQUESTED`/`AWAITING_APPROVAL`/`APPROVED`/`SENT`/`FAILED`/`CANCELLED`), approval_id, provider (способ отправки, запоминается при согласовании, S211), provider_payout_id | |
 | `webhook_events` | provider, event_id, raw, signature_ok, processed_at | UNIQUE(provider, event_id) |
 
 **Этап 15 — оплата по реквизитам («до ТОО», `docs/09` §2, миграция `manual_payments`):**

@@ -95,12 +95,14 @@ interface PaymentProvider {
 | Env | Значения |
 |---|---|
 | `APP_MODE` | `demo` \| `production` |
-| `IDENTITY_PROVIDER` | `simulator` \| `smartbridge` |
+| `IDENTITY_PROVIDER` | `simulator` \| `smartbridge` \| `manual` (режим «до ТОО»: телефон + анкета, проверяет админ) |
 | `EDS_PROVIDER` | `simulator` \| `ncalayer` |
 | `SMS_PROVIDER` | `simulator` \| `mobizon` |
-| `PAYMENT_PROVIDER` | `simulator` \| `freedompay` |
+| `PAYMENT_PROVIDER` | `simulator` \| `freedompay` \| `manual` (режим «до ТОО»: перевод по реквизитам с чеком, выплаты вручную) |
 
-Защита: при `APP_MODE=production` старт приложения **падает**, если выбран любой `simulator`. При `APP_MODE=demo` на всех страницах баннер «Демо-режим».
+Защита: при `APP_MODE=production` старт приложения **падает**, если выбран любой `simulator` (`manual` — не симулятор, разрешён).
+
+Платёжные адаптеры собраны в реестр `PaymentProviders`: `current` принимает новые платежи, а возврат, сверка и уведомление старого платежа идут через адаптер, который его принял (`payments.provider`). После смены `PAYMENT_PROVIDER` карта возвращается на карту, перевод — на баланс (AT58, `docs/ops/go-live.md` §7). При `APP_MODE=demo` на всех страницах баннер «Демо-режим».
 Реальные адаптеры пишутся по публичной документации (Mobizon API, Freedom Pay API, Smart Bridge) с таймаутами, ретраями с экспоненциальной задержкой, circuit breaker; ключи только из env. Если документация недоступна — интерфейс + `TODO(real)` с описанием, что нужно, и тест на симуляторе.
 
 ## Ключевые паттерны
@@ -149,6 +151,17 @@ interface PaymentProvider {
 | Настройки | значения по умолчанию в `listing-fee.ts`, `dutch.ts` | `common/settings/defaults.ts` (`listingFee`, `auction`, `moderation.checklists`, `pricing.selfAdsEnabled`); правит владелец через `PUT /admin/settings/{key}` |
 
 Новые эндпоинты: `GET /lots/categories`, `GET|POST /lots/{id}/listing-fee[/pay|/refund]`, `POST /auctions/{id}/dutch-fix`, `GET /me/seller/portfolio`, `POST /admin/lots/{id}/listing-fee/waive|refund`, `PUT /admin/lots/{id}/sale-basis`, `POST|DELETE /admin/organizations/{id}/bank`, `PUT /admin/settings/moderation/checklists/{category}`, демо: `POST /admin/demo/auctions/{id}/dutch-soon|close-book-now`. Полный список — `docs/openapi.json` и `/api/docs`.
+
+## Режим «до ТОО» в коде (этапы 14–17)
+
+Правила — `docs/09-pre-too-mode.md`.
+
+| Возможность | Правила (`packages/shared/src/domain/`) | Сервисы API (`apps/api/src/modules/`) |
+|---|---|---|
+| Вход по телефону, анкета (§1) | `kyc.ts` (машина состояний анкеты, уровни доступа) | `auth/auth.service.ts` (`phone/code`, `phone/verify`), `identity/kyc.service.ts`, `sanctions/kyc-guard.service.ts` (`KycGuard`) |
+| Перевод с чеком, баланс, ручные выплаты (§2) | `manual-transfer.ts` (статусы, сроки, код платежа, реквизиты) | `manual-payments/*` (переводы, чеки, PDF-соглашения, реквизиты получателя, ручные выплаты, сверка с выпиской), `wallet/payments.service.ts` (оплата с баланса), `wallet/refunds.service.ts` (возврат на баланс) |
+| Аванс, гарантийный взнос, расчёт, перенос (§3) | `pricing.ts` (фиксированный аванс, расчёт с продавцом), `listing-fee.ts`, `auction.ts` (`closeBookDecision`, `postponedSchedule`) | `auctions/auction.engine.ts` (`closeBook` → перенос, `postponeByAdmin`), `wallet/participation-exit.service.ts`, `deals` (нотариус по умолчанию) |
+| Мониторинг | — | `health/ops-metrics.service.ts`: `jso_receipts_*`, `jso_manual_payouts_*`, `jso_bank_balance_check_age_seconds` (`docs/ops/monitoring.md`) |
 
 ## API (базовый набор, расширяется по этапам)
 
