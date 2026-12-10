@@ -362,6 +362,8 @@ export const manualOpFailedSchema = z.object({ reason: z.string().trim().min(3).
 /** Paying from the balance and accepting the terms by an SMS code (docs/09 §1.2, §2.5). */
 export const payFromBalanceSchema = z.object({ code: smsCode });
 export const termsCodeSchema = z.object({ code: smsCode });
+/** «Выйти и вернуть аванс» of a postponed auction (docs/09 §3.7). */
+export const exitParticipationSchema = z.object({ code: smsCode });
 export const manualTransfersQuerySchema = z.object({
   status: z.enum([...MANUAL_TRANSFER_STATUSES, 'ALL']).default('ON_REVIEW'),
 });

@@ -43,6 +43,10 @@ export interface ListingFeeSettings {
   refusalToBuyerBp: number;
   /** Banks do not pay the fee (the check itself arrives in stage 12). */
   exemptBanks: boolean;
+  /** «До ТОО» (docs/09 §3.2): `false` — a lot withdrawn at the seller's request gets the guarantee deposit back. */
+  keepOnSellerWithdrawal: boolean;
+  /** The seller refused or was silent after the auction: kept and split with the winner (Dias, 10.12.2026). */
+  forfeitOnRefusal: boolean;
 }
 
 export const DEFAULT_LISTING_FEE: ListingFeeSettings = {
@@ -51,7 +55,22 @@ export const DEFAULT_LISTING_FEE: ListingFeeSettings = {
   byCategory: { VEHICLE: 150_000 },
   refusalToBuyerBp: 5000,
   exemptBanks: true,
+  keepOnSellerWithdrawal: false,
+  forfeitOnRefusal: true,
 };
+
+/**
+ * A published lot withdrawn at the seller's request (docs/09 §3.2). `REFUND` — the deposit goes back and the admin
+ * gets no choice; `KEEP` — the MVP rule (kept by the platform unless the admin decides otherwise).
+ */
+export function withdrawalOutcome(s: Pick<ListingFeeSettings, 'keepOnSellerWithdrawal'>): 'REFUND' | 'KEEP' {
+  return s.keepOnSellerWithdrawal ? 'KEEP' : 'REFUND';
+}
+
+/** The seller refused or was silent after the auction: kept and split with the winner, or returned. */
+export function refusalOutcome(s: Pick<ListingFeeSettings, 'forfeitOnRefusal'>): 'FORFEIT_SPLIT' | 'REFUND' {
+  return s.forfeitOnRefusal ? 'FORFEIT_SPLIT' : 'REFUND';
+}
 
 function assertTenge(v: number): void {
   if (!Number.isSafeInteger(v) || v < 0) throw new Error(`listing fee must be a whole non-negative number of tenge: ${v}`);

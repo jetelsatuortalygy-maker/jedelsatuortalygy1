@@ -24,16 +24,46 @@ export interface AuctionSettings {
   dutchSteps: number;
   /** Default stop of applications: this many hours before the live session. */
   admissionStopHours: number;
+  /** No quorum at the stop of applications (docs/09 §3.7): `POSTPONE` moves the dates, `CANCEL` is the MVP rule. */
+  noQuorumAction: NoQuorumAction;
+  /** A postponement moves the dates this many calendar days (same Almaty time of day). */
+  postponeDays: number;
+  /** Automatic postponements of one auction; after the last one the auction is cancelled. */
+  maxPostpones: number;
 }
 
-export const DEFAULT_AUCTION_SETTINGS: AuctionSettings = { quorumMin: 5, dutchEnabled: true, dutchSteps: 47, admissionStopHours: 12 };
+export const NO_QUORUM_ACTIONS = ['POSTPONE', 'CANCEL'] as const;
+export type NoQuorumAction = (typeof NO_QUORUM_ACTIONS)[number];
+
+export const DEFAULT_AUCTION_SETTINGS: AuctionSettings = {
+  quorumMin: 5,
+  dutchEnabled: true,
+  dutchSteps: 47,
+  admissionStopHours: 12,
+  noQuorumAction: 'POSTPONE',
+  postponeDays: 7,
+  maxPostpones: 3,
+};
 
 export const auctionSettingsSchema = z.object({
   quorumMin: z.number().int().min(1).max(100),
   dutchEnabled: z.boolean(),
   dutchSteps: z.number().int().min(1).max(200),
   admissionStopHours: z.number().int().min(0).max(168),
+  noQuorumAction: z.enum(NO_QUORUM_ACTIONS),
+  postponeDays: z.number().int().min(1).max(60),
+  maxPostpones: z.number().int().min(0).max(10),
 });
+
+/** Admin: «Перенести торги» (docs/09 §3.7) — by a number of days or to a new start of the live session. */
+export const postponeAuctionSchema = z
+  .object({
+    days: z.number().int().min(1).max(60).optional(),
+    startsAt: z.coerce.date().optional(),
+    reason: z.string().trim().min(3).max(500),
+  })
+  .refine((v) => (v.days === undefined) !== (v.startsAt === undefined), { message: 'days or startsAt', path: ['days'] });
+export type PostponeAuctionInput = z.infer<typeof postponeAuctionSchema>;
 
 export const pauseSchema = z.object({
   reason: z.string().trim().min(3).max(500),

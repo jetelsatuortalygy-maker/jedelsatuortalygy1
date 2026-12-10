@@ -1,4 +1,9 @@
+import type { AssetCategory } from './assets';
 import { ceilDiv, tengeToTiyn } from './money';
+
+/** How the buyer's advance is set (docs/09 §3.1): a fixed sum by asset category, or the MVP's percent of the start. */
+export type DepositMode = 'FIXED' | 'PERCENT';
+export const DEPOSIT_MODES: readonly DepositMode[] = ['FIXED', 'PERCENT'];
 
 /**
  * Pricing rules (docs/01 §2, §3). Percentages come from platform_settings; defaults match Dias's decisions.
@@ -12,6 +17,14 @@ export interface PricingParams {
   feeSelfAdsBp: number; // 200 = 2%
   /** The «рекламирую сам, 2%» choice (D19: hidden). Off → the flag is ignored and the fee is always `feeBp`. */
   selfAdsEnabled: boolean;
+  /** «До ТОО» (D25): `FIXED` — `depositFixedTenge` (or the category's own sum), capped by `depositMaxBpOfStart`. */
+  depositMode: DepositMode;
+  /** The advance in whole tenge for any category without its own sum (300 000 ₸). */
+  depositFixedTenge: number;
+  /** A category's own advance in whole tenge (cars: 100 000 ₸). */
+  depositFixedByCategory: Partial<Record<AssetCategory, number>>;
+  /** Ceiling of a fixed advance: this share of the start price (5000 = 50%). */
+  depositMaxBpOfStart: number;
 }
 
 export const DEFAULT_PRICING: PricingParams = {
@@ -21,6 +34,10 @@ export const DEFAULT_PRICING: PricingParams = {
   feeBp: 500,
   feeSelfAdsBp: 200,
   selfAdsEnabled: false,
+  depositMode: 'FIXED',
+  depositFixedTenge: 300_000,
+  depositFixedByCategory: { VEHICLE: 100_000 },
+  depositMaxBpOfStart: 5000,
 };
 
 const BP = 10000n;
@@ -45,6 +62,20 @@ export function nextBid(currentTenge: bigint, p: PricingParams = DEFAULT_PRICING
 export function deposit(startTenge: bigint, p: PricingParams = DEFAULT_PRICING): bigint {
   assertPositiveTenge(startTenge, 'start');
   return tengeToTiyn(ceilDiv(startTenge * BigInt(p.depositBp), BP));
+}
+
+/**
+ * The advance of a new publication in tiyn (docs/09 §3.1). `PERCENT` is the MVP rule (`deposit`). `FIXED`:
+ * min(the category's sum or the default one, ceil(start × ceiling)), whole tenge, at least 1 ₸. Fixed in the lot at
+ * publication: a later change of the settings never touches published lots.
+ */
+export function depositFor(category: AssetCategory, startTenge: bigint, p: PricingParams = DEFAULT_PRICING): bigint {
+  if (p.depositMode !== 'FIXED') return deposit(startTenge, p);
+  assertPositiveTenge(startTenge, 'start');
+  const fixed = BigInt(p.depositFixedByCategory[category] ?? p.depositFixedTenge);
+  const cap = ceilDiv(startTenge * BigInt(p.depositMaxBpOfStart), BP);
+  const tenge = fixed < cap ? fixed : cap;
+  return tengeToTiyn(tenge < 1n ? 1n : tenge);
 }
 
 /** Fee rate of a lot. While the 2% choice is switched off (`selfAdsEnabled = false`) it is always `feeBp` (D19). */
@@ -107,6 +138,30 @@ export interface PenaltySplit {
   toSeller: bigint;
   toPlatform: bigint;
   refundToBuyer: bigint;
+}
+
+/**
+ * «Гарантийный взнос + аванс покупателя − комиссия = к выплате / к доплате у нотариуса» (docs/09 §3.4), from the
+ * settlement itself, so the screen and the ledger never disagree. All values in tiyn.
+ */
+export interface SellerSettlementView {
+  listingTiyn: bigint;
+  advanceTiyn: bigint;
+  feeTiyn: bigint;
+  /** Released to the seller: what is left of the guarantee deposit and of the advance. */
+  toSellerTiyn: bigint;
+  /** Paid by the seller at the notary. */
+  debtTiyn: bigint;
+}
+
+export function sellerSettlementView(s: FeeSettlement): SellerSettlementView {
+  return {
+    listingTiyn: s.feeFromListing + s.listingReturned,
+    advanceTiyn: s.feeFromDeposit + s.sellerReleased,
+    feeTiyn: s.feeTotal,
+    toSellerTiyn: s.listingReturned + s.sellerReleased,
+    debtTiyn: s.sellerDebt,
+  };
 }
 
 export function penaltySplit(depositTiyn: bigint, percent: 100 | 50): PenaltySplit {

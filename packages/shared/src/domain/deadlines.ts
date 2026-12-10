@@ -6,7 +6,7 @@ export const BUSINESS_TZ = 'Asia/Almaty';
 export interface DeadlineParams {
   sellerAnswerHours: number; // 24
   sellerBanHours: number; // 72 from auction end
-  notaryDays: number; // 5 calendar days
+  notaryDays: number; // 10 calendar days («до ТОО», D28; the MVP had 5)
   quarantineMonths: number; // 6 calendar months
   backupOfferHours: number; // 24
   bidTimerSeconds: number; // 50 — never scaled
@@ -15,7 +15,7 @@ export interface DeadlineParams {
 export const DEFAULT_DEADLINES: DeadlineParams = {
   sellerAnswerHours: 24,
   sellerBanHours: 72,
-  notaryDays: 5,
+  notaryDays: 10,
   quarantineMonths: 6,
   backupOfferHours: 24,
   bidTimerSeconds: 50,

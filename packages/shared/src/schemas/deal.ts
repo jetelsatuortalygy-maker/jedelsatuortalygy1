@@ -10,10 +10,11 @@ export type DealRefuseInput = z.infer<typeof dealRefuseSchema>;
 export const backupAnswerSchema = z.object({ accept: z.boolean() });
 
 /** Admin: appointment at the notary. */
+/** The meeting at the notary. Without `notary` and `address` the default notary of the settings is taken (docs/09 §3.6). */
 export const notaryMeetingSchema = z.object({
   at: z.string().datetime(),
-  notary: z.string().trim().min(2).max(200),
-  address: z.string().trim().min(3).max(300),
+  notary: z.string().trim().min(2).max(200).optional(),
+  address: z.string().trim().min(3).max(300).optional(),
   note: z.string().trim().max(500).optional(),
 });
 export type NotaryMeetingInput = z.infer<typeof notaryMeetingSchema>;

@@ -55,7 +55,8 @@ export type AuctionStatus = (typeof AUCTION_STATUSES)[number];
 export const auctionMachine = defineMachine<AuctionStatus>('auction', {
   SCHEDULED: ['DUTCH', 'READY', 'NO_QUORUM', 'WITHDRAWN'],
   DUTCH: ['READY', 'NO_QUORUM', 'WITHDRAWN'],
-  READY: ['WAIT_FIRST_BID', 'ACTIVE', 'WITHDRAWN'],
+  // READY → SCHEDULED | DUTCH: an admin postpones the auction before the live session (docs/09 §3.7).
+  READY: ['WAIT_FIRST_BID', 'ACTIVE', 'WITHDRAWN', 'SCHEDULED', 'DUTCH'],
   WAIT_FIRST_BID: ['ACTIVE', 'PAUSED', 'UNSOLD', 'WITHDRAWN'],
   ACTIVE: ['PAUSED', 'FINISHED'],
   PAUSED: ['WAIT_FIRST_BID', 'ACTIVE', 'WITHDRAWN'],

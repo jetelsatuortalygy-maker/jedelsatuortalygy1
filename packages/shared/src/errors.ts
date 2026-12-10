@@ -161,6 +161,10 @@ export const ERROR_CODES = [
   'MANUAL_PAYOUT_WRONG_STATE',
   'NOT_MANUAL_MODE',
   'AGREEMENT_NOT_READY',
+  // stage 16: advance, guarantee deposit, postponement («до ТОО», docs/09 §3)
+  'EXIT_NOT_ALLOWED',
+  'DUTCH_FIX_BINDING',
+  'AUCTION_NOT_POSTPONABLE',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

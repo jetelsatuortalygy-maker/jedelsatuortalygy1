@@ -13,6 +13,11 @@ export interface DutchSchedule {
   steps: number;
   dutchStartsAt: Date;
   admissionClosesAt: Date;
+  /**
+   * The descent stopped by a postponement (docs/09 §3.7): the level reached at `at` (by the schedule of that moment)
+   * holds until the new stop of applications. The price never goes back up and never restarts.
+   */
+  frozen?: { at: Date; level: number } | null;
 }
 
 export interface DutchPrice {
@@ -83,6 +88,7 @@ function levelStartsAt(s: DutchSchedule, k: number): Date {
  */
 export function dutchLevelAt(s: DutchSchedule, now: Date): number {
   assertSteps(s.steps);
+  if (s.frozen) return Math.min(Math.max(Math.trunc(s.frozen.level), 0), s.steps);
   const total = span(s);
   const passed = BigInt(now.getTime() - s.dutchStartsAt.getTime());
   if (passed <= 0n) return 0;
@@ -97,7 +103,7 @@ export function dutchPriceAt(s: DutchSchedule, now: Date, startPriceBp: number):
   return {
     level,
     priceTenge: dutchLevelPrice(s, level, startPriceBp),
-    nextDropAt: level < s.steps ? levelStartsAt(s, level + 1) : null,
+    nextDropAt: level < s.steps && !s.frozen ? levelStartsAt(s, level + 1) : null,
     discountBp: dutchDiscountBp(level, s.steps, startPriceBp),
   };
 }

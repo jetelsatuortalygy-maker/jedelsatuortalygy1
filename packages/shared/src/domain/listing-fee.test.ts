@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fc from 'fast-check';
 import {
+  refusalOutcome,
+  withdrawalOutcome,
   DEFAULT_LISTING_FEE,
   LISTING_FEE_ACTIVE,
   LISTING_FEE_OK,
@@ -234,5 +236,17 @@ describe('schemas', () => {
     expect(withdrawLotSchema.parse({ reason: 'Ошибка в документах', refundListingFee: true }).refundListingFee).toBe(true);
     const p = publishLotSchema.parse({ approvedBaseTenge: '30000000', startsAt: '2027-01-01T10:00:00Z', firstBidDeadlineAt: '2027-01-01T10:30:00Z', visibleFields: ['city'] });
     expect(p.selfAdvertising).toBeUndefined();
+  });
+});
+
+describe('guarantee deposit outcomes «до ТОО» (docs/09 §3.2, AT55)', () => {
+  it('withdrawal at the seller\'s request: returned by default, kept only when switched on', () => {
+    expect(withdrawalOutcome(DEFAULT_LISTING_FEE)).toBe('REFUND');
+    expect(withdrawalOutcome({ ...DEFAULT_LISTING_FEE, keepOnSellerWithdrawal: true })).toBe('KEEP');
+  });
+
+  it('seller refused or was silent: kept 50/50 by default, returned when switched off', () => {
+    expect(refusalOutcome(DEFAULT_LISTING_FEE)).toBe('FORFEIT_SPLIT');
+    expect(refusalOutcome({ ...DEFAULT_LISTING_FEE, forfeitOnRefusal: false })).toBe('REFUND');
   });
 });

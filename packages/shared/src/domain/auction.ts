@@ -1,7 +1,9 @@
 import { nextBid, type PricingParams, DEFAULT_PRICING } from './pricing';
 import { AUCTION_FINAL, type AuctionStatus } from './lot';
 import type { ParticipationStatus } from './participation';
-import { dutchPriceAt, type DutchSchedule } from './dutch';
+import { MIN_ADMISSION_WINDOW_MS, dutchLevelAt, dutchPriceAt, type DutchSchedule } from './dutch';
+import { addCalendarDays } from './deadlines';
+import type { NoQuorumAction } from '../schemas/auction';
 
 /**
  * Bidding rules (docs/01 §2 «Правила ставок»). Pure decisions: the server calls them inside the transaction that
@@ -142,9 +144,94 @@ export function dueAction(
   }
 }
 
-/** At the stop of applications (D16): enough admitted buyers → the session will take place, otherwise it is cancelled. */
-export function closeBookDecision(admitted: number, quorumMin: number): 'READY' | 'NO_QUORUM' {
-  return admitted >= quorumMin ? 'READY' : 'NO_QUORUM';
+/** What the auction row fixed at publication about a missing quorum (docs/09 §3.7). */
+export interface QuorumPolicy {
+  action: NoQuorumAction;
+  /** Automatic postponements already made (manual ones by an admin are not counted). */
+  postponedCount: number;
+  maxPostpones: number;
+}
+
+/**
+ * At the stop of applications (D16, docs/09 §3.7): enough admitted buyers → the session will take place. Otherwise
+ * the dates move (`POSTPONE`) while automatic postponements are left; then — or without a policy, as auctions
+ * published before stage 16 — it is cancelled.
+ */
+export function closeBookDecision(admitted: number, quorumMin: number, policy?: QuorumPolicy): 'READY' | 'POSTPONE' | 'NO_QUORUM' {
+  if (admitted >= quorumMin) return 'READY';
+  if (policy?.action === 'POSTPONE' && policy.postponedCount < policy.maxPostpones) return 'POSTPONE';
+  return 'NO_QUORUM';
+}
+
+/** Statuses in which an auction may be postponed: applications are open or the live session has not begun. */
+export const AUCTION_POSTPONABLE: readonly AuctionStatus[] = ['SCHEDULED', 'DUTCH', 'READY'];
+
+export interface PostponeSource {
+  status: AuctionStatus;
+  startsAt: Date;
+  firstBidDeadlineAt: Date;
+  admissionClosesAt: Date;
+  basePriceTenge: bigint;
+  startPriceTenge: bigint;
+  dutchSteps: number | null;
+  dutchStartsAt: Date | null;
+  dutchFrozenAt: Date | null;
+  dutchFrozenLevel: number | null;
+}
+
+/** By a number of calendar days (same Almaty time of day) or to a new start of the live session. */
+export type PostponeBy = { days: number } | { startsAt: Date };
+
+export interface PostponePlan {
+  /** Applications are open again: `DUTCH` when the auction has a descent that already began, otherwise `SCHEDULED`. */
+  status: 'SCHEDULED' | 'DUTCH';
+  admissionClosesAt: Date;
+  startsAt: Date;
+  firstBidDeadlineAt: Date;
+  dutchStartsAt: Date | null;
+  dutchFrozenAt: Date | null;
+  dutchFrozenLevel: number | null;
+}
+
+/**
+ * New dates of a postponed auction (docs/09 §3.7). The stop of applications, the live session and the first-bid
+ * window move together, so the gaps between them stay. A descent that has begun freezes at the level reached by the
+ * old stop (or by «now» for an admin's postponement before it) and is never restarted or raised; a descent that has
+ * not begun yet moves with the dates. An already frozen descent stays as it is.
+ */
+export function postponedSchedule(
+  a: PostponeSource,
+  by: PostponeBy,
+  now: Date,
+): { ok: true; plan: PostponePlan } | { ok: false; code: 'INVALID_STATE_TRANSITION' | 'INVALID_SCHEDULE' } {
+  if (!AUCTION_POSTPONABLE.includes(a.status)) return { ok: false, code: 'INVALID_STATE_TRANSITION' };
+  let shift: (d: Date) => Date;
+  if ('days' in by) {
+    if (!Number.isInteger(by.days) || by.days < 1) return { ok: false, code: 'INVALID_SCHEDULE' };
+    shift = (d) => addCalendarDays(d, by.days);
+  } else {
+    const delta = by.startsAt.getTime() - a.startsAt.getTime();
+    if (!(delta > 0)) return { ok: false, code: 'INVALID_SCHEDULE' };
+    shift = (d) => new Date(d.getTime() + delta);
+  }
+  const admissionClosesAt = shift(a.admissionClosesAt);
+  if (admissionClosesAt.getTime() < now.getTime() + MIN_ADMISSION_WINDOW_MS) return { ok: false, code: 'INVALID_SCHEDULE' };
+  const base = { admissionClosesAt, startsAt: shift(a.startsAt), firstBidDeadlineAt: shift(a.firstBidDeadlineAt) };
+  const schedule = dutchScheduleOf(a);
+  if (!schedule) {
+    return { ok: true, plan: { ...base, status: 'SCHEDULED', dutchStartsAt: a.dutchStartsAt, dutchFrozenAt: null, dutchFrozenLevel: null } };
+  }
+  if (schedule.frozen) {
+    return {
+      ok: true,
+      plan: { ...base, status: 'DUTCH', dutchStartsAt: schedule.dutchStartsAt, dutchFrozenAt: schedule.frozen.at, dutchFrozenLevel: schedule.frozen.level },
+    };
+  }
+  if (now.getTime() < schedule.dutchStartsAt.getTime()) {
+    return { ok: true, plan: { ...base, status: 'SCHEDULED', dutchStartsAt: shift(schedule.dutchStartsAt), dutchFrozenAt: null, dutchFrozenLevel: null } };
+  }
+  const at = new Date(Math.min(now.getTime(), a.admissionClosesAt.getTime()));
+  return { ok: true, plan: { ...base, status: 'DUTCH', dutchStartsAt: schedule.dutchStartsAt, dutchFrozenAt: at, dutchFrozenLevel: dutchLevelAt(schedule, at) } };
 }
 
 /**
@@ -197,16 +284,25 @@ export function evaluateDutchFix(
   return { ok: true, amountTenge: p.priceTenge, version: a.version + 1, level: p.level };
 }
 
-/** The descent of an auction row, or null when it was published without one. */
+/** The descent of an auction row, or null when it was published without one. A postponed descent is frozen. */
 export function dutchScheduleOf(a: {
   basePriceTenge: bigint;
   startPriceTenge: bigint;
   dutchSteps: number | null;
   dutchStartsAt: Date | null;
   admissionClosesAt: Date;
+  dutchFrozenAt?: Date | null;
+  dutchFrozenLevel?: number | null;
 }): DutchSchedule | null {
   if (!a.dutchStartsAt || !a.dutchSteps || a.dutchStartsAt.getTime() >= a.admissionClosesAt.getTime()) return null;
-  return { baseTenge: a.basePriceTenge, startPriceTenge: a.startPriceTenge, steps: a.dutchSteps, dutchStartsAt: a.dutchStartsAt, admissionClosesAt: a.admissionClosesAt };
+  return {
+    baseTenge: a.basePriceTenge,
+    startPriceTenge: a.startPriceTenge,
+    steps: a.dutchSteps,
+    dutchStartsAt: a.dutchStartsAt,
+    admissionClosesAt: a.admissionClosesAt,
+    ...(a.dutchFrozenAt && a.dutchFrozenLevel != null ? { frozen: { at: a.dutchFrozenAt, level: a.dutchFrozenLevel } } : {}),
+  };
 }
 
 /**

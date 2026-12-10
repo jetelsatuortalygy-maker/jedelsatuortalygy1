@@ -30,11 +30,13 @@ export interface AuctionSnapshot {
   /** Stop of applications: the quorum is counted at this moment. */
   admissionClosesAt: string;
   /** The descent schedule; the price of a moment is `dutchPriceAt` of `@jso/shared` (see `dutchNow`). */
-  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number } | null;
+  dutch: { startsAt: string; closesAt: string; steps: number; startPriceBp: number; frozen?: { at: string; level: number } | null } | null;
   /** The price fixed on the descent (bid №1). */
   dutchFixed: { priceTenge: number; at: string } | null;
   admittedCount: number;
   quorumMin: number;
+  /** Postponed for want of a quorum or by an admin (docs/09 §3.7); null — never postponed. */
+  postponed?: { count: number; max: number; originalStartsAt: string } | null;
   serverTime: string;
 }
 
@@ -63,6 +65,7 @@ export function dutchNow(
       steps: s.dutch.steps,
       dutchStartsAt: new Date(s.dutch.startsAt),
       admissionClosesAt: new Date(s.dutch.closesAt),
+      frozen: s.dutch.frozen ? { at: new Date(s.dutch.frozen.at), level: s.dutch.frozen.level } : null,
     },
     new Date(serverNowMs),
     s.dutch.startPriceBp,

@@ -211,3 +211,25 @@ describe('default session of the publication form', () => {
     expect(defaultSessionStart(new Date(Date.UTC(2026, 11, 7, 6)), 168)).toEqual(new Date(Date.UTC(2026, 11, 14, 10)));
   });
 });
+
+describe('frozen descent after a postponement (docs/09 §3.7)', () => {
+  it('holds the frozen level: no next drop, never back up, never restarted', () => {
+    const frozen: DutchSchedule = { ...sched, admissionClosesAt: at(7 * 24 * HOUR + 48 * 60_000), frozen: { at: at(48 * 60_000), level: 47 } };
+    for (const t of [at(-1), T0, at(48 * 60_000), at(3 * 24 * HOUR), at(8 * 24 * HOUR)]) {
+      expect(dutchPriceAt(frozen, t, 5300)).toEqual({ level: 47, priceTenge: 15_900_000n, nextDropAt: null, discountBp: 4700 });
+    }
+    // without the freeze the moved stop would put the price back up to level 0
+    expect(dutchLevelAt({ ...frozen, frozen: null }, at(48 * 60_000))).toBe(0);
+  });
+
+  it('an admin postponement in the middle of the descent keeps that level until the new stop', () => {
+    const mid: DutchSchedule = { ...sched, admissionClosesAt: at(2 * 24 * HOUR), frozen: { at: at(20 * 60_000), level: 20 } };
+    expect(dutchPriceAt(mid, at(20 * 60_000), 5300)).toMatchObject({ level: 20, priceTenge: 24_000_000n, nextDropAt: null });
+    expect(dutchPriceAt(mid, at(2 * 24 * HOUR), 5300).level).toBe(20);
+  });
+
+  it('a level outside 0…steps is clamped', () => {
+    expect(dutchLevelAt({ ...sched, frozen: { at: T0, level: 99 } }, T0)).toBe(47);
+    expect(dutchLevelAt({ ...sched, frozen: { at: T0, level: -3 } }, T0)).toBe(0);
+  });
+});
