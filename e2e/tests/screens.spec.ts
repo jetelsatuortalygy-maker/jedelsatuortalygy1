@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { ADMIN, MVP_AUCTION, PRODUCTION_AUCTION, adminDemoLogin, dealStatus, finishedAuction, publishOpenLot, setAuctionSettings, siteDemoLogin, siteLogin } from './helpers';
 
 /**
@@ -170,9 +170,13 @@ test.describe('screens @screens', () => {
       await shot(u1, '52-auction-confirm');
       await u1.getByTestId('confirm-bid').click();
       await u1.getByTestId('you-lead').waitFor();
+      // Each buyer bids on the price on their screen: wait until the previous bid has arrived (a deployed stand
+      // delivers it a few hundred milliseconds later).
+      await expect(u2.getByTestId('auction-bids-count')).toHaveText('Ставок: 1');
       await u2.getByTestId('bid-button').click();
       await u2.getByTestId('confirm-bid').click();
       await u2.getByTestId('you-lead').waitFor();
+      await expect(u1.getByTestId('auction-bids-count')).toHaveText('Ставок: 2');
       await u1.getByTestId('bid-button').click();
       await u1.getByTestId('confirm-bid').click();
       await u1.getByTestId('you-lead').waitFor();
