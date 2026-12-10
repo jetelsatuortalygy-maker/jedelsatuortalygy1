@@ -3,7 +3,7 @@
 process.env.PAYMENT_PROVIDER = 'manual';
 
 import { randomUUID } from 'node:crypto';
-import type { Response } from 'supertest';
+import request, { type Response } from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import type { Prisma } from '@prisma/client';
@@ -26,6 +26,9 @@ import { LedgerService } from '../src/modules/ledger/ledger.service';
 import { AuctionEngine } from '../src/modules/auctions/auction.engine';
 import { ManualTransfersService } from '../src/modules/manual-payments/manual-transfers.service';
 import { ManualPayoutsService } from '../src/modules/manual-payments/manual-payouts.service';
+import { OpsMetricsService } from '../src/modules/health/ops-metrics.service';
+import { RefundsService } from '../src/modules/wallet/refunds.service';
+import { TxService } from '../src/common/db/tx.service';
 import { SettingsService } from '../src/common/settings/settings.service';
 
 const HOUR = 3_600_000;
@@ -401,7 +404,7 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
     ).toBe(1);
   });
 
-  it('AT44: a rejected receipt can be sent again; after the last attempt the payment fails', async () => {
+  it('AT46: a rejected receipt can be sent again; after the last attempt the payment fails', async () => {
     await setRequisites();
     const b = await login(B1);
     const { participationId, paymentId, transfer } = await openTransfer(b, B1[1]);
@@ -468,6 +471,130 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
     });
     expect(t2.refCode).not.toBe(transfer.refCode);
     await reconciled();
+  });
+
+  it('AT44: «Подтвердить» and «Отклонить» on one receipt at the same moment: exactly one decision', async () => {
+    await setRequisites();
+    const b = await login(B1);
+    const x = await openTransfer(b, B1[1]);
+    expectStatus(await sendReceipt(b, x.paymentId), 200);
+    const [a1, a2] = [await admin1(), await admin2()];
+    const both = await Promise.all([
+      a1.post(
+        `/api/v1/admin/manual-transfers/${x.transfer.id}/confirm`,
+        { receivedTenge: Number(depositTiyn / 100n), bankRef: 'OP-R1', seenInStatement: true },
+        key(),
+      ),
+      a2.post(`/api/v1/admin/manual-transfers/${x.transfer.id}/reject`, { reason: 'NOT_IN_STATEMENT' }, key()),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(both.find((r) => r.status === 409)!.body.code).toBe('TRANSFER_WRONG_STATE');
+    const t = await ctx.prisma.manualTransfer.findUniqueOrThrow({ where: { id: x.transfer.id } });
+    const confirmed = t.status === 'CONFIRMED';
+    expect(t.status).toBe(confirmed ? 'CONFIRMED' : 'REJECTED');
+    const attempts = await ctx.prisma.manualTransferAttempt.findMany({ where: { transferId: t.id } });
+    expect(attempts.map((a) => a.decision)).toEqual([confirmed ? 'CONFIRMED' : 'REJECTED']);
+    expect(
+      await ctx.prisma.auditEvent.count({
+        where: { targetId: t.id, action: { in: ['MANUAL_TRANSFER_CONFIRMED', 'MANUAL_TRANSFER_REJECTED'] } },
+      }),
+    ).toBe(1);
+    expect(
+      (await ctx.prisma.participation.findUniqueOrThrow({ where: { id: x.participationId } })).status,
+    ).toBe(confirmed ? 'ADMITTED' : 'PENDING_PAYMENT');
+    expect(
+      await ctx.prisma.journalEntry.count({ where: { type: 'DEPOSIT_IN', refId: x.participationId } }),
+    ).toBe(confirmed ? 1 : 0);
+    await reconciled();
+  });
+
+  it('AT58: after a switch of PAYMENT_PROVIDER each payment goes back the way it came: a card payment to the card, a transfer to the balance', async () => {
+    await setRequisites();
+    // Buyer 1 pays by transfer while the site takes transfers.
+    const b1 = await login(B1);
+    const x1 = await openTransfer(b1, B1[1]);
+    expectStatus(await sendReceipt(b1, x1.paymentId), 200);
+    await (
+      await admin1()
+    )
+      .post(
+        `/api/v1/admin/manual-transfers/${x1.transfer.id}/confirm`,
+        { receivedTenge: Number(depositTiyn / 100n), bankRef: 'OP-SW1', seenInStatement: true },
+        key(),
+      )
+      .expect(200);
+
+    // The same database served by an API that takes cards (go-live §7): another app with PAYMENT_PROVIDER=simulator.
+    process.env.PAYMENT_PROVIDER = 'simulator';
+    const card = await createTestApp();
+    process.env.PAYMENT_PROVIDER = 'manual';
+    try {
+      card.clock.advance(ctx.clock.now().getTime() - card.clock.now().getTime());
+      expect((await request(card.http).get('/api/v1/meta').expect(200)).body.payments).toBe('card');
+      // Buyer 2 pays by card there.
+      card.clock.advance(61_000);
+      const b2 = await loginAs(card, B2[0], B2[1]);
+      // Card payments keep the stage 4 application: the terms by tick boxes, no SMS code.
+      const p2 = await b2.post(`/api/v1/auctions/${auctionId}/participation?lang=ru`, ACCEPT).expect(200);
+      const d2 = await b2.post(`/api/v1/participations/${p2.body.id}/deposit`, {}, key()).expect(200);
+      const simId = String(d2.body.redirectUrl).split('/').pop();
+      await b2.post(`/api/v1/demo/pay/${simId}`, { action: 'success' }).expect(200);
+      const cardPayment = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: d2.body.paymentId } });
+      expect(cardPayment).toMatchObject({ provider: 'simulator', status: 'PAID' });
+
+      // The card API returns the transfer: to the balance at once, no bank call.
+      const transferPayment = await ctx.prisma.payment.findUniqueOrThrow({ where: { id: x1.paymentId } });
+      await card.get(TxService).run((db) =>
+        card.get(RefundsService).create(db, transferPayment, depositTiyn, 'AT58', { lotTitle: 'AT58' }),
+      );
+      expect(await ctx.prisma.refund.findFirstOrThrow({ where: { paymentId: x1.paymentId } })).toMatchObject({
+        destination: 'BALANCE',
+        status: 'SUCCEEDED',
+      });
+      expect(await balances(ids.buyer5!)).toEqual({ availableTiyn: depositTiyn, frozenTiyn: 0n });
+
+      // The transfer API returns the card payment: through the card simulator, to the card.
+      await ctx.get(TxService).run((db) =>
+        ctx.get(RefundsService).create(db, cardPayment, depositTiyn, 'AT58', { lotTitle: 'AT58' }),
+      );
+      await drain(ctx); // refund.execute → the simulator answers «processing»
+      await drain(ctx); // its signed notification → done
+      expect(await ctx.prisma.refund.findFirstOrThrow({ where: { paymentId: cardPayment.id } })).toMatchObject({
+        destination: 'SOURCE',
+        status: 'SUCCEEDED',
+      });
+      expect(await balances(ids.buyer6!)).toEqual({ availableTiyn: 0n, frozenTiyn: 0n });
+      expect(await ctx.prisma.demoPspOperation.count({ where: { kind: 'REFUND', description: cardPayment.providerPaymentId! } })).toBe(1);
+
+      // A payout approved on the transfer API is sent by hand even when the worker already takes cards (S211).
+      const rc = await code(b1, '/api/v1/me/requisites/code', B1[1]);
+      await b1.post('/api/v1/me/requisites', { type: 'IBAN', value: 'KZ86125KZT5004100100', code: rc }).expect(200);
+      ctx.clock.advance(24 * HOUR + 60_000);
+      card.clock.advance(ctx.clock.now().getTime() - card.clock.now().getTime());
+      const s1 = await login(B1);
+      const pc = await code(s1, '/api/v1/me/payouts/code', B1[1], { amountTiyn: String(depositTiyn) });
+      const po = await s1
+        .post('/api/v1/me/payouts', { amountTiyn: String(depositTiyn), code: pc }, key())
+        .expect(200);
+      const ap = await (await admin1())
+        .post(`/api/v1/admin/payouts/${po.body.id}/approve`, { reason: 'AT58' }, key())
+        .expect(200);
+      await (await admin2())
+        .post(`/api/v1/admin/approvals/${ap.body.approvalId}/decide`, { approve: true }, key())
+        .expect(200);
+      expect(await ctx.prisma.payout.findUniqueOrThrow({ where: { id: po.body.id } })).toMatchObject({
+        status: 'APPROVED',
+        provider: 'manual',
+      });
+      await drain(card);
+      expect(await ctx.prisma.manualPayout.findUniqueOrThrow({ where: { payoutId: po.body.id } })).toMatchObject({
+        status: 'TODO',
+        amountTiyn: depositTiyn,
+      });
+      await reconciled();
+    } finally {
+      await card.close();
+    }
   });
 
   it('AT45: the bank operation is used once; an admin never confirms their own payment; an unverified payer is not admitted', async () => {
@@ -545,7 +672,7 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
     await reconciled();
   });
 
-  it('AT46: a wrong amount that did arrive is credited and returned to the balance; the advance is then paid from the balance', async () => {
+  it('a wrong amount that did arrive is credited and returned to the balance (S26); the advance is then paid from the balance', async () => {
     await setRequisites();
     const b = await login(B1);
     const { participationId, paymentId, transfer } = await openTransfer(b, B1[1]);
@@ -610,7 +737,7 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
 
   it('pays the advance from the balance with the same code as the application; a short balance and an open receipt are refused', async () => {
     await setRequisites();
-    // Buyer 2 has money on the balance from an earlier, refused transfer (AT46 path).
+    // Buyer 2 has money on the balance from an earlier, refused transfer (the S26 path).
     const b2 = await login(B2);
     const prior = await openTransfer(b2, B2[1]);
     expectStatus(await sendReceipt(b2, prior.paymentId), 200);
@@ -759,6 +886,12 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
     expect((await a1.get('/api/v1/admin/manual-transfers/counters').expect(200)).body).toMatchObject({
       onReview: 1,
       overdue: 1,
+    });
+    // The monitoring sees the same numbers (alert ReceiptsOverdue); no money came by transfer yet.
+    expect(await ctx.get(OpsMetricsService).snapshot()).toMatchObject({
+      receiptsOnReview: 1,
+      receiptsOverdue: 1,
+      bankCheckAgeSeconds: -1,
     });
     // The overdue task is on the deal board as well.
     const board = await a1.get('/api/v1/admin/deals').expect(200);
@@ -931,7 +1064,89 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
     await reconciled();
   });
 
-  it('AT58: a payout is sent by hand: reveal is audited, «Отправлено» needs the operation and the bank proof, «Не прошло» returns the money', async () => {
+  it('AT49: the loser of an auction gets the advance on the balance at once and pays the next application with it, without a receipt', async () => {
+    await setRequisites();
+    const a1 = await admin1();
+    const pay = async (who: readonly [string, string], ref: string) => {
+      const b = await login(who);
+      const x = await openTransfer(b, who[1]);
+      expectStatus(await sendReceipt(b, x.paymentId), 200);
+      await a1
+        .post(
+          `/api/v1/admin/manual-transfers/${x.transfer.id}/confirm`,
+          { receivedTenge: Number(depositTiyn / 100n), bankRef: ref, seenInStatement: true },
+          key(),
+        )
+        .expect(200);
+      return { b, ...x };
+    };
+    const winner = await pay(B1, 'OP-W1');
+    const loser = await pay(B2, 'OP-L1');
+    await drain(ctx);
+
+    // The auction: applications stop, the session starts, buyer 5 bids the start price, the timer runs out.
+    const engine = ctx.get(AuctionEngine);
+    const a = await ctx.prisma.auction.findUniqueOrThrow({ where: { id: auctionId } });
+    setClock(new Date(a.admissionClosesAt!.getTime() + 1000));
+    await engine.tick();
+    setClock(new Date(startsAt.getTime() + 1500));
+    await engine.tick();
+    const b1 = await login(B1);
+    const v = (await ctx.prisma.auction.findUniqueOrThrow({ where: { id: auctionId } })).version;
+    await b1
+      .post(`/api/v1/auctions/${auctionId}/bids`, { expectedVersion: v, amountTenge: Number(a.startPriceTenge) }, key())
+      .expect(201);
+    ctx.clock.advance(50_001);
+    expect(await engine.tick()).toBe(1);
+    await drain(ctx);
+    expect((await ctx.prisma.auction.findUniqueOrThrow({ where: { id: auctionId } })).status).toBe('FINISHED');
+
+    // The loser: on the available balance at once, no bank refund; the winner's advance goes on to the deal.
+    expect(await ctx.prisma.refund.findFirstOrThrow({ where: { paymentId: loser.paymentId } })).toMatchObject({
+      destination: 'BALANCE',
+      status: 'SUCCEEDED',
+    });
+    expect(await balances(ids.buyer6!)).toEqual({ availableTiyn: depositTiyn, frozenTiyn: 0n });
+    expect(
+      (await ctx.prisma.participation.findUniqueOrThrow({ where: { id: winner.participationId } })).status,
+    ).toBe('APPLIED_TO_DEAL');
+    expect(
+      await ctx.prisma.notification.count({ where: { userId: ids.buyer6, type: 'REFUND_TO_BALANCE' } }),
+    ).toBe(1);
+    await reconciled();
+
+    // The next auction: the application and the advance with one code from the balance — admitted without a receipt.
+    const other = await secondAuction();
+    // The first session is over, so the next one is set two days ahead of the current clock.
+    const next = new Date(ctx.clock.now().getTime() + 48 * HOUR);
+    await ctx.prisma.auction.update({
+      where: { id: other.id },
+      data: {
+        startsAt: next,
+        firstBidDeadlineAt: new Date(next.getTime() + 30 * 60_000),
+        admissionClosesAt: new Date(next.getTime() - 24 * HOUR),
+      },
+    });
+    const b2 = await login(B2);
+    ctx.clock.advance(61_000);
+    await b2.post(`/api/v1/auctions/${other.id}/participation/code`, { payFrom: 'BALANCE' }).expect(200);
+    const r = await b2
+      .post(`/api/v1/auctions/${other.id}/participation?lang=ru`, {
+        ...ACCEPT,
+        code: await lastCode(ctx, B2[1]),
+        payFrom: 'BALANCE',
+      })
+      .expect(200);
+    expect(r.body.payment).toMatchObject({ status: 'PAID', accepted: true });
+    expect((await ctx.prisma.participation.findUniqueOrThrow({ where: { id: r.body.id } })).status).toBe(
+      'ADMITTED',
+    );
+    expect(await ctx.prisma.manualTransfer.count({ where: { userId: ids.buyer6 } })).toBe(1); // only the first one
+    expect(await balances(ids.buyer6!)).toEqual({ availableTiyn: 0n, frozenTiyn: depositTiyn });
+    await reconciled();
+  });
+
+  it('AT49: a payout is sent by hand: reveal is audited, «Отправлено» needs the operation and the bank proof, «Не прошло» returns the money', async () => {
     await setRequisites();
     // Money on the balance (S26 path), payout requisites, the 24-hour pause after setting them.
     const b = await login(B1);
@@ -1035,6 +1250,11 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
     const pays = ctx.get(ManualPayoutsService);
     expect(await pays.sweepOverdue()).toBe(1);
     expect(await pays.sweepOverdue()).toBe(0);
+    // Monitoring (alerts ManualPayoutsOverdue and BankStatementCheckStale): no statement check since the first
+    // confirmed transfer two days ago.
+    const ops = await ctx.get(OpsMetricsService).snapshot();
+    expect(ops).toMatchObject({ manualPayoutsTodo: 1, manualPayoutsOverdue: 1 });
+    expect(ops.bankCheckAgeSeconds).toBeGreaterThanOrEqual(48 * 3600);
     await drain(ctx);
     a1 = await admin1(); // the admin session does not last a day
     expect(
@@ -1060,7 +1280,7 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
     await reconciled();
   });
 
-  it('recipient requisites change only by the owner with a code and a second administrator; the bank balance check stops payouts on a difference', async () => {
+  it('AT50: recipient requisites change only by the owner with a code and a second administrator; the bank balance check stops payouts on a difference', async () => {
     const owner = await adminLogin(ctx, OWNER_IIN);
     const a1 = await admin1();
     expect((await a1.get('/api/v1/admin/operator/payment-requisites').expect(200)).body).toMatchObject({
@@ -1135,6 +1355,15 @@ describe('stage 15: payment by requisites, the balance and payouts by hand', () 
       .expect(200);
     expect(okCheck.body).toMatchObject({ ok: true, differenceTiyn: 0 });
     await reconciled();
+    // /metrics: the statement was just checked; the queues of this mode are reported, without personal data.
+    const text = (await request(ctx.http).get('/metrics').expect(200)).text;
+    const metric = (name: string) => Number(text.split('\n').find((l) => l.startsWith(`${name} `))?.split(' ')[1]);
+    expect(metric('jso_bank_balance_check_age_seconds')).toBeLessThan(60);
+    expect(metric('jso_receipts_on_review')).toBe(0);
+    expect(metric('jso_receipts_overdue')).toBe(0);
+    expect(metric('jso_manual_payouts_todo')).toBe(0);
+    expect(metric('jso_manual_payouts_overdue')).toBe(0);
+    expect(text).not.toContain(REQUISITES.iban);
     const bad = await a1
       .post('/api/v1/admin/finance/bank-balance', { date: today, balanceTenge: statement - 1000 })
       .expect(200);
