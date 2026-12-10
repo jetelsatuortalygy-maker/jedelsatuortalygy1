@@ -6,6 +6,7 @@ import { DemoBanner, Icon, LanguageSwitcher, cx, useMeta, useTicker } from '@jso
 import { api } from './lib/api';
 import { useAdminMe } from './lib/auth';
 import { GROUPS, MENU } from './menu';
+import { KycCounter } from './pages/KycPages';
 
 /** «ЖСО» mark on the seal colour. */
 export function Mark({ size = 28 }: { size?: number }) {
@@ -82,6 +83,7 @@ export function AdminLayout() {
                 >
                   <Icon name={m.icon} size={16} className="shrink-0" />
                   <span className="min-w-0 flex-1">{t(`admin.menu.${m.key}`)}</span>
+                  {m.key === 'verifications' && <KycCounter />}
                 </NavLink>
               </li>
             ))}

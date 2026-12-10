@@ -18,6 +18,8 @@ import {
 } from '@jso/ui';
 import { api } from '../../lib/api';
 import { useMe, useSetMe } from '../../lib/auth';
+import { useManualIdentity } from '../PhoneLogin';
+import { KycCard, useKycAllows } from './KycCard';
 
 const memberTone = {
   ACTIVE: 'green',
@@ -30,6 +32,7 @@ const memberTone = {
 export function CabinetPage() {
   const { t } = useTranslation();
   const me = useMe().data;
+  const manual = useManualIdentity();
   if (!me) return null;
   return (
     <div className="space-y-4">
@@ -45,6 +48,8 @@ export function CabinetPage() {
           )}
         </Alert>
       )}
+      {/* Stage 14 («до ТОО»): the анкета comes first until an administrator has checked it. */}
+      {(manual || (me.kycStatus && me.kycStatus !== 'VERIFIED')) && <KycCard />}
       <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <ProfileCard me={me} />
         <NotificationsCard />
@@ -87,7 +92,7 @@ function ProfileCard({ me }: { me: MeView }) {
     <Card>
       <h2 className="mb-2 font-semibold">{t('auth.cabinet.profile')}</h2>
       <Row label={t('auth.cabinet.fullName')}>
-        <span data-testid="me-name">{me.fullName}</span>
+        <span data-testid="me-name">{me.fullName || '—'}</span>
       </Row>
       {me.maskedIin && <Row label={t('auth.cabinet.iin')}>{me.maskedIin}</Row>}
       <Row label={t('auth.cabinet.phone')}>
@@ -106,7 +111,12 @@ function ProfileCard({ me }: { me: MeView }) {
         />
       )}
       <Row label={t('auth.cabinet.residency')}>
-        {me.isResident ? t('auth.cabinet.resident') : t('auth.cabinet.nonResident')}
+        {/* Stage 14: an account opened by phone has no residency until the анкета is sent. */}
+        {me.kycStatus === 'NONE'
+          ? '—'
+          : me.isResident
+            ? t('auth.cabinet.resident')
+            : t('auth.cabinet.nonResident')}
       </Row>
       <Row label={t('auth.cabinet.status')}>
         <Badge tone={me.status === 'ACTIVE' ? 'green' : 'red'}>{t(`auth.status.user.${me.status}`)}</Badge>
@@ -155,6 +165,7 @@ function CompaniesCard({ me }: { me: MeView }) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ['me'] });
+  const manual = useManualIdentity();
   async function add(e: FormEvent) {
     e.preventDefault();
     setErr(null);
@@ -211,35 +222,186 @@ function CompaniesCard({ me }: { me: MeView }) {
           </li>
         ))}
       </ul>
-      <form onSubmit={(e) => void add(e)} className="mt-4 flex items-end gap-2">
-        <div className="flex-1">
-          <Field label={t('auth.cabinet.addCompany')}>
+      {manual ? (
+        <ManualCompanyForm onDone={() => void refresh()} />
+      ) : (
+        <>
+          <form onSubmit={(e) => void add(e)} className="mt-4 flex items-end gap-2">
+            <div className="flex-1">
+              <Field label={t('auth.cabinet.addCompany')}>
+                <Input
+                  value={bin}
+                  onChange={(e) => setBin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                  placeholder={t('auth.cabinet.bin')}
+                  inputMode="numeric"
+                  data-testid="org-bin"
+                />
+              </Field>
+            </div>
+            <Button type="submit" loading={busy} disabled={bin.length !== 12} data-testid="org-add">
+              +
+            </Button>
+          </form>
+          <label className="mt-2 flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={asBank}
+              onChange={(e) => setAsBank(e.target.checked)}
+              data-testid="org-is-bank"
+            />
+            <span>
+              <span className="font-medium">{t('bank.cabinet.isBank')}</span>
+              <span className="block text-xs text-slate-500">{t('bank.cabinet.isBankHint')}</span>
+            </span>
+          </label>
+          {err && (
+            <div className="mt-2">
+              <Alert tone="red">{err}</Alert>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/**
+ * «Добавить компанию» without Smart Bridge (stage 14, docs/09 §1.4): БИН, name, role and the document; an administrator
+ * checks it like a power of attorney. Needs a verified анкета.
+ */
+function ManualCompanyForm({ onDone }: { onDone: () => void }) {
+  const { t } = useTranslation();
+  const errText = useErrorText();
+  const allowed = useKycAllows('ADD_COMPANY');
+  const [open, setOpen] = useState(false);
+  const [bin, setBin] = useState('');
+  const [name, setName] = useState('');
+  const [role, setRole] = useState<'DIRECTOR' | 'REPRESENTATIVE'>('DIRECTOR');
+  const [validUntil, setValidUntil] = useState('');
+  const [asBank, setAsBank] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const ready =
+    bin.length === 12 && name.trim().length >= 2 && !!file && (role === 'DIRECTOR' || !!validUntil);
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!file) return;
+    setErr(null);
+    setBusy(true);
+    try {
+      const fd = new FormData();
+      fd.append('kind', 'POA');
+      fd.append('file', file);
+      const up = await api.request<{ id: string }>('/files', { method: 'POST', body: fd });
+      await api.post('/organizations', {
+        bin,
+        name: name.trim(),
+        role,
+        docFileId: up.id,
+        ...(role === 'REPRESENTATIVE' ? { validUntil } : {}),
+        ...(asBank ? { bank: true } : {}),
+      });
+      setOpen(false);
+      setBin('');
+      setName('');
+      setFile(null);
+      onDone();
+    } catch (x) {
+      setErr(errText(x));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!allowed) return <p className="mt-3 text-sm text-slate-500">{t('kyc.company.needKyc')}</p>;
+  if (!open)
+    return (
+      <Button
+        variant="secondary"
+        size="sm"
+        className="mt-4"
+        onClick={() => setOpen(true)}
+        data-testid="org-manual-open"
+      >
+        + {t('auth.cabinet.addCompany')}
+      </Button>
+    );
+  return (
+    <form
+      onSubmit={(e) => void submit(e)}
+      className="mt-4 space-y-3 border-t border-slate-100 pt-3"
+      data-testid="org-manual-form"
+    >
+      <p className="text-xs text-slate-600">{t('kyc.company.lead')}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={t('auth.cabinet.bin')}>
+          <Input
+            value={bin}
+            onChange={(e) => setBin(e.target.value.replace(/\D/g, '').slice(0, 12))}
+            inputMode="numeric"
+            data-testid="org-bin"
+          />
+        </Field>
+        <Field label={t('kyc.company.name')}>
+          <Input value={name} onChange={(e) => setName(e.target.value)} data-testid="org-name" />
+        </Field>
+        <Field label={t('kyc.company.role')}>
+          <Select
+            value={role}
+            onChange={(e) => setRole(e.target.value as 'DIRECTOR' | 'REPRESENTATIVE')}
+            data-testid="org-role"
+          >
+            <option value="DIRECTOR">{t('auth.status.role.DIRECTOR')}</option>
+            <option value="REPRESENTATIVE">{t('auth.status.role.REPRESENTATIVE')}</option>
+          </Select>
+        </Field>
+        {role === 'REPRESENTATIVE' && (
+          <Field label={t('auth.cabinet.poaValidUntil')}>
             <Input
-              value={bin}
-              onChange={(e) => setBin(e.target.value.replace(/\D/g, '').slice(0, 12))}
-              placeholder={t('auth.cabinet.bin')}
-              inputMode="numeric"
-              data-testid="org-bin"
+              type="date"
+              value={validUntil}
+              onChange={(e) => setValidUntil(e.target.value)}
+              data-testid="org-valid"
             />
           </Field>
-        </div>
-        <Button type="submit" loading={busy} disabled={bin.length !== 12} data-testid="org-add">
-          +
-        </Button>
-      </form>
-      <label className="mt-2 flex items-start gap-2 text-sm">
-        <input type="checkbox" className="mt-0.5" checked={asBank} onChange={(e) => setAsBank(e.target.checked)} data-testid="org-is-bank" />
+        )}
+      </div>
+      <Field
+        label={t('kyc.company.doc')}
+        hint={t(role === 'DIRECTOR' ? 'kyc.company.docDirector' : 'kyc.company.docRepresentative')}
+      >
+        <input
+          type="file"
+          accept="application/pdf,image/jpeg,image/png"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          className="text-sm"
+          data-testid="org-doc"
+        />
+      </Field>
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5"
+          checked={asBank}
+          onChange={(e) => setAsBank(e.target.checked)}
+          data-testid="org-is-bank"
+        />
         <span>
           <span className="font-medium">{t('bank.cabinet.isBank')}</span>
           <span className="block text-xs text-slate-500">{t('bank.cabinet.isBankHint')}</span>
         </span>
       </label>
-      {err && (
-        <div className="mt-2">
-          <Alert tone="red">{err}</Alert>
-        </div>
-      )}
-    </Card>
+      {err && <Alert tone="red">{err}</Alert>}
+      <div className="flex gap-2">
+        <Button type="submit" size="sm" loading={busy} disabled={!ready} data-testid="org-manual-submit">
+          {t('kyc.company.submit')}
+        </Button>
+        <Button type="button" size="sm" variant="secondary" onClick={() => setOpen(false)}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+    </form>
   );
 }
 

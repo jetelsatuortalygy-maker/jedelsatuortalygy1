@@ -8,6 +8,7 @@ import { UserCardPage } from './pages/UserCardPage';
 import { OrganizationsPage } from './pages/OrganizationsPage';
 import { OrganizationCardPage } from './pages/OrganizationCardPage';
 import { VerificationsPage } from './pages/VerificationsPage';
+import { KycCardPage } from './pages/KycPages';
 import { LegalPage } from './pages/LegalPage';
 import { OperatorPage } from './pages/OperatorPage';
 import { AdminsPage } from './pages/AdminsPage';
@@ -72,6 +73,7 @@ export function App() {
         <Route path="auctions/:id" element={<AuctionBidsPage />} />
         <Route path="deals/:id" element={<DealCardPage />} />
         <Route path="disputes/:id" element={<DisputeCardPage />} />
+        <Route path="verifications/kyc/:id" element={<KycCardPage />} />
         {MENU.filter((m) => m.path !== '/').map((m) => (
           <Route
             key={m.key}

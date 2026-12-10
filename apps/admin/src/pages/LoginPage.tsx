@@ -29,6 +29,11 @@ export function LoginPage() {
   const next = params.get('next')?.startsWith('/') ? params.get('next')! : '/';
   const [step, setStep] = useState<'iin' | 'code' | 'totp'>('iin');
   const [iin, setIin] = useState('');
+  // «До ТОО» (stage 14): administrators sign in by phone, then TOTP as before.
+  const manual = meta.data?.identity === 'manual';
+  const [phone, setPhone] = useState('+7');
+  const phoneDigits = phone.replace(/\D/g, '');
+  const who = manual ? { phone: `+${phoneDigits}` } : { iin };
   const [code, setCode] = useState('');
   const [totp, setTotp] = useState('');
   const [mfaToken, setMfaToken] = useState('');
@@ -49,11 +54,14 @@ export function LoginPage() {
     setBusy(true);
     try {
       if (step === 'iin') {
-        const r = await api.post<{ maskedPhone: string }>('/admin/auth/code', { iin });
+        const r = await api.post<{ maskedPhone: string }>('/admin/auth/code', who);
         setSentTo(r.maskedPhone);
         setStep('code');
       } else if (step === 'code') {
-        const r = await api.post<{ mfaToken: string; enrollment: { secret: string; otpauthUrl: string } | null }>('/admin/auth/verify', { iin, code });
+        const r = await api.post<{
+          mfaToken: string;
+          enrollment: { secret: string; otpauthUrl: string } | null;
+        }>('/admin/auth/verify', { ...who, code });
         setMfaToken(r.mfaToken);
         setEnrollment(r.enrollment);
         setStep('totp');
@@ -96,7 +104,18 @@ export function LoginPage() {
         </div>
         <Card className="sm:!p-7">
           <form onSubmit={(e) => void submit(e)} className="space-y-4">
-            {step === 'iin' && (
+            {step === 'iin' && manual && (
+              <Field label={t('kyc.login.phone')}>
+                <Input
+                  value={phone}
+                  onChange={(e) => setPhone(`+${e.target.value.replace(/\D/g, '').slice(0, 11)}`)}
+                  inputMode="tel"
+                  autoFocus
+                  data-testid="admin-phone"
+                />
+              </Field>
+            )}
+            {step === 'iin' && !manual && (
               <Field label={t('admin.login.iin')}>
                 <Input
                   value={iin}
@@ -137,7 +156,7 @@ export function LoginPage() {
               className="w-full"
               loading={busy}
               disabled={
-                (step === 'iin' && iin.length !== 12) ||
+                (step === 'iin' && (manual ? phoneDigits.length !== 11 : iin.length !== 12)) ||
                 (step === 'code' && code.length !== 6) ||
                 (step === 'totp' && totp.length !== 6)
               }

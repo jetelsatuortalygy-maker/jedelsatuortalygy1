@@ -13,8 +13,13 @@ interface UserRow {
   maskedPhone: string | null;
   status: string;
   roles: string[];
+  /** Stage 14: NONE (phone only) | PENDING | VERIFIED | REJECTED. */
+  kycStatus?: string;
   createdAt: string;
 }
+
+const kycTone = (s: string) =>
+  s === 'VERIFIED' ? 'green' : s === 'REJECTED' ? 'red' : s === 'PENDING' ? 'blue' : 'yellow';
 
 export const statusTone = (s: string) => (s === 'ACTIVE' ? 'green' : s === 'FROZEN' ? 'yellow' : 'red');
 
@@ -22,11 +27,13 @@ export function UsersPage() {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
+  const [kyc, setKyc] = useState('');
   const [page, setPage] = useState(1);
   const qs = new URLSearchParams({
     page: String(page),
     ...(search.trim() ? { search: search.trim() } : {}),
     ...(status ? { status } : {}),
+    ...(kyc ? { kyc } : {}),
   });
   const q = useQuery({
     queryKey: ['admin', 'users', qs.toString()],
@@ -62,6 +69,22 @@ export function UsersPage() {
             </option>
           ))}
         </Select>
+        <Select
+          className="max-w-[12rem]"
+          value={kyc}
+          onChange={(e) => {
+            setKyc(e.target.value);
+            setPage(1);
+          }}
+          data-testid="users-kyc"
+        >
+          <option value="">{t('kyc.admin.anyKyc')}</option>
+          {['NONE', 'PENDING', 'VERIFIED', 'REJECTED'].map((s) => (
+            <option key={s} value={s}>
+              {t(`kyc.status.${s}`)}
+            </option>
+          ))}
+        </Select>
         <span className="self-center text-sm text-slate-500">
           {t('admin.common.total', { n: q.data?.total ?? 0 })}
         </span>
@@ -72,6 +95,7 @@ export function UsersPage() {
           t('auth.cabinet.iin'),
           t('auth.cabinet.phone'),
           t('auth.cabinet.status'),
+          t('kyc.card.title'),
           t('admin.users.roles'),
           t('admin.common.created'),
         ]}
@@ -88,6 +112,11 @@ export function UsersPage() {
             <Td className="font-mono">{u.maskedPhone ?? '—'}</Td>
             <Td>
               <Badge tone={statusTone(u.status)}>{t(`auth.status.user.${u.status}`)}</Badge>
+            </Td>
+            <Td>
+              <Badge tone={kycTone(u.kycStatus ?? 'VERIFIED')}>
+                {t(`kyc.status.${u.kycStatus ?? 'VERIFIED'}`)}
+              </Badge>
             </Td>
             <Td>{u.roles.map((r) => t(`auth.status.role.${r}`)).join(', ') || '—'}</Td>
             <Td className="whitespace-nowrap">{formatDateTime(u.createdAt)}</Td>
