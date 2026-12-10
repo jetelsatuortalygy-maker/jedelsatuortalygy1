@@ -8,7 +8,9 @@ import {
   langSchema,
   loginCodeSchema,
   loginVerifySchema,
+  phoneCodeSchema,
   phoneSchema,
+  phoneVerifySchema,
   registerCompleteSchema,
   registerPhoneSchema,
   registerStartSchema,
@@ -55,6 +57,25 @@ export class AuthController {
   @Post('register/complete')
   complete(@Body() body: unknown, @Client() client: ClientInfo, @Res({ passthrough: true }) res: Response) {
     return this.auth.registerComplete(registerCompleteSchema.parse(body), client, res);
+  }
+
+  /** Stage 14 («до ТОО»): one flow for sign-in and registration — phone → SMS code. */
+  @Post('phone/code')
+  @HttpCode(200)
+  phoneCode(@Body() body: unknown, @Client() client: ClientInfo) {
+    return this.auth.phoneCode(phoneCodeSchema.parse(body), client);
+  }
+
+  /** Code (+ the current document versions) → session; `isNew: true` when the number opened a new account. */
+  @Post('phone/verify')
+  @HttpCode(200)
+  phoneVerify(
+    @Body() body: unknown,
+    @Client() client: ClientInfo,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const dto = phoneVerifySchema.parse(body);
+    return this.auth.phoneVerify(dto, { ...client, fingerprint: dto.fingerprint }, res);
   }
 
   @Post('code')

@@ -37,6 +37,7 @@ import { SanctionsService } from '../sanctions/sanctions.service';
 import { sellerSubject } from '../sanctions/subjects';
 import { FilesService } from '../files/files.service';
 import { ListingFeeService } from '../wallet/listing-fee.service';
+import { KycGuard } from '../sanctions/kyc-guard.service';
 import { assertSaleBasisAllowed, orgKindOf } from '../organizations/bank';
 import { attrsOf, auctionOf, cardOf, categoryOf, fileRefs, pickTranslation, saleBasisOf, type LotWithAll } from './lot-views';
 
@@ -99,6 +100,7 @@ export class LotsService {
     private readonly files: FilesService,
     private readonly guards: LotGuards,
     private readonly fees: ListingFeeService,
+    private readonly kyc: KycGuard,
   ) {}
 
   /** Seller acts as a person or as an active member of a company (session «действую как»). */
@@ -143,6 +145,8 @@ export class LotsService {
   }
 
   async create(userId: string, actingSubject: string, dto: CreateLotInput, ip: string) {
+    // A draft needs the анкета sent (stage 14, docs/09 §1.3); sending it to moderation needs it verified.
+    await this.kyc.assert(userId, 'DRAFT_LOT');
     const sellerOrgId = await this.sellerOrg(userId, actingSubject);
     await this.guards.assertSellerNotBanned({ sellerUserId: userId, sellerOrgId });
     const pricing = await this.settings.get('pricing');
@@ -351,6 +355,7 @@ export class LotsService {
       await this.fees.lock(db, lotId);
       const lot = await this.ownLot(userId, lotId, db);
       lotMachine.assertTransition(lot.status as LotStatus, 'SUBMITTED');
+      await this.kyc.assert(userId, 'SUBMIT_LOT', db);
       await this.guards.assertSellerNotBanned(lot, db);
       try {
         await this.guards.assertNotQuarantined(lot.asset, db);

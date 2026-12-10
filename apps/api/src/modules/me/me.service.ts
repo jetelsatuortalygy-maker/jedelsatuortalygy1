@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import type { KycStatus } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { CryptoService, maskIin, maskPhone } from '../../common/crypto/crypto.service';
 
@@ -14,6 +15,8 @@ export interface MeView {
   frozenReason: string | null;
   actingSubject: string;
   demoAccount: boolean;
+  /** Stage 14 («до ТОО»): NONE (phone only) → PENDING → VERIFIED | REJECTED. Read from the database on every call. */
+  kycStatus: KycStatus;
   /** `kind` (stage 12): BANK once an administrator has accredited the organization as a bank. */
   organizations: Array<{
     id: string;
@@ -26,6 +29,8 @@ export interface MeView {
     status: string;
     validUntil: Date | null;
     decisionReason: string | null;
+    /** Stage 14: a company added without Smart Bridge is PENDING until an administrator checks its document. */
+    verificationStatus: string;
   }>;
 }
 
@@ -59,6 +64,7 @@ export class MeService {
       frozenReason: user.frozenReason,
       actingSubject,
       demoAccount: user.demoAccount,
+      kycStatus: (user.person?.kycStatus as KycStatus | undefined) ?? 'NONE',
       organizations: user.memberships.map((m) => ({
         id: m.org.id,
         name: m.org.name,
@@ -69,6 +75,7 @@ export class MeService {
         status: m.status,
         validUntil: m.validUntil,
         decisionReason: m.decisionReason,
+        verificationStatus: m.org.verificationStatus,
       })),
     };
   }

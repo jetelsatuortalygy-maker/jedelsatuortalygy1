@@ -2,7 +2,14 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Qu
 import { ApiTags } from '@nestjs/swagger';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
-import { adminOrganizationsQuerySchema, bankAccreditSchema, bankRevokeSchema, isValidBin, isValidIin } from '@jso/shared';
+import {
+  adminOrganizationsQuerySchema,
+  bankAccreditSchema,
+  bankRevokeSchema,
+  isValidBin,
+  isValidIin,
+  normalizePhone,
+} from '@jso/shared';
 import { AdminAuth, CurrentAuth } from '../../common/auth/auth.decorators';
 import { Client } from '../../common/http/client';
 import type { AuthContext } from '../../common/http/request-context';
@@ -13,6 +20,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { DomainError } from '../../common/errors/domain-error';
 import type { ClientInfo } from '../auth/auth.service';
 import { OrganizationsService } from '../organizations/organizations.service';
+import { maskPassport } from '../identity/kyc.service';
 
 const reasonSchema = z.object({ reason: z.string().trim().min(3).max(1000) });
 
@@ -31,15 +39,27 @@ export class AdminUsersController {
   /** Users list. Search by exact ИИН/БИН goes through the HMAC index; name search is a substring match. */
   @Get('users')
   async users(@Query() q: unknown) {
-    const { search, status, page } = z
-      .object({ search: z.string().trim().optional(), status: z.enum(['ACTIVE', 'FROZEN', 'BANNED']).optional(), page: z.coerce.number().int().min(1).default(1) })
+    const { search, status, kyc, page } = z
+      .object({
+        search: z.string().trim().optional(),
+        status: z.enum(['ACTIVE', 'FROZEN', 'BANNED']).optional(),
+        /** Stage 14: the анкета level; NONE = phone only. */
+        kyc: z.enum(['NONE', 'PENDING', 'VERIFIED', 'REJECTED']).optional(),
+        page: z.coerce.number().int().min(1).default(1),
+      })
       .parse(q);
     const where: Prisma.UserWhereInput = { ...(status ? { status } : {}) };
+    const and: Prisma.UserWhereInput[] = [];
+    if (kyc) and.push(kyc === 'NONE' ? { person: { is: null } } : { person: { is: { kycStatus: kyc } } });
     if (search) {
-      if (isValidIin(search)) where.person = { iinHash: this.crypto.hash('iin', search) };
-      else if (isValidBin(search)) where.memberships = { some: { org: { binHash: this.crypto.hash('bin', search) } } };
-      else where.person = { fullName: { contains: search, mode: 'insensitive' } };
+      const phone = normalizePhone(search);
+      if (isValidIin(search)) and.push({ person: { is: { iinHash: this.crypto.hash('iin', search) } } });
+      else if (isValidBin(search))
+        and.push({ memberships: { some: { org: { binHash: this.crypto.hash('bin', search) } } } });
+      else if (phone) and.push({ phones: { some: { phoneHash: this.crypto.hash('phone', phone) } } });
+      else and.push({ person: { is: { fullName: { contains: search, mode: 'insensitive' } } } });
     }
+    if (and.length) where.AND = and;
     const [total, rows] = await Promise.all([
       this.prisma.user.count({ where }),
       this.prisma.user.findMany({
@@ -60,6 +80,7 @@ export class AdminUsersController {
         maskedPhone: u.phones[0] ? maskPhone(this.crypto.decrypt(u.phones[0].phoneEnc)) : null,
         status: u.status,
         roles: u.roles,
+        kycStatus: u.person?.kycStatus ?? 'NONE',
         createdAt: u.createdAt,
       })),
     };
@@ -86,16 +107,64 @@ export class AdminUsersController {
       isResident: u.person?.isResident ?? true,
       birthDate: u.person?.birthDate,
       verifiedAt: u.person?.verifiedAt,
+      // Stage 14: the анкета block of the user card.
+      kyc: {
+        status: u.person?.kycStatus ?? 'NONE',
+        submittedAt: u.person?.kycSubmittedAt ?? null,
+        reviewedAt: u.person?.kycReviewedAt ?? null,
+        rejectReason: u.person?.kycRejectReason ?? null,
+        rejectComment: u.person?.kycRejectComment ?? null,
+        country: u.person?.country ?? null,
+        maskedPassport: u.person?.passportEnc
+          ? maskPassport(this.crypto.decrypt(u.person.passportEnc))
+          : null,
+        verificationId: u.person?.verificationId ?? null,
+      },
       status: u.status,
       frozenReason: u.frozenReason,
       roles: u.roles,
       lang: u.lang,
       createdAt: u.createdAt,
-      phones: u.phones.map((p) => ({ id: p.id, masked: maskPhone(this.crypto.decrypt(p.phoneEnc)), isPrimary: p.isPrimary, verifiedAt: p.verifiedAt })),
-      organizations: u.memberships.map((m) => ({ memberId: m.id, orgId: m.orgId, name: m.org.name, kind: m.org.kind, role: m.role, status: m.status, validUntil: m.validUntil })),
-      consents: u.consents.map((c) => ({ type: c.documentType, version: c.version, lang: c.lang, acceptedAt: c.acceptedAt })),
-      sessions: u.sessions.map((s) => ({ id: s.id, kind: s.kind, ip: s.ip, userAgent: s.userAgent, lastSeenAt: s.lastSeenAt })),
-      verifications: verifications.map((v) => ({ id: v.id, kind: v.kind, status: v.status, provider: v.provider, errorCode: v.errorCode, createdAt: v.createdAt })),
+      phones: u.phones.map((p) => ({
+        id: p.id,
+        masked: maskPhone(this.crypto.decrypt(p.phoneEnc)),
+        isPrimary: p.isPrimary,
+        verifiedAt: p.verifiedAt,
+      })),
+      organizations: u.memberships.map((m) => ({
+        memberId: m.id,
+        orgId: m.orgId,
+        name: m.org.name,
+        kind: m.org.kind,
+        role: m.role,
+        status: m.status,
+        validUntil: m.validUntil,
+      })),
+      // `method` SMS_CODE = accepted by entering the sign-in code (D22); the masked phone is part of the proof.
+      consents: u.consents.map((c) => ({
+        type: c.documentType,
+        version: c.version,
+        lang: c.lang,
+        acceptedAt: c.acceptedAt,
+        method: c.method,
+        phoneMasked: c.phoneMasked,
+        ip: c.ip,
+      })),
+      sessions: u.sessions.map((s) => ({
+        id: s.id,
+        kind: s.kind,
+        ip: s.ip,
+        userAgent: s.userAgent,
+        lastSeenAt: s.lastSeenAt,
+      })),
+      verifications: verifications.map((v) => ({
+        id: v.id,
+        kind: v.kind,
+        status: v.status,
+        provider: v.provider,
+        errorCode: v.errorCode,
+        createdAt: v.createdAt,
+      })),
     };
   }
 
@@ -109,6 +178,7 @@ export class AdminUsersController {
     await this.tx.run((db) => this.audit.record(db, { actorUserId: auth.userId, action: 'PII_REVEALED', targetType: 'user', targetId: id, reason, ip: client.ip }));
     return {
       iin: u.person?.iinEnc ? this.crypto.decrypt(u.person.iinEnc) : null,
+      passportNo: u.person?.passportEnc ? this.crypto.decrypt(u.person.passportEnc) : null,
       phone: u.phones[0] ? this.crypto.decrypt(u.phones[0].phoneEnc) : null,
     };
   }
@@ -125,7 +195,15 @@ export class AdminUsersController {
     });
     return rows.map((m) => ({
       memberId: m.id,
-      org: { id: m.org.id, name: m.org.name, maskedBin: maskIin(this.crypto.decrypt(m.org.binEnc)), directorName: m.org.directorName, kind: m.org.kind },
+      org: {
+        id: m.org.id,
+        name: m.org.name,
+        maskedBin: maskIin(this.crypto.decrypt(m.org.binEnc)),
+        directorName: m.org.directorName,
+        kind: m.org.kind,
+        // Stage 14: PENDING = a company added without Smart Bridge; approving this membership confirms the company too.
+        verificationStatus: m.org.verificationStatus,
+      },
       user: { id: m.userId, fullName: m.user.person?.fullName ?? '—' },
       role: m.role,
       status: m.status,
@@ -179,11 +257,15 @@ export class AdminUsersController {
 
   @Get('verifications')
   async verifications(@Query() q: unknown) {
-    const { status, kind } = z
-      .object({ status: z.enum(['PENDING', 'VERIFIED', 'REJECTED', 'RETRY']).optional(), kind: z.enum(['PERSON', 'COMPANY', 'EDS']).optional() })
+    const { status, kind, provider } = z
+      .object({
+        status: z.enum(['PENDING', 'VERIFIED', 'REJECTED', 'RETRY']).optional(),
+        kind: z.enum(['PERSON', 'COMPANY', 'EDS']).optional(),
+        provider: z.enum(['simulator', 'smartbridge', 'manual', 'ncalayer']).optional(),
+      })
       .parse(q);
     const rows = await this.prisma.identityVerification.findMany({
-      where: { ...(status ? { status } : {}), ...(kind ? { kind } : {}) },
+      where: { ...(status ? { status } : {}), ...(kind ? { kind } : {}), ...(provider ? { provider } : {}) },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });

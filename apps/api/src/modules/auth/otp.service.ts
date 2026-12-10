@@ -75,7 +75,13 @@ export class OtpService {
    * failure locks the phone for this purpose. Expired/used → OTP_EXPIRED.
    * Runs in its own committed transaction so failed attempts are counted even if the caller rolls back.
    */
-  async verify(req: { phoneHash: string; purpose: OtpPurpose; code: string; actionRef?: string; allowDemoCode?: boolean }): Promise<void> {
+  async verify(req: {
+    phoneHash: string;
+    purpose: OtpPurpose;
+    code: string;
+    actionRef?: string;
+    allowDemoCode?: boolean;
+  }): Promise<{ otpId: string | null }> {
     const cfg = await this.settings.get('otp');
     const result = await this.prisma.$transaction(async (db) => {
       await this.assertNotLocked(db, req.phoneHash, req.purpose);
@@ -89,8 +95,9 @@ export class OtpService {
       const otp = rows[0];
       const demoOk = req.allowDemoCode && this.env.APP_MODE === 'demo' && req.code === DEMO_CODE;
       if (demoOk) {
-        if (otp && !otp.consumed_at) await db.otpCode.update({ where: { id: otp.id }, data: { consumedAt: now } });
-        return 'ok' as const;
+        if (otp && !otp.consumed_at)
+          await db.otpCode.update({ where: { id: otp.id }, data: { consumedAt: now } });
+        return { ok: otp?.id ?? null };
       }
       if (!otp || otp.consumed_at || otp.expires_at <= now) return 'expired' as const;
       if (req.actionRef !== undefined && otp.action_ref !== req.actionRef) return 'expired' as const;
@@ -110,9 +117,10 @@ export class OtpService {
         return { left: cfg.maxAttempts - attempts };
       }
       await db.otpCode.update({ where: { id: otp.id }, data: { consumedAt: now } });
-      return 'ok' as const;
+      return { ok: otp.id };
     });
-    if (result === 'ok') return;
+    // The id of the consumed code is the proof of a consent given by entering it (D22).
+    if (typeof result === 'object' && 'ok' in result) return { otpId: result.ok ?? null };
     if (result === 'expired') throw new DomainError('OTP_EXPIRED', 400);
     if (result === 'locked') throw new DomainError('OTP_LOCKED', 429);
     throw new DomainError('OTP_INVALID', 400, { left: result.left });

@@ -35,6 +35,7 @@ export async function seedDemoUsers(prisma: PrismaClient, crypto: CryptoService,
         birthDate: bd,
         isResident: !a.cert,
         verifiedAt: now,
+        kycStatus: 'VERIFIED',
       },
     });
     await prisma.identityVerification.create({

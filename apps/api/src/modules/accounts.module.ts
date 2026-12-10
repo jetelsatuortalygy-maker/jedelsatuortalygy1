@@ -8,6 +8,8 @@ import { AuthService } from './auth/auth.service';
 import { OtpService } from './auth/otp.service';
 import { AuthController } from './auth/auth.controller';
 import { IdentityService } from './identity/identity.service';
+import { KycService } from './identity/kyc.service';
+import { AdminKycController, KycController } from './identity/kyc.controller';
 import { MeService } from './me/me.service';
 import { MeController } from './me/me.controller';
 import { OrganizationsService } from './organizations/organizations.service';
@@ -31,9 +33,27 @@ function cookieValue(header: string | undefined, name: string): string | undefin
 /** Identity, authentication, profiles, organizations, admin sign-in and user administration. */
 @Module({
   imports: [LegalModule],
-  providers: [AuthService, OtpService, IdentityService, MeService, OrganizationsService, AdminAuthService],
-  controllers: [AuthController, MeController, OrganizationsController, AdminAuthController, AdminUsersController, AdminSettingsController, DemoController],
-  exports: [OtpService, MeService, IdentityService, OrganizationsService],
+  providers: [
+    AuthService,
+    OtpService,
+    IdentityService,
+    KycService,
+    MeService,
+    OrganizationsService,
+    AdminAuthService,
+  ],
+  controllers: [
+    AuthController,
+    MeController,
+    KycController,
+    OrganizationsController,
+    AdminAuthController,
+    AdminUsersController,
+    AdminKycController,
+    AdminSettingsController,
+    DemoController,
+  ],
+  exports: [OtpService, MeService, IdentityService, KycService, OrganizationsService],
 })
 export class AccountsModule implements OnModuleInit {
   constructor(

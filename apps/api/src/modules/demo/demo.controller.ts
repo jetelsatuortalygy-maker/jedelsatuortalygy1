@@ -14,7 +14,7 @@ import { Client } from '../../common/http/client';
 import type { ClientInfo } from '../auth/auth.service';
 import { MeService } from '../me/me.service';
 import { SanctionsService } from '../sanctions/sanctions.service';
-import { DEMO_ACCOUNTS } from '../../seed/demo-accounts';
+import { DEMO_KYC_ACCOUNTS, DEMO_ACCOUNTS } from '../../seed/demo-accounts';
 
 /** Demo panel: SMS inbox and one-click sign-in for seed accounts. Disabled outside APP_MODE=demo. */
 @ApiTags('demo')
@@ -51,7 +51,40 @@ export class DemoController {
         where: a.iin ? { iinHash: this.crypto.hash('iin', a.iin) } : { certSubjectHash: this.crypto.hash('cert', a.cert!) },
         include: { user: true },
       });
-      if (p) out.push({ key: a.key, userId: p.userId, fullName: p.fullName, iin: a.iin ?? null, cert: a.cert ?? null, phone: a.phone, roles: a.roles, label: a.label, status: p.user.status });
+      if (p)
+        out.push({
+          key: a.key,
+          userId: p.userId,
+          fullName: p.fullName,
+          iin: a.iin ?? null,
+          cert: a.cert ?? null,
+          phone: a.phone,
+          roles: a.roles,
+          label: a.label,
+          status: p.user.status,
+          kycStatus: p.kycStatus,
+        });
+    }
+    // Stage 14: accounts opened by phone (some have no profile yet), found by their number.
+    for (const a of DEMO_KYC_ACCOUNTS) {
+      const ph = await this.prisma.phone.findFirst({
+        where: { phoneHash: this.crypto.hash('phone', a.phone), isPrimary: true },
+        include: { user: { include: { person: true } } },
+      });
+      if (ph) {
+        out.push({
+          key: a.key,
+          userId: ph.userId,
+          fullName: ph.user.person?.fullName ?? '',
+          iin: a.iin ?? null,
+          cert: null,
+          phone: a.phone,
+          roles: [] as string[],
+          label: a.label,
+          status: ph.user.status,
+          kycStatus: ph.user.person?.kycStatus ?? 'NONE',
+        });
+      }
     }
     return out;
   }
@@ -65,11 +98,7 @@ export class DemoController {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user || !user.demoAccount) throw new DomainError('NOT_FOUND', 404);
     // The shortcut skips the SMS code, never the sanctions: a banned person gets the same refusal as on a normal sign-in.
-    const person = await this.prisma.personProfile.findUnique({ where: { userId }, select: { iinHash: true, certSubjectHash: true } });
-    await this.sanctions.assertNotBanned([
-      { type: 'IIN', hash: person?.iinHash },
-      { type: 'EDS', hash: person?.certSubjectHash },
-    ]);
+    await this.sanctions.assertNotBanned(await this.sanctions.personSubjects(userId));
     if (user.status === 'BANNED') throw new DomainError('ACCOUNT_BANNED', 403, { reason: 'BANNED' });
     if (admin && !user.roles.some((r) => r === 'ADMIN' || r === 'OWNER')) throw new DomainError('NOT_ADMIN', 403);
     const kind = admin ? 'ADMIN' : 'USER';
