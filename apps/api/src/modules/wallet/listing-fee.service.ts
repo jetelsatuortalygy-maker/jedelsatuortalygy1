@@ -14,6 +14,7 @@ import {
   listingFeeMachine,
   listingFeeTransferPostings,
   lotMachine,
+  payFromBalancePostings,
   paymentMachine,
   type AssetCategory,
   type ListingFeeStatus,
@@ -34,6 +35,17 @@ import { titleOf } from './participation.service';
 import { RefundsService } from './refunds.service';
 
 export type LotWithTitles = Lot & { translations: LotTranslation[] };
+
+/**
+ * Locks the user's AVAILABLE account and checks it covers `amountTiyn` (stage 15, pay from the balance). The amount
+ * under a withdrawal request is already frozen, so it is not available. INSUFFICIENT_BALANCE otherwise.
+ */
+export async function assertAvailable(db: Db, userId: string, amountTiyn: bigint): Promise<void> {
+  const rows = await db.$queryRaw<Array<{ balance_tiyn: bigint }>>`
+    SELECT balance_tiyn FROM ledger_accounts WHERE owner_type = 'USER' AND owner_id = ${userId}::uuid AND kind = 'AVAILABLE' FOR UPDATE`;
+  const available = rows[0]?.balance_tiyn ?? 0n;
+  if (available < amountTiyn) throw new DomainError('INSUFFICIENT_BALANCE', 409, { availableTiyn: available.toString(), amountTiyn: amountTiyn.toString() });
+}
 
 export interface FeeActor {
   actorUserId?: string | null;
@@ -132,7 +144,7 @@ export class ListingFeeService {
     const req = await this.requirement(db, lot);
     const status = (row?.status ?? 'NONE') as ListingFeeStatus | 'NONE';
     const open = status === 'NONE' || status === 'PENDING' || status === 'REFUNDED';
-    const payment = row ? await db.payment.findFirst({ where: { listingFeeId: row.id }, orderBy: { createdAt: 'desc' } }) : null;
+    const payment = row ? await db.payment.findFirst({ where: { listingFeeId: row.id }, orderBy: { createdAt: 'desc' }, include: { manualTransfer: true, agreement: true } }) : null;
     const refund = row ? await db.refund.findFirst({ where: { listingFeeId: row.id }, orderBy: { createdAt: 'desc' } }) : null;
     const carriedFrom = row?.carriedFromId ? await db.listingFee.findUnique({ where: { id: row.carriedFromId }, select: { lotId: true } }) : null;
     const editable = LOT_EDITABLE.includes(lot.status as LotStatus);
@@ -154,8 +166,20 @@ export class ListingFeeService {
       settleReason: row?.settleReason ?? null,
       compensationTiyn: row?.compensationTiyn ?? 0n,
       carriedFromLotId: carriedFrom?.lotId ?? null,
-      payment: payment ? { id: payment.id, status: payment.status, redirectUrl: payment.status === 'PENDING' ? payment.redirectUrl : null } : null,
-      refund: refund ? { id: refund.id, status: refund.status, amountTiyn: refund.amountTiyn } : null,
+      payment: payment
+        ? {
+            id: payment.id,
+            status: payment.status,
+            provider: payment.provider,
+            redirectUrl: payment.status === 'PENDING' ? payment.redirectUrl : null,
+            /** Stage 15: the transfer by requisites behind this payment (docs/09 §2.2). */
+            transfer: payment.manualTransfer
+              ? { status: payment.manualTransfer.status, refCode: payment.manualTransfer.refCode, receiptDeadlineAt: payment.manualTransfer.receiptDeadlineAt, reviewDueAt: payment.manualTransfer.reviewDueAt }
+              : null,
+            agreementId: payment.agreement?.id ?? null,
+          }
+        : null,
+      refund: refund ? { id: refund.id, status: refund.status, amountTiyn: refund.amountTiyn, destination: refund.destination } : null,
     };
   }
 
@@ -163,7 +187,8 @@ export class ListingFeeService {
   async viewForSeller(userId: string, lotId: string) {
     const lot = await this.prisma.lot.findUnique({ where: { id: lotId } });
     if (!lot || lot.sellerUserId !== userId) throw new DomainError('NOT_FOUND', 404);
-    return this.view(this.prisma, lot);
+    const { availableTiyn } = await this.ledger.userBalances(userId);
+    return { ...(await this.view(this.prisma, lot)), availableTiyn };
   }
 
   // ───────────────────────── the requirement ─────────────────────────
@@ -229,20 +254,16 @@ export class ListingFeeService {
     userId: string,
     lotId: string,
     actor: FeeActor,
+    beforeCreate?: () => Promise<void> | undefined,
   ): Promise<{ lot: LotWithTitles; fee: ListingFee; payment: Payment | null }> {
-    const { lot, fee } = await this.lock(db, lotId);
-    if (lot.sellerUserId !== userId) throw new DomainError('NOT_FOUND', 404);
-    if (!LOT_EDITABLE.includes(lot.status as LotStatus)) throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
-    if (fee && fee.status === 'WAIVED') throw new DomainError('LISTING_FEE_NOT_REQUIRED', 409);
-    if (fee && fee.status !== 'PENDING') throw new DomainError('LISTING_FEE_ALREADY_PAID', 409, { status: fee.status });
-    await this.sanctions.assertSellerNotBanned(lot, db);
-    const req = await this.requirement(db, lot);
-    if (req.waiveReason) return { lot, fee: await this.waive(db, lot, fee, req.waiveReason, null, actor), payment: null };
-
-    let row = fee ?? (await db.listingFee.create({ data: { lotId: lot.id, userId, amountTiyn: req.amountTiyn, status: 'PENDING' } }));
+    const opened = await this.openFee(db, userId, lotId, actor);
+    if (opened.waived) return { lot: opened.lot, fee: opened.fee, payment: null };
+    const { lot } = opened;
+    let row = opened.fee;
     const open = await db.payment.findFirst({ where: { listingFeeId: row.id, status: { in: ['CREATED', 'PENDING'] } }, orderBy: { createdAt: 'desc' } });
     if (open) return { lot, fee: row, payment: open };
-    if (row.amountTiyn !== req.amountTiyn) row = await db.listingFee.update({ where: { id: row.id }, data: { amountTiyn: req.amountTiyn } });
+    await beforeCreate?.();
+    if (row.amountTiyn !== opened.amountTiyn) row = await db.listingFee.update({ where: { id: row.id }, data: { amountTiyn: opened.amountTiyn } });
     const payment = await db.payment.create({
       data: { userId, purpose: 'LISTING_FEE', listingFeeId: row.id, provider: this.provider.name, amountTiyn: row.amountTiyn },
     });
@@ -258,18 +279,78 @@ export class ListingFeeService {
     return { lot, fee: row, payment };
   }
 
+  /** Locks the lot and its fee, checks the seller may pay now; a fee not required is waived (`waived`). */
+  private async openFee(
+    db: Db,
+    userId: string,
+    lotId: string,
+    actor: FeeActor,
+  ): Promise<{ lot: LotWithTitles; fee: ListingFee; waived: boolean; amountTiyn: bigint }> {
+    const { lot, fee } = await this.lock(db, lotId);
+    if (lot.sellerUserId !== userId) throw new DomainError('NOT_FOUND', 404);
+    if (!LOT_EDITABLE.includes(lot.status as LotStatus)) throw new DomainError('LOT_NOT_EDITABLE', 409, { status: lot.status });
+    if (fee && fee.status === 'WAIVED') throw new DomainError('LISTING_FEE_NOT_REQUIRED', 409);
+    if (fee && fee.status !== 'PENDING') throw new DomainError('LISTING_FEE_ALREADY_PAID', 409, { status: fee.status });
+    await this.sanctions.assertSellerNotBanned(lot, db);
+    const req = await this.requirement(db, lot);
+    if (req.waiveReason) return { lot, fee: await this.waive(db, lot, fee, req.waiveReason, null, actor), waived: true, amountTiyn: 0n };
+    const row = fee ?? (await db.listingFee.create({ data: { lotId: lot.id, userId, amountTiyn: req.amountTiyn, status: 'PENDING' } }));
+    return { lot, fee: row, waived: false, amountTiyn: req.amountTiyn };
+  }
+
+  /**
+   * Stage 15 (docs/09 §2.5): the guarantee deposit paid from the seller's available balance — the whole amount (A30).
+   * Same checks as `preparePayment`; open payments of the fee are handed to `closeOpen` (an open transfer is cancelled,
+   * a receipt on review stops the payment). The caller applies the returned PENDING `balance` payment at once.
+   * Lock order: lot → fee → payment → accounts.
+   */
+  async prepareBalancePayment(
+    db: Db,
+    userId: string,
+    lotId: string,
+    actor: FeeActor,
+    closeOpen: (db: Db, open: Payment[]) => Promise<void>,
+  ): Promise<{ lot: LotWithTitles; fee: ListingFee; payment: Payment | null }> {
+    const opened = await this.openFee(db, userId, lotId, actor);
+    if (opened.waived) return { lot: opened.lot, fee: opened.fee, payment: null };
+    let row = opened.fee;
+    const open = await db.payment.findMany({ where: { listingFeeId: row.id, status: { in: ['CREATED', 'PENDING'] } } });
+    await closeOpen(db, open);
+    if (row.amountTiyn !== opened.amountTiyn) row = await db.listingFee.update({ where: { id: row.id }, data: { amountTiyn: opened.amountTiyn } });
+    await assertAvailable(db, userId, row.amountTiyn);
+    const payment = await db.payment.create({
+      data: { userId, purpose: 'LISTING_FEE', listingFeeId: row.id, provider: 'balance', status: 'PENDING', amountTiyn: row.amountTiyn },
+    });
+    await this.audit.record(db, {
+      actorUserId: userId,
+      actingSubject: actor.actingSubject ?? null,
+      action: 'LISTING_FEE_PAYMENT_CREATED',
+      targetType: 'payment',
+      targetId: payment.id,
+      ip: actor.ip ?? null,
+      data: { lotId: opened.lot.id, listingFeeId: row.id, amountTiyn: row.amountTiyn.toString(), provider: 'balance' },
+    });
+    return { lot: opened.lot, fee: row, payment };
+  }
+
   /**
    * Final result of an entry-fee payment, exactly once (called by PaymentsService.applyResult inside its transaction).
    * PAID: the money is posted to the ledger under the fee; the fee becomes PAID if the lot still waits for it,
    * otherwise the money goes straight back to the same card (S26). FAILED: the fee stays PENDING.
    */
-  async applyPaymentResult(db: Db, head: Payment, result: FeePaymentResult, source: 'WEBHOOK' | 'SYNC'): Promise<void> {
+  async applyPaymentResult(
+    db: Db,
+    head: Payment,
+    result: FeePaymentResult,
+    source: 'WEBHOOK' | 'SYNC',
+  ): Promise<{ purpose: 'LISTING_FEE'; changed: boolean; accepted: boolean }> {
+    const done = (changed: boolean, accepted = false) => ({ purpose: 'LISTING_FEE' as const, changed, accepted });
     if (!head.listingFeeId) throw new DomainError('INTERNAL', 500, { reason: 'PAYMENT_WITHOUT_FEE', paymentId: head.id });
     const target = await db.listingFee.findUniqueOrThrow({ where: { id: head.listingFeeId }, select: { lotId: true } });
     const { lot } = await this.lock(db, target.lotId);
     await db.$queryRaw`SELECT id FROM payments WHERE id = ${head.id}::uuid FOR UPDATE`;
     const pay = await db.payment.findUniqueOrThrow({ where: { id: head.id } });
-    if (!paymentMachine.can(pay.status as PaymentStatus, result.status)) return; // already final: a repeated notification changes nothing
+    if (!paymentMachine.can(pay.status as PaymentStatus, result.status)) return done(false); // already final: a repeated notification changes nothing
     const fee = await db.listingFee.findUniqueOrThrow({ where: { id: head.listingFeeId } });
     const title = titleOf(lot.translations);
 
@@ -277,19 +358,21 @@ export class ListingFeeService {
       await db.payment.update({ where: { id: pay.id }, data: { status: 'FAILED', rawStatus: result.raw ?? 'failed' } });
       await this.audit.record(db, { actorUserId: pay.userId, action: 'LISTING_FEE_PAYMENT_FAILED', targetType: 'payment', targetId: pay.id, data: { source, lotId: lot.id } });
       await this.notifications.notify(db, { userId: pay.userId, type: 'LISTING_FEE_PAYMENT_FAILED', vars: { title }, lotId: lot.id, dedupeKey: `listing-fee-payment-failed:${pay.id}` });
-      return;
+      return done(true);
     }
 
     const paid = result.paidTiyn ?? pay.amountTiyn;
     const now = this.clock.now();
     await db.payment.update({ where: { id: pay.id }, data: { status: 'PAID', paidTiyn: paid, paidAt: now, rawStatus: result.raw ?? 'paid' } });
+    // Stage 15: from the balance the money is moved from AVAILABLE; otherwise it arrived at the provider / bank.
+    const fromBalance = pay.provider === 'balance';
     const posted = await this.ledger.post(db, {
-      type: 'LISTING_FEE_IN',
+      type: fromBalance ? 'LISTING_FEE_FROM_BALANCE' : 'LISTING_FEE_IN',
       refType: 'listing_fee',
       refId: fee.id,
       idempotencyKey: `listing-fee-in:${pay.id}`,
       createdBy: pay.userId,
-      postings: listingFeeInPostings(pay.userId, fee.id, paid),
+      postings: fromBalance ? payFromBalancePostings(pay.userId, fee.id, paid) : listingFeeInPostings(pay.userId, fee.id, paid),
     });
 
     let refusal: string | null = null;
@@ -322,7 +405,7 @@ export class ListingFeeService {
         lotId: lot.id,
         dedupeKey: `listing-fee-paid:${fee.id}`,
       });
-      return;
+      return done(true, true);
     }
 
     // The money arrived but cannot be accepted: it goes back to the same card at once (S26).
@@ -339,6 +422,7 @@ export class ListingFeeService {
       data: { source, lotId: lot.id, listingFeeId: fee.id, feeStatus: fee.status, paidTiyn: paid.toString() },
     });
     await this.refunds.create(db, { ...pay, status: 'PAID', paidTiyn: paid }, paid, refusal, { lotTitle: title, listingFeeId: fee.id, lotId: lot.id });
+    return done(true);
   }
 
   // ───────────────────────── outcomes ─────────────────────────

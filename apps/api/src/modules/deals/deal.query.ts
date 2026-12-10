@@ -192,7 +192,8 @@ export class DealQuery {
     });
     const info = await this.lotInfo([...new Set(deals.map((d) => d.lotId))], lang);
     const people = await this.people([...new Set(deals.flatMap((d) => [d.buyerUserId, d.sellerUserId]))]);
-    const tasks = await this.prisma.adminTask.findMany({ where: { status: 'OPEN' }, orderBy: { createdAt: 'asc' }, take: 200 });
+    // Receipts to check have their own queue («Деньги → Чеки», stage 15); overdue ones stay here as alerts.
+    const tasks = await this.prisma.adminTask.findMany({ where: { status: 'OPEN', type: { not: 'RECEIPT_TO_REVIEW' } }, orderBy: { createdAt: 'asc' }, take: 200 });
     const pending = await this.prisma.approval.findMany({ where: { status: 'PENDING', actionType: 'PENALTY', refType: 'deal' }, select: { refId: true } });
     const pendingIds = new Set(pending.map((p) => p.refId));
     const offers = await this.prisma.backupOffer.findMany({ where: { status: 'SENT' }, select: { dealIdPrev: true, expiresAt: true } });

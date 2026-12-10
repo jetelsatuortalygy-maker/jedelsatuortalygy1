@@ -17,6 +17,8 @@ export interface Reconciliation {
   /** Sellers' entry fees: frozen by the ledger under fee holds against the PAID fees (docs/08 §2). */
   listingFeesHeldTiyn: bigint;
   listingFeesExpectedTiyn: bigint;
+  /** Stage 15 (docs/09 §2.8): the last bank statement check; a difference stops payouts until a matching check. */
+  bankCheckDifferenceTiyn: bigint | null;
 }
 
 /** Ledger facade for business modules. `post` is the single entry point for money (CLAUDE.md §1.2). */
@@ -83,6 +85,15 @@ export class LedgerService {
     return { held: held[0]?.s ?? 0n, expected: expected._sum.amountTiyn ?? 0n };
   }
 
+  /** Money on the provider / bank account by the books (−PSP_CLEARING) from the postings made before `cutoff`. */
+  async clearingAt(cutoff: Date, db: Db = this.prisma): Promise<bigint> {
+    const rows = await db.$queryRaw<Array<{ s: bigint | null }>>`
+      SELECT SUM(p.amount_tiyn)::bigint AS s FROM postings p
+      JOIN ledger_accounts a ON a.id = p.account_id AND a.kind = 'PSP_CLEARING'
+      WHERE p.created_at < ${cutoff}`;
+    return -(rows[0]?.s ?? 0n);
+  }
+
   /**
    * Daily reconciliation (docs/03, docs/06 §1): cached balances against postings, every entry balanced,
    * and the provider money by the ledger against payments minus refunds and payouts.
@@ -98,8 +109,9 @@ export class LedgerService {
         SELECT e.id FROM journal_entries e LEFT JOIN postings p ON p.entry_id = e.id
         GROUP BY e.id HAVING COALESCE(SUM(p.amount_tiyn), 0) <> 0 OR COUNT(p.id) < 2) t`;
     const clearing = await db.ledgerAccount.findFirst({ where: { ownerType: 'EXTERNAL', kind: 'PSP_CLEARING' } });
-    const paid = await db.payment.aggregate({ where: { status: { in: ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'] } }, _sum: { paidTiyn: true } });
-    const refunds = await db.refund.groupBy({ by: ['status'], _sum: { amountTiyn: true } });
+    // Stage 15: a payment from the balance never reached the bank, and a refund to the balance never left it.
+    const paid = await db.payment.aggregate({ where: { status: { in: ['PAID', 'REFUNDED', 'PARTIALLY_REFUNDED'] }, provider: { not: 'balance' } }, _sum: { paidTiyn: true } });
+    const refunds = await db.refund.groupBy({ by: ['status'], where: { destination: 'SOURCE' }, _sum: { amountTiyn: true } });
     const refunded = refunds.reduce((s, r) => s + (r._sum.amountTiyn ?? 0n), 0n);
     const inFlight = refunds.filter((r) => r.status !== 'SUCCEEDED').reduce((s, r) => s + (r._sum.amountTiyn ?? 0n), 0n);
     const clearingLedger = -(clearing?.balanceTiyn ?? 0n);
@@ -108,8 +120,10 @@ export class LedgerService {
     const totalTiyn = total._sum.amountTiyn ?? 0n;
     const unbalancedEntries = Number(unbalanced[0]?.n ?? 0n);
     const fees = await this.listingFeeHolds(db);
+    const bankCheck = await db.bankBalanceCheck.findFirst({ orderBy: { createdAt: 'desc' }, select: { differenceTiyn: true } });
+    const bankOk = !bankCheck || bankCheck.differenceTiyn === 0n;
     return {
-      ok: totalTiyn === 0n && mism.length === 0 && unbalancedEntries === 0 && clearingLedger === clearingExpected && fees.held === fees.expected,
+      ok: totalTiyn === 0n && mism.length === 0 && unbalancedEntries === 0 && clearingLedger === clearingExpected && fees.held === fees.expected && bankOk,
       totalTiyn,
       cacheMismatches: mism.map((m) => ({ accountId: m.id, kind: m.kind, cachedTiyn: m.cached, postedTiyn: m.posted })),
       unbalancedEntries,
@@ -118,6 +132,7 @@ export class LedgerService {
       refundsInFlightTiyn: inFlight,
       listingFeesHeldTiyn: fees.held,
       listingFeesExpectedTiyn: fees.expected,
+      bankCheckDifferenceTiyn: bankCheck?.differenceTiyn ?? null,
     };
   }
 }

@@ -23,6 +23,11 @@ export const ENTRY_TYPES = [
   'LISTING_FEE_REFUND',
   'LISTING_FEE_FORFEIT',
   'LISTING_FEE_TRANSFER',
+  // stage 15 («до ТОО», docs/09 §2.5): payments by transfer are refunded to the balance; the balance pays for lots
+  'DEPOSIT_REFUND_TO_BALANCE',
+  'LISTING_FEE_REFUND_TO_BALANCE',
+  'DEPOSIT_FROM_BALANCE',
+  'LISTING_FEE_FROM_BALANCE',
 ] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
 
@@ -83,4 +88,37 @@ export function depositRefundPostings(userId: string, participationId: string, a
     { account: { owner: 'USER', userId, kind: 'FROZEN' }, amountTiyn: -amountTiyn, holdRef: participationId },
     { account: { owner: 'EXTERNAL', kind: 'PSP_CLEARING' }, amountTiyn },
   ];
+}
+
+function positiveAmount(amountTiyn: bigint): void {
+  if (amountTiyn <= 0n) throw new LedgerRuleError('AMOUNT_NOT_POSITIVE');
+}
+
+/**
+ * Stage 15 (docs/09 §2.5): a payment accepted by transfer (or from the balance) goes back to the user's available
+ * balance, not to the bank: the hold under the lot (participation or seller's fee) is released to AVAILABLE.
+ */
+export function refundToBalancePostings(userId: string, holdRef: string, amountTiyn: bigint): PostingInput[] {
+  positiveAmount(amountTiyn);
+  return [
+    { account: { owner: 'USER', userId, kind: 'FROZEN' }, amountTiyn: -amountTiyn, holdRef },
+    { account: { owner: 'USER', userId, kind: 'AVAILABLE' }, amountTiyn },
+  ];
+}
+
+/** Paying for a lot from the available balance: the money is frozen under the participation or the fee at once. */
+export function payFromBalancePostings(userId: string, holdRef: string, amountTiyn: bigint): PostingInput[] {
+  positiveAmount(amountTiyn);
+  return [
+    { account: { owner: 'USER', userId, kind: 'AVAILABLE' }, amountTiyn: -amountTiyn },
+    { account: { owner: 'USER', userId, kind: 'FROZEN' }, amountTiyn, holdRef },
+  ];
+}
+
+/** Payment providers whose money stays on the operator's account: their refunds go to the balance (docs/09 §2.5). */
+export const BALANCE_REFUND_PROVIDERS = ['manual', 'balance'] as const;
+
+/** Where a refund of a payment goes: to the user's balance (transfer, balance) or back to the card (simulator, Freedom Pay). */
+export function refundDestination(provider: string): 'BALANCE' | 'SOURCE' {
+  return (BALANCE_REFUND_PROVIDERS as readonly string[]).includes(provider) ? 'BALANCE' : 'SOURCE';
 }

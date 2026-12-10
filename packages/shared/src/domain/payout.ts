@@ -27,7 +27,7 @@ export const disputeMachine = defineMachine<DisputeStatus>('dispute', {
   RESOLVED: [],
 });
 
-export const APPROVAL_ACTIONS = ['PAYOUT', 'PENALTY', 'UNBAN', 'MANUAL_ADJUSTMENT', 'REFUND_OVERRIDE'] as const;
+export const APPROVAL_ACTIONS = ['PAYOUT', 'PENALTY', 'UNBAN', 'MANUAL_ADJUSTMENT', 'REFUND_OVERRIDE', 'PAYMENT_REQUISITES_CHANGE'] as const;
 export type ApprovalAction = (typeof APPROVAL_ACTIONS)[number];
 
 /** Card number check (Luhn). Digits only, 16–19 long. */

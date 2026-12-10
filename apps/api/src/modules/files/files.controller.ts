@@ -8,7 +8,7 @@ import { AdminAuth, Auth, CurrentAuth } from '../../common/auth/auth.decorators'
 import type { AppRequest, AuthContext } from '../../common/http/request-context';
 import { DomainError } from '../../common/errors/domain-error';
 import { LocalStorage } from '../../providers/storage/storage.local';
-import { FILE_KINDS, FilesService } from './files.service';
+import { ADMIN_FILE_KINDS, FILE_KINDS, FilesService } from './files.service';
 import { MAX_FILE_BYTES } from './file-type';
 
 @ApiTags('files')
@@ -58,5 +58,15 @@ export class AdminFilesController {
   url(@CurrentAuth() auth: AuthContext, @Param('id') id: string, @Query('preview') preview?: string) {
     z.string().uuid().parse(id);
     return this.files.url(id, auth.userId, true, preview === '1');
+  }
+
+  /** Stage 15: the bank's confirmation of a payout sent by hand (private, read by admins). */
+  @Post()
+  @AdminAuth()
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_BYTES + 1 } }))
+  upload(@CurrentAuth() auth: AuthContext, @UploadedFile() file: Express.Multer.File | undefined, @Body() body: unknown) {
+    const { kind } = z.object({ kind: z.enum(ADMIN_FILE_KINDS) }).parse(body);
+    if (!file) throw new DomainError('VALIDATION_FAILED', 400, { field: 'file' });
+    return this.files.upload(auth.userId, kind, file);
   }
 }

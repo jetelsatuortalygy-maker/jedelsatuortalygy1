@@ -23,8 +23,8 @@ export class MetaController {
       langs: [...LANGS],
       demoTimeScale: this.env.APP_MODE === 'demo' ? this.env.DEMO_TIME_SCALE : 1,
       identity: this.env.IDENTITY_PROVIDER === 'manual' ? 'manual' : 'provider',
-      // Stage 15 adds PAYMENT_PROVIDER=manual (transfer by requisites); until then every payment is by card.
-      payments: 'card',
+      // Stage 15: PAYMENT_PROVIDER=manual = transfer by requisites with a receipt; otherwise card payments.
+      payments: this.env.PAYMENT_PROVIDER === 'manual' ? 'manual' : 'card',
     };
   }
 }

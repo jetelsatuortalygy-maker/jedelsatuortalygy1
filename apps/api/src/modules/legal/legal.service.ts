@@ -49,8 +49,9 @@ export class LegalService {
     return out;
   }
 
+  /** Public operator details. The recipient's requisites are shown only to a payer on the payment page (stage 15). */
   async operatorPublic(): Promise<Record<string, unknown>> {
-    const rows = await this.prisma.operatorSetting.findMany();
+    const rows = await this.prisma.operatorSetting.findMany({ where: { key: { not: 'paymentRequisites' } } });
     return Object.fromEntries(rows.map((r) => [r.key, r.valueJson]));
   }
 }

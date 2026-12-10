@@ -136,16 +136,19 @@ export class PayoutsService implements OnModuleInit {
   // ───────── the user's side ─────────
 
   async myList(userId: string) {
-    const rows = await this.prisma.payout.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50 });
+    const rows = await this.prisma.payout.findMany({ where: { userId }, include: { manualPayout: true }, orderBy: { createdAt: 'desc' }, take: 50 });
     const reqs = await this.prisma.payoutRequisite.findMany({ where: { id: { in: rows.map((r) => r.requisitesId) } }, select: { id: true, masked: true } });
     return rows.map((p) => ({
       id: p.id,
       amountTiyn: p.amountTiyn,
       status: p.status,
       masked: reqs.find((r) => r.id === p.requisitesId)?.masked ?? '',
-      closeReason: p.status === 'REJECTED' ? p.closeReason : null,
+      closeReason: p.status === 'REJECTED' || (p.status === 'FAILED' && p.manualPayout) ? p.closeReason : null,
       createdAt: p.createdAt,
       sentAt: p.sentAt,
+      // Stage 15: a payout sent by hand — «Отправим до …», then «Отправлено, операция №…».
+      dueAt: p.manualPayout?.status === 'TODO' ? p.manualPayout.dueAt : null,
+      bankRef: p.manualPayout?.bankRef ?? null,
     }));
   }
 
@@ -354,38 +357,68 @@ export class PayoutsService implements OnModuleInit {
   }
 
   private async markSent(payoutId: string, providerPayoutId: string): Promise<void> {
-    await this.tx.run(async (db) => {
-      const p = await this.lock(db, payoutId);
-      if (p.status === 'SENT') return;
-      this.move(p, 'SENT');
-      const approval = p.approvalId ? await db.approval.findUnique({ where: { id: p.approvalId } }) : null;
-      const posted = await this.ledger.post(db, {
-        type: 'PAYOUT',
-        refType: 'payout',
-        refId: p.id,
-        idempotencyKey: `payout-sent:${p.id}`,
-        createdBy: approval?.requestedBy ?? null,
-        approvedBy: approval?.approvedBy ?? null,
-        memo: providerPayoutId,
-        postings: payoutSentPostings(p.userId, p.id, p.amountTiyn),
-      });
-      await db.payout.update({ where: { id: p.id }, data: { status: 'SENT', providerPayoutId, sentAt: this.clock.now(), lastError: null, attempts: { increment: 1 } } });
-      await this.audit.record(db, { action: 'PAYOUT_SENT', targetType: 'payout', targetId: p.id, data: { amountTiyn: p.amountTiyn.toString(), providerPayoutId, entryId: posted.entryId } });
-      await this.notifications.notify(db, { userId: p.userId, type: 'PAYOUT_SENT', vars: { amount: formatTiyn(p.amountTiyn) }, dedupeKey: `payout-sent:${p.id}`, sms: true });
+    await this.tx.run((db) => this.markSentIn(db, payoutId, providerPayoutId));
+  }
+
+  /**
+   * APPROVED → SENT with the PAYOUT entry, in the caller's transaction. Stage 15: an administrator who sent the money
+   * by hand calls it with the bank operation (`manual`), and the owner gets «Отправлено, операция №…».
+   */
+  async markSentIn(db: Db, payoutId: string, providerPayoutId: string, manual?: { bankRef: string; adminId: string }): Promise<void> {
+    const p = await this.lock(db, payoutId);
+    if (p.status === 'SENT') return;
+    this.move(p, 'SENT');
+    const approval = p.approvalId ? await db.approval.findUnique({ where: { id: p.approvalId } }) : null;
+    const posted = await this.ledger.post(db, {
+      type: 'PAYOUT',
+      refType: 'payout',
+      refId: p.id,
+      idempotencyKey: `payout-sent:${p.id}`,
+      createdBy: approval?.requestedBy ?? null,
+      approvedBy: approval?.approvedBy ?? null,
+      memo: providerPayoutId,
+      postings: payoutSentPostings(p.userId, p.id, p.amountTiyn),
+    });
+    await db.payout.update({ where: { id: p.id }, data: { status: 'SENT', providerPayoutId, sentAt: this.clock.now(), lastError: null, attempts: { increment: 1 } } });
+    await this.audit.record(db, {
+      actorUserId: manual?.adminId ?? null,
+      action: 'PAYOUT_SENT',
+      targetType: 'payout',
+      targetId: p.id,
+      data: { amountTiyn: p.amountTiyn.toString(), providerPayoutId, entryId: posted.entryId, ...(manual ? { bankRef: manual.bankRef, manual: true } : {}) },
+    });
+    await this.notifications.notify(db, {
+      userId: p.userId,
+      type: manual ? 'PAYOUT_SENT_MANUAL' : 'PAYOUT_SENT',
+      vars: { amount: formatTiyn(p.amountTiyn), ref: manual?.bankRef ?? '' },
+      dedupeKey: `payout-sent:${p.id}`,
+      sms: true,
     });
   }
 
   /** The bank declined (or retries are exhausted): the money is available to the owner again. */
   private async markFailed(payoutId: string, error: string, providerPayoutId?: string): Promise<void> {
-    await this.tx.run(async (db) => {
-      const p = await this.lock(db, payoutId);
-      if (p.status !== 'APPROVED') return;
-      await this.release(db, p, 'FAILED', error.slice(0, 500), null);
-      if (providerPayoutId) await db.payout.update({ where: { id: p.id }, data: { providerPayoutId } });
-      await this.audit.record(db, { action: 'PAYOUT_FAILED', targetType: 'payout', targetId: p.id, data: { error: error.slice(0, 500) } });
-      await this.notifications.notify(db, { userId: p.userId, type: 'PAYOUT_FAILED', vars: { amount: formatTiyn(p.amountTiyn) }, dedupeKey: `payout-failed:${p.id}`, sms: true });
-    });
+    await this.tx.run((db) => this.markFailedIn(db, payoutId, error, providerPayoutId));
     this.logger.warn(`Payout ${payoutId} failed: ${error}`);
+  }
+
+  /**
+   * APPROVED → FAILED: the money is available to the owner again. Stage 15: «Не удалось» of an administrator who could
+   * not send it by hand (`manual`): the owner is asked to fix the requisites.
+   */
+  async markFailedIn(db: Db, payoutId: string, error: string, providerPayoutId?: string, manual?: { adminId: string }): Promise<void> {
+    const p = await this.lock(db, payoutId);
+    if (p.status !== 'APPROVED') return;
+    await this.release(db, p, 'FAILED', error.slice(0, 500), manual?.adminId ?? null);
+    if (providerPayoutId) await db.payout.update({ where: { id: p.id }, data: { providerPayoutId } });
+    await this.audit.record(db, { actorUserId: manual?.adminId ?? null, action: 'PAYOUT_FAILED', targetType: 'payout', targetId: p.id, data: { error: error.slice(0, 500), manual: !!manual } });
+    await this.notifications.notify(db, {
+      userId: p.userId,
+      type: manual ? 'PAYOUT_FAILED_REQUISITES' : 'PAYOUT_FAILED',
+      vars: { amount: formatTiyn(p.amountTiyn), reason: error.slice(0, 200) },
+      dedupeKey: `payout-failed:${p.id}`,
+      sms: true,
+    });
   }
 
   async adminList(status?: string) {

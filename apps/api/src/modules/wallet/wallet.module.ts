@@ -12,6 +12,8 @@ import { SanctionsModule } from '../sanctions/sanctions.module';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NotificationService } from '../notifications/notification.service';
 import { LegalModule } from '../legal/legal.module';
+import { ConfirmationsModule } from '../deals/confirmation.service';
+import { PaymentTermsService } from './payment-terms.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { ParticipationService } from './participation.service';
 import { PaymentsService } from './payments.service';
@@ -98,9 +100,9 @@ export class WalletJobs implements OnModuleInit, OnApplicationBootstrap, OnModul
 
 /** Wallet, deposit payments, admission and refunds (stage 4); the seller's entry fee (stage 10). */
 @Module({
-  imports: [SanctionsModule, NotificationsModule, LegalModule],
+  imports: [SanctionsModule, NotificationsModule, LegalModule, ConfirmationsModule],
   controllers: [ParticipationController, ListingFeeController, WebhooksController, DemoPayController, AdminWalletController],
-  providers: [RefundsService, ParticipationService, ListingFeeService, PaymentsService, WalletService, WalletJobs],
-  exports: [ParticipationService, PaymentsService, RefundsService, ListingFeeService, WalletJobs],
+  providers: [RefundsService, ParticipationService, ListingFeeService, PaymentsService, PaymentTermsService, WalletService, WalletJobs],
+  exports: [ParticipationService, PaymentsService, RefundsService, ListingFeeService, PaymentTermsService, WalletService, WalletJobs],
 })
 export class WalletModule {}

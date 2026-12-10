@@ -4,7 +4,9 @@ import {
   DEFAULT_DEADLINES,
   DEFAULT_LISTING_FEE,
   DEFAULT_PRICING,
+  DEFAULT_MANUAL_PAYMENTS,
   type AssetCategory,
+  type ManualPaymentsSettings,
   type AuctionSettings,
   type ChecklistItem,
   type DeadlineParams,
@@ -32,6 +34,8 @@ export interface PlatformSettings {
   auction: AuctionSettings;
   /** Stage 14 (docs/09 §1): sign-in by phone. Foreign numbers (non-residents) are off by default (assumption A41). */
   auth: { allowForeignPhones: boolean };
+  /** Stage 15 (docs/09 §2.3): payment by requisites — review time, work window, receipt and payout terms. */
+  manualPayments: ManualPaymentsSettings;
 }
 
 export const DEFAULT_SETTINGS: PlatformSettings = {
@@ -46,6 +50,7 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   listingFee: DEFAULT_LISTING_FEE,
   auction: DEFAULT_AUCTION_SETTINGS,
   auth: { allowForeignPhones: false },
+  manualPayments: DEFAULT_MANUAL_PAYMENTS,
 };
 
 export type SettingsKey = keyof PlatformSettings;

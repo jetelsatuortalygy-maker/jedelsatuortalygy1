@@ -6,6 +6,9 @@ import { CryptoService, maskIin } from '../../common/crypto/crypto.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { titleOf } from './participation.service';
 
+/** Entries that return a payment (to the card or, stage 15, to the balance). */
+const REFUND_ENTRY_TYPES: readonly string[] = ['DEPOSIT_REFUND', 'LISTING_FEE_REFUND', 'DEPOSIT_REFUND_TO_BALANCE', 'LISTING_FEE_REFUND_TO_BALANCE'];
+
 /** Read side of the money: the user's wallet and the admin lists (payments, refunds, journal). */
 @Injectable()
 export class WalletService {
@@ -80,8 +83,7 @@ export class WalletService {
       pageSize,
       items: rows.map((r) => {
         const part = info.get(r.holdRef ?? r.entry.refId);
-        const refund =
-          r.entry.type === 'DEPOSIT_REFUND' || r.entry.type === 'LISTING_FEE_REFUND' ? refunds.find((x) => refundKey(x) === r.entry.idempotencyKey) : undefined;
+        const refund = REFUND_ENTRY_TYPES.includes(r.entry.type) ? refunds.find((x) => refundKey(x) === r.entry.idempotencyKey) : undefined;
         return {
           id: r.id,
           at: r.createdAt,
@@ -92,6 +94,8 @@ export class WalletService {
           lotTitle: part?.lotTitle ?? '',
           kind: part?.kind ?? null,
           refundStatus: refund?.status ?? null,
+          /** Stage 15: SOURCE — back to the card; BALANCE — to the available balance. */
+          refundDestination: refund?.destination ?? null,
         };
       }),
     };
@@ -183,6 +187,7 @@ export class WalletService {
         attempts: r.attempts,
         lastError: r.lastError,
         providerRefundId: r.providerRefundId,
+        destination: r.destination,
         createdAt: r.createdAt,
         completedAt: r.completedAt,
       })),
@@ -190,8 +195,12 @@ export class WalletService {
   }
 
   async adminFinance() {
-    const [balances, reconciliation] = await Promise.all([this.ledger.platformBalances(), this.ledger.reconcile()]);
-    return { balances, reconciliation };
+    const [balances, reconciliation, lastBankCheck] = await Promise.all([
+      this.ledger.platformBalances(),
+      this.ledger.reconcile(),
+      this.prisma.bankBalanceCheck.findFirst({ orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] }),
+    ]);
+    return { balances, reconciliation, lastBankCheck };
   }
 
   /** Read-only journal: entries with their postings. */

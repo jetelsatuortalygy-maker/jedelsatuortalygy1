@@ -392,7 +392,7 @@ model File {
   ownerUserId  String   @map("owner_user_id") @db.Uuid
   lotId        String?  @map("lot_id") @db.Uuid
   dealId       String?  @map("deal_id") @db.Uuid
-  kind         String // PHOTO | OWNERSHIP_DOC | POA | ID_DOC | PROTOCOL | DISPUTE | OTHER
+  kind         String // PHOTO | OWNERSHIP_DOC | POA | ID_DOC | PROTOCOL | DISPUTE | OTHER | RECEIPT | BANK_PROOF | AGREEMENT
   visibility   String // PUBLIC | PRIVATE
   storageKey   String   @unique @map("storage_key")
   previewKey   String?  @map("preview_key")
@@ -855,26 +855,29 @@ model Posting {
 }
 
 model Payment {
-  id                String         @id @default(uuid(7)) @db.Uuid
-  userId            String         @map("user_id") @db.Uuid
-  user              User           @relation(fields: [userId], references: [id])
+  id                String            @id @default(uuid(7)) @db.Uuid
+  userId            String            @map("user_id") @db.Uuid
+  user              User              @relation(fields: [userId], references: [id])
   /// DEPOSIT (participationId set) | LISTING_FEE (listingFeeId set); CHECK payments_target_chk.
-  purpose           String         @default("DEPOSIT")
-  participationId   String?        @map("participation_id") @db.Uuid
-  participation     Participation? @relation(fields: [participationId], references: [id])
-  listingFeeId      String?        @map("listing_fee_id") @db.Uuid
-  listingFee        ListingFee?    @relation(fields: [listingFeeId], references: [id])
+  purpose           String            @default("DEPOSIT")
+  participationId   String?           @map("participation_id") @db.Uuid
+  participation     Participation?    @relation(fields: [participationId], references: [id])
+  listingFeeId      String?           @map("listing_fee_id") @db.Uuid
+  listingFee        ListingFee?       @relation(fields: [listingFeeId], references: [id])
   provider          String
-  providerPaymentId String?        @map("provider_payment_id")
-  amountTiyn        BigInt         @map("amount_tiyn")
-  paidTiyn          BigInt?        @map("paid_tiyn")
-  status            String         @default("CREATED") // CREATED | PENDING | PAID | FAILED | REFUNDED | PARTIALLY_REFUNDED
-  rawStatus         String?        @map("raw_status")
-  redirectUrl       String?        @map("redirect_url")
-  paidAt            DateTime?      @map("paid_at") @db.Timestamptz(3)
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  providerPaymentId String?           @map("provider_payment_id")
+  amountTiyn        BigInt            @map("amount_tiyn")
+  paidTiyn          BigInt?           @map("paid_tiyn")
+  status            String            @default("CREATED") // CREATED | PENDING | PAID | FAILED | REFUNDED | PARTIALLY_REFUNDED
+  rawStatus         String?           @map("raw_status")
+  redirectUrl       String?           @map("redirect_url")
+  paidAt            DateTime?         @map("paid_at") @db.Timestamptz(3)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
   refunds           Refund[]
+  /// Stage 15: the transfer by requisites behind a `manual` payment.
+  manualTransfer    ManualTransfer?
+  agreement         DepositAgreement?
 
   @@unique([provider, providerPaymentId])
   @@index([participationId])
@@ -897,6 +900,8 @@ model Refund {
   listingFee       ListingFee?    @relation(fields: [listingFeeId], references: [id])
   amountTiyn       BigInt         @map("amount_tiyn")
   status           String         @default("PENDING") // PENDING | PROCESSING | SUCCEEDED | FAILED
+  /// Stage 15 (docs/09 §2.5): SOURCE = back to the card through the provider; BALANCE = to the user's available balance.
+  destination      String         @default("SOURCE")
   providerRefundId String?        @map("provider_refund_id")
   idempotencyKey   String         @unique @map("idempotency_key")
   reason           String
@@ -993,19 +998,20 @@ model PayoutRequisite {
 
 /// Withdrawal of the available balance. The money is frozen under the payout id until it is sent or released.
 model Payout {
-  id               String    @id @default(uuid(7)) @db.Uuid
-  userId           String    @map("user_id") @db.Uuid
-  amountTiyn       BigInt    @map("amount_tiyn")
-  requisitesId     String    @map("requisites_id") @db.Uuid
-  status           String    @default("AWAITING_APPROVAL") // packages/shared/src/domain/payout.ts
-  approvalId       String?   @map("approval_id") @db.Uuid
-  providerPayoutId String?   @map("provider_payout_id")
-  attempts         Int       @default(0)
-  lastError        String?   @map("last_error")
-  closeReason      String?   @map("close_reason")
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  decidedAt        DateTime? @map("decided_at") @db.Timestamptz(3)
-  sentAt           DateTime? @map("sent_at") @db.Timestamptz(3)
+  id               String        @id @default(uuid(7)) @db.Uuid
+  userId           String        @map("user_id") @db.Uuid
+  amountTiyn       BigInt        @map("amount_tiyn")
+  requisitesId     String        @map("requisites_id") @db.Uuid
+  status           String        @default("AWAITING_APPROVAL") // packages/shared/src/domain/payout.ts
+  approvalId       String?       @map("approval_id") @db.Uuid
+  providerPayoutId String?       @map("provider_payout_id")
+  attempts         Int           @default(0)
+  lastError        String?       @map("last_error")
+  closeReason      String?       @map("close_reason")
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  decidedAt        DateTime?     @map("decided_at") @db.Timestamptz(3)
+  sentAt           DateTime?     @map("sent_at") @db.Timestamptz(3)
+  manualPayout     ManualPayout?
 
   @@index([userId])
   @@index([status])
@@ -1044,4 +1050,120 @@ model DisputeMessage {
 
   @@index([disputeId])
   @@map("dispute_messages")
+}
+
+// ───────────────────────── Stage 15: payment by requisites («до ТОО», docs/09 §2) ─────────────────────────
+
+/// A payment by bank transfer with a receipt, checked by an administrator against the bank statement.
+model ManualTransfer {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  paymentId         String    @unique @map("payment_id") @db.Uuid
+  payment           Payment   @relation(fields: [paymentId], references: [id])
+  userId            String    @map("user_id") @db.Uuid
+  /// Payment code for the purpose of the transfer: `JSO-7K4P2M`.
+  refCode           String    @unique @map("ref_code")
+  amountTiyn        BigInt    @map("amount_tiyn")
+  status            String    @default("AWAITING_RECEIPT") // packages/shared/src/domain/manual-transfer.ts
+  receiptFileId     String?   @map("receipt_file_id") @db.Uuid
+  payerName         String?   @map("payer_name")
+  submittedAt       DateTime? @map("submitted_at") @db.Timestamptz(3)
+  reviewDueAt       DateTime? @map("review_due_at") @db.Timestamptz(3)
+  /// The next receipt is accepted until then (own term; for an advance never after the stop of applications − review).
+  receiptDeadlineAt DateTime  @map("receipt_deadline_at") @db.Timestamptz(3)
+  /// The auction's own receipt deadline (advance only): the stop of applications minus the review time.
+  auctionDeadlineAt DateTime? @map("auction_deadline_at") @db.Timestamptz(3)
+  reviewedBy        String?   @map("reviewed_by") @db.Uuid
+  reviewedAt        DateTime? @map("reviewed_at") @db.Timestamptz(3)
+  receivedTiyn      BigInt?   @map("received_tiyn")
+  /// Bank operation number from the statement; one operation confirms one payment (partial unique index).
+  bankRef           String?   @map("bank_ref")
+  rejectReason      String?   @map("reject_reason")
+  rejectNote        String?   @map("reject_note")
+  attempts          Int       @default(0)
+  overdueNotifiedAt DateTime? @map("overdue_notified_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  attemptsLog ManualTransferAttempt[]
+
+  @@index([status, reviewDueAt])
+  @@index([userId])
+  @@map("manual_transfers")
+}
+
+/// Every receipt sent for a transfer and what the administrator decided about it.
+model ManualTransferAttempt {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  transferId    String         @map("transfer_id") @db.Uuid
+  transfer      ManualTransfer @relation(fields: [transferId], references: [id])
+  no            Int
+  receiptFileId String         @map("receipt_file_id") @db.Uuid
+  payerName     String         @map("payer_name")
+  submittedAt   DateTime       @map("submitted_at") @db.Timestamptz(3)
+  decision      String? // CONFIRMED | REJECTED
+  rejectReason  String?        @map("reject_reason")
+  rejectNote    String?        @map("reject_note")
+  decidedBy     String?        @map("decided_by") @db.Uuid
+  decidedAt     DateTime?      @map("decided_at") @db.Timestamptz(3)
+
+  @@unique([transferId, no])
+  @@map("manual_transfer_attempts")
+}
+
+/// A payout approved by two admins that an administrator sends from the bank by hand (docs/09 §2.5).
+model ManualPayout {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  payoutId          String    @unique @map("payout_id") @db.Uuid
+  payout            Payout    @relation(fields: [payoutId], references: [id])
+  userId            String    @map("user_id") @db.Uuid
+  amountTiyn        BigInt    @map("amount_tiyn")
+  /// Snapshot of the payout requisites at the approval (type, encrypted number, mask, holder).
+  requisitesType    String    @map("requisites_type")
+  requisitesEnc     Bytes     @map("requisites_enc")
+  requisitesMasked  String    @map("requisites_masked")
+  holderName        String    @map("holder_name")
+  status            String    @default("TODO") // TODO | SENT | FAILED
+  dueAt             DateTime  @map("due_at") @db.Timestamptz(3)
+  bankRef           String?   @map("bank_ref")
+  proofFileId       String?   @map("proof_file_id") @db.Uuid
+  doneBy            String?   @map("done_by") @db.Uuid
+  doneAt            DateTime? @map("done_at") @db.Timestamptz(3)
+  failReason        String?   @map("fail_reason")
+  overdueNotifiedAt DateTime? @map("overdue_notified_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([status, dueAt])
+  @@map("manual_payouts")
+}
+
+/// «Соглашение о взносе» (docs/09 §2.6): built once per accepted payment from an immutable snapshot.
+model DepositAgreement {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  number       String   @unique
+  paymentId    String   @unique @map("payment_id") @db.Uuid
+  payment      Payment  @relation(fields: [paymentId], references: [id])
+  kind         String // BUYER_ADVANCE | SELLER_DEPOSIT
+  userId       String   @map("user_id") @db.Uuid
+  lotId        String   @map("lot_id") @db.Uuid
+  snapshotJson Json     @map("snapshot_json")
+  fileId       String?  @map("file_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([lotId])
+  @@map("deposit_agreements")
+}
+
+/// The bank statement balance entered by an administrator against the ledger (docs/09 §2.8).
+model BankBalanceCheck {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  date           DateTime @db.Date
+  statementTiyn  BigInt   @map("statement_tiyn")
+  ledgerTiyn     BigInt   @map("ledger_tiyn")
+  differenceTiyn BigInt   @map("difference_tiyn")
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([date])
+  @@map("bank_balance_checks")
 }

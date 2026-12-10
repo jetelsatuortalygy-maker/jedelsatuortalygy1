@@ -13,7 +13,9 @@ import {
   LANGS,
   listingFeeWaiveSchema,
   pageSchema,
+  payFromBalanceSchema,
   reasonSchema,
+  termsCodeSchema,
 } from '@jso/shared';
 import { ENV } from '../../config/config.module';
 import type { Env } from '../../config/env';
@@ -31,6 +33,7 @@ import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
 import { WalletService } from './wallet.service';
 import { ListingFeeService } from './listing-fee.service';
+import { PaymentTermsService } from './payment-terms.service';
 
 const langQuery = z.object({ lang: z.enum(LANGS).default('ru') });
 
@@ -41,6 +44,7 @@ export class ParticipationController {
     private readonly participations: ParticipationService,
     private readonly payments: PaymentsService,
     private readonly wallet: WalletService,
+    private readonly terms: PaymentTermsService,
   ) {}
 
   @Get('auctions/:id/participation')
@@ -49,13 +53,28 @@ export class ParticipationController {
     return this.participations.state(a.userId, a.actingSubject, id, langQuery.parse(q).lang);
   }
 
-  /** Apply for an auction (accepting the deposit terms and the public offer). */
+  /** «До ТОО»: the SMS code that accepts the advance terms of this auction (docs/09 §1.2). */
+  @Post('auctions/:id/participation/code')
+  @Auth({ notFrozen: true })
+  @HttpCode(200)
+  applyCode(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    if (!this.payments.manual) throw new DomainError('NOT_MANUAL_MODE', 404);
+    return this.terms.requestTermsCode(a.userId, { kind: 'auction', auctionId: id });
+  }
+
+  /** Apply for an auction (accepting the deposit terms and the public offer; in the «до ТОО» mode with the SMS code). */
   @Post('auctions/:id/participation')
   @Auth({ notFrozen: true })
   @HttpCode(200)
-  apply(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Query() q: unknown, @ClientIp() ip: string) {
+  async apply(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Query() q: unknown, @ClientIp() ip: string) {
     applySchema.parse(body);
-    return this.participations.apply(a.userId, a.actingSubject, id, langQuery.parse(q).lang, ip);
+    const lang = langQuery.parse(q).lang;
+    if (!this.payments.manual) return this.participations.apply(a.userId, a.actingSubject, id, lang, ip);
+    const existing = await this.participations.existing(a.userId, id);
+    if (existing) return existing;
+    const code = termsCodeSchema.partial().parse(body).code;
+    const proof = await this.terms.consumeTermsCode(a.userId, { kind: 'auction', auctionId: id }, code);
+    return this.participations.apply(a.userId, a.actingSubject, id, lang, ip, proof);
   }
 
   /** Start (or continue) the deposit payment: returns the provider's payment page. */
@@ -65,6 +84,25 @@ export class ParticipationController {
   @HttpCode(200)
   deposit(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientIp() ip: string) {
     return this.payments.startDeposit(a.userId, a.actingSubject, id, ip);
+  }
+
+  /** Stage 15: SMS code to pay the whole advance from the available balance. */
+  @Post('participations/:id/deposit/from-balance/code')
+  @Auth({ notFrozen: true })
+  @HttpCode(200)
+  balanceCode(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.terms.requestBalanceCode(a.userId, { kind: 'participation', participationId: id });
+  }
+
+  /** Stage 15 (docs/09 §2.5): the advance from the balance; admission at once, no receipt. */
+  @Post('participations/:id/deposit/from-balance')
+  @Auth({ notFrozen: true })
+  @Idempotent()
+  @HttpCode(200)
+  async fromBalance(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Query() q: unknown, @ClientIp() ip: string) {
+    const { code } = payFromBalanceSchema.parse(body);
+    const proof = await this.terms.consumeBalanceCode(a.userId, { kind: 'participation', participationId: id }, code);
+    return this.payments.payDepositFromBalance(a.userId, a.actingSubject, id, proof, langQuery.parse(q).lang, ip);
   }
 
   @Get('payments/:id')
@@ -111,6 +149,7 @@ export class ListingFeeController {
   constructor(
     private readonly fees: ListingFeeService,
     private readonly payments: PaymentsService,
+    private readonly terms: PaymentTermsService,
   ) {}
 
   @Get(':id/listing-fee')
@@ -119,13 +158,50 @@ export class ListingFeeController {
     return this.fees.viewForSeller(a.userId, id);
   }
 
-  /** Start (or continue) paying the fee: returns the provider's payment page; a fee not required is waived at once. */
+  /** «До ТОО»: the SMS code that accepts the guarantee deposit terms of this lot (docs/09 §1.2). */
+  @Post(':id/listing-fee/code')
+  @Auth({ notFrozen: true })
+  @HttpCode(200)
+  payCode(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    if (!this.payments.manual) throw new DomainError('NOT_MANUAL_MODE', 404);
+    return this.terms.requestTermsCode(a.userId, { kind: 'lot', lotId: id });
+  }
+
+  /**
+   * Start (or continue) paying the fee: returns the provider's payment page; a fee not required is waived at once.
+   * «До ТОО»: a new payment needs the SMS code (`code`) that accepts the guarantee deposit terms.
+   */
   @Post(':id/listing-fee/pay')
   @Auth({ notFrozen: true })
   @Idempotent()
   @HttpCode(200)
-  pay(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @ClientIp() ip: string) {
-    return this.payments.startListingFee(a.userId, a.actingSubject, id, ip);
+  async pay(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Query() q: unknown, @ClientIp() ip: string) {
+    if (!this.payments.manual) return this.payments.startListingFee(a.userId, a.actingSubject, id, ip);
+    const view = await this.fees.viewForSeller(a.userId, id);
+    // An open transfer is continued without a new code; a fee that is not required is waived as before.
+    if (view.payment?.status === 'PENDING' || !view.payable || !view.required) return this.payments.startListingFee(a.userId, a.actingSubject, id, ip);
+    const code = termsCodeSchema.partial().parse(body ?? {}).code;
+    const proof = await this.terms.consumeTermsCode(a.userId, { kind: 'lot', lotId: id }, code);
+    return this.payments.startListingFee(a.userId, a.actingSubject, id, ip, { proof, lang: langQuery.parse(q).lang });
+  }
+
+  /** Stage 15: SMS code to pay the whole guarantee deposit from the available balance. */
+  @Post(':id/listing-fee/pay-from-balance/code')
+  @Auth({ notFrozen: true })
+  @HttpCode(200)
+  balanceCode(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.terms.requestBalanceCode(a.userId, { kind: 'lot', lotId: id });
+  }
+
+  /** Stage 15 (docs/09 §2.5): the guarantee deposit from the balance; PAID at once, no receipt. */
+  @Post(':id/listing-fee/pay-from-balance')
+  @Auth({ notFrozen: true })
+  @Idempotent()
+  @HttpCode(200)
+  async payFromBalance(@CurrentAuth() a: AuthContext, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown, @Query() q: unknown, @ClientIp() ip: string) {
+    const { code } = payFromBalanceSchema.parse(body);
+    const proof = await this.terms.consumeBalanceCode(a.userId, { kind: 'lot', lotId: id }, code);
+    return this.payments.payListingFeeFromBalance(a.userId, a.actingSubject, id, proof, langQuery.parse(q).lang, ip);
   }
 
   /** «Вернуть взнос»: only a PAID fee of a draft or a lot returned for changes. */

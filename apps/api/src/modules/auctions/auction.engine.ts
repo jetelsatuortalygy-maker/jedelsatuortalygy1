@@ -384,6 +384,13 @@ export class AuctionEngine {
       const now = this.clock.now();
       if (dueAction(a as Auction & { status: AuctionStatus }, now) !== 'CLOSE_BOOK') return false;
       if (a.lot.status !== 'PUBLISHED') return false;
+      // Payment by requisites (docs/09 §2.3): receipts sent before the stop are still being checked against the bank
+      // statement — wait for them, but no later than `closeBookGraceMinutes` before the start.
+      const { closeBookGraceMinutes } = await this.settings.get('manualPayments', db);
+      if (now.getTime() < a.startsAt.getTime() - closeBookGraceMinutes * 60_000) {
+        const onReview = await db.manualTransfer.count({ where: { status: 'ON_REVIEW', payment: { participation: { auctionId: a.id } } } });
+        if (onReview > 0) return false;
+      }
       const admitted = await db.participation.findMany({ where: { auctionId: a.id, status: 'ADMITTED' }, select: { userId: true }, orderBy: { id: 'asc' } });
       const decision = closeBookDecision(admitted.length, a.quorumMin);
       auctionMachine.assertTransition(a.status as AuctionStatus, decision);

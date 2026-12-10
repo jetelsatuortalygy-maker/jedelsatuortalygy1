@@ -27,6 +27,7 @@ import { AuctionsModule } from './modules/auctions/auctions.module';
 import { DealsModule } from './modules/deals/deals.module';
 import { ApprovalsModule } from './modules/security/approvals.service';
 import { SecurityModule } from './modules/security/security.module';
+import { ManualPaymentsModule } from './modules/manual-payments/manual-payments.module';
 
 /** Paths never logged in clear text (docs/06 §8). */
 export const LOG_REDACT = [
@@ -76,6 +77,7 @@ export const LOG_REDACT = [
     AuctionsModule,
     DealsModule,
     SecurityModule,
+    ManualPaymentsModule,
     LotsModule,
   ],
   providers: [

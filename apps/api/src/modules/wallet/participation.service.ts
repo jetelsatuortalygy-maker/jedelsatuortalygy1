@@ -20,6 +20,7 @@ import { SanctionsService, type SubjectType } from '../sanctions/sanctions.servi
 import { LegalService } from '../legal/legal.service';
 import { LedgerService } from '../ledger/ledger.service';
 import { RefundsService } from './refunds.service';
+import type { CodeProof } from '../deals/confirmation.service';
 
 type AuctionWithLot = Auction & { lot: Lot & { translations: LotTranslation[] } };
 
@@ -107,7 +108,7 @@ export class ParticipationService {
     const a = await this.auctionWithLot(auctionId);
     const p = await this.prisma.participation.findUnique({
       where: { auctionId_userId: { auctionId, userId } },
-      include: { payments: { orderBy: { createdAt: 'desc' }, take: 1 }, refunds: { orderBy: { createdAt: 'desc' }, take: 1 } },
+      include: { payments: { orderBy: { createdAt: 'desc' }, take: 1, include: { manualTransfer: true, agreement: true } }, refunds: { orderBy: { createdAt: 'desc' }, take: 1 } },
     });
     let blocked: string | null = null;
     if (!p) {
@@ -125,6 +126,8 @@ export class ParticipationService {
     }
     const pay = p?.payments[0];
     const ref = p?.refunds[0];
+    const t = pay?.manualTransfer;
+    const { availableTiyn } = await this.ledger.userBalances(userId);
     return {
       auctionId,
       lotId: a.lotId,
@@ -141,8 +144,20 @@ export class ParticipationService {
       blocked,
       documents,
       participation: p ? this.view(p) : null,
-      payment: pay ? { id: pay.id, status: pay.status, redirectUrl: pay.status === 'PENDING' ? pay.redirectUrl : null } : null,
-      refund: ref ? { id: ref.id, status: ref.status, amountTiyn: ref.amountTiyn } : null,
+      payment: pay
+        ? {
+            id: pay.id,
+            status: pay.status,
+            provider: pay.provider,
+            redirectUrl: pay.status === 'PENDING' ? pay.redirectUrl : null,
+            /** Stage 15: the transfer by requisites behind this payment (docs/09 §2.2). */
+            transfer: t ? { status: t.status, refCode: t.refCode, receiptDeadlineAt: t.receiptDeadlineAt, reviewDueAt: t.reviewDueAt, rejectReason: t.rejectReason } : null,
+            agreementId: pay.agreement?.id ?? null,
+          }
+        : null,
+      refund: ref ? { id: ref.id, status: ref.status, amountTiyn: ref.amountTiyn, destination: ref.destination } : null,
+      /** What the user can pay the advance with right away (docs/09 §2.5). */
+      availableTiyn,
     };
   }
 
@@ -158,8 +173,11 @@ export class ParticipationService {
     };
   }
 
-  /** Application: accepts the current deposit terms and offer, creates the participation awaiting payment. */
-  async apply(userId: string, actingSubject: string, auctionId: string, lang: string, ip: string) {
+  /**
+   * Application: accepts the current deposit terms and offer, creates the participation awaiting payment. In the
+   * «до ТОО» mode the terms are accepted by an SMS code (docs/09 §1.2): `proof` is stored with the consents.
+   */
+  async apply(userId: string, actingSubject: string, auctionId: string, lang: string, ip: string, proof?: CodeProof) {
     const existing = await this.prisma.participation.findUnique({ where: { auctionId_userId: { auctionId, userId } } });
     if (existing) return this.view(existing);
     const a = await this.auctionWithLot(auctionId);
@@ -180,10 +198,11 @@ export class ParticipationService {
             depositTiyn: a.lot.depositTiyn ?? 0n,
           },
         });
+        const how = proof ? { method: 'SMS_CODE', otpCodeId: proof.otpCodeId, phoneMasked: proof.phoneMasked } : {};
         await db.consent.createMany({
           data: [
-            { userId, documentType: 'DEPOSIT_TERMS', version: depositTermsVersion, lang, ip },
-            { userId, documentType: 'PUBLIC_OFFER', version: publicOfferVersion, lang, ip },
+            { userId, documentType: 'DEPOSIT_TERMS', version: depositTermsVersion, lang, ip, ...how },
+            { userId, documentType: 'PUBLIC_OFFER', version: publicOfferVersion, lang, ip, ...how },
           ],
         });
         await this.audit.record(db, {
@@ -205,6 +224,12 @@ export class ParticipationService {
       }
       throw e;
     }
+  }
+
+  /** The user's application to this auction, if any (a repeated «Участвовать» needs no new SMS code). */
+  async existing(userId: string, auctionId: string) {
+    const p = await this.prisma.participation.findUnique({ where: { auctionId_userId: { auctionId, userId } } });
+    return p ? this.view(p) : null;
   }
 
   /** Gate for bids (stage 5) and AT16: an admission is valid only for its own auction. */
