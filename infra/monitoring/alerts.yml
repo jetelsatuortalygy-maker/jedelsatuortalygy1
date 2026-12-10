@@ -65,6 +65,25 @@ groups:
         labels: { severity: warning }
         annotations: { summary: 'Сверка денег ни разу не запускалась' }
 
+  # «До ТОО» (docs/09 §2): receipts are checked and payouts are sent by people; these queues have terms.
+  - name: manual-payments
+    rules:
+      - alert: ReceiptsOverdue
+        expr: max(jso_receipts_overdue) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: 'Чеки ждут проверки дольше срока: {{ $value }}', description: 'Админка → «Чеки». Порядок: docs/ops/operator-payments-manual.md, раздел 10.' }
+      - alert: ManualPayoutsOverdue
+        expr: max(jso_manual_payouts_overdue) > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations: { summary: 'Выплаты не отправлены в срок: {{ $value }}', description: 'Админка → «Выплаты» → «К отправке». Порядок: docs/ops/operator-payments-manual.md, раздел 8.' }
+      - alert: BankStatementCheckStale
+        expr: max(jso_bank_balance_check_age_seconds) > 50 * 3600
+        for: 1h
+        labels: { severity: warning }
+        annotations: { summary: 'Остаток по выписке банка не сверялся больше двух суток', description: 'Админка → «Финансы» → «Сверка с банком». Порядок: docs/ops/operator-payments-manual.md, раздел 9.' }
+
   - name: server
     rules:
       - alert: DiskAlmostFull
