@@ -113,7 +113,8 @@ test.describe('stage 15: payment by requisites with a receipt', () => {
     // 2. One SMS code accepts the terms and the offer (it replaces the signature).
     const since = Date.now() - 2000;
     await page.getByTestId('pay-code-get').click();
-    await page.getByTestId('pay-code').fill(await smsCode(page, buyer.phone, since));
+    // The sign-in code went to the same number seconds ago: take the one for the terms of this lot.
+    await page.getByTestId('pay-code').fill(await smsCode(page, buyer.phone, since, /по лоту/));
     await page.getByTestId('pay-confirm').click();
 
     // 3. The payment page: amount, the payment code, the demo requisites, the deadline.
