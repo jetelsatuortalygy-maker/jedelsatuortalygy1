@@ -22,14 +22,14 @@ export class AdminAuthController {
   @Post('code')
   @HttpCode(200)
   code(@Body() body: unknown, @Client() client: ClientInfo) {
-    return this.adminAuth.code(adminCodeSchema.parse(body).iin, client);
+    return this.adminAuth.code(adminCodeSchema.parse(body), client);
   }
 
   @Post('verify')
   @HttpCode(200)
   verify(@Body() body: unknown, @Client() client: ClientInfo) {
     const dto = adminVerifySchema.parse(body);
-    return this.adminAuth.verify(dto.iin, dto.code, client);
+    return this.adminAuth.verify({ iin: dto.iin, phone: dto.phone }, dto.code, client);
   }
 
   @Post('mfa')

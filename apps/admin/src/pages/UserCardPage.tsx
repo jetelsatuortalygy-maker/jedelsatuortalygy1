@@ -31,7 +31,26 @@ interface UserCard {
     validUntil: string | null;
     kind?: 'COMPANY' | 'BANK';
   }>;
-  consents: Array<{ type: string; version: number; lang: string; acceptedAt: string }>;
+  consents: Array<{
+    type: string;
+    version: number;
+    lang: string;
+    acceptedAt: string;
+    method?: string;
+    phoneMasked?: string | null;
+    ip?: string | null;
+  }>;
+  /** Stage 14: the анкета block. */
+  kyc?: {
+    status: string;
+    submittedAt: string | null;
+    reviewedAt: string | null;
+    rejectReason: string | null;
+    rejectComment: string | null;
+    country: string | null;
+    maskedPassport: string | null;
+    verificationId: string | null;
+  };
   sessions: Array<{
     id: string;
     kind: string;
@@ -152,6 +171,48 @@ export function UserCardPage() {
             <dd>
               <Badge tone={statusTone(u.status)}>{t(`auth.status.user.${u.status}`)}</Badge>
             </dd>
+            {u.kyc && (
+              <>
+                <dt className="text-slate-500">{t('kyc.card.title')}</dt>
+                <dd data-testid="user-kyc">
+                  <Badge
+                    tone={
+                      u.kyc.status === 'VERIFIED'
+                        ? 'green'
+                        : u.kyc.status === 'REJECTED'
+                          ? 'red'
+                          : u.kyc.status === 'PENDING'
+                            ? 'blue'
+                            : 'yellow'
+                    }
+                  >
+                    {t(`kyc.status.${u.kyc.status}`)}
+                  </Badge>
+                  {u.kyc.verificationId && u.kyc.status !== 'NONE' && (
+                    <Link
+                      to={`/verifications/kyc/${u.kyc.verificationId}`}
+                      className="ml-2 text-brand-700 underline"
+                    >
+                      {t('kyc.admin.open')}
+                    </Link>
+                  )}
+                  {u.kyc.status === 'REJECTED' && u.kyc.rejectReason && (
+                    <div className="text-xs text-slate-500">
+                      {t(`kyc.reason.${u.kyc.rejectReason}`)}
+                      {u.kyc.rejectComment ? ` — ${u.kyc.rejectComment}` : ''}
+                    </div>
+                  )}
+                </dd>
+                {u.kyc.maskedPassport && (
+                  <>
+                    <dt className="text-slate-500">{t('kyc.form.passportNo')}</dt>
+                    <dd className="font-mono">
+                      {u.kyc.maskedPassport} · {u.kyc.country}
+                    </dd>
+                  </>
+                )}
+              </>
+            )}
             <dt className="text-slate-500">{t('admin.users.roles')}</dt>
             <dd>{u.roles.map((r) => t(`auth.status.role.${r}`)).join(', ') || '—'}</dd>
             <dt className="text-slate-500">{t('common.language')}</dt>
@@ -211,6 +272,11 @@ export function UserCardPage() {
             {u.consents.map((c, i) => (
               <li key={i}>
                 {c.type} v{c.version} ({c.lang}) — {formatDateTime(c.acceptedAt)}
+                {c.method === 'SMS_CODE' && (
+                  <span className="ml-1 text-xs text-slate-500" data-testid="consent-sms">
+                    · {t('kyc.admin.bySmsCode')} {c.phoneMasked ?? ''}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

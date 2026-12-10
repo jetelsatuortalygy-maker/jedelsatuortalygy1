@@ -4,16 +4,17 @@
 
 Ниже — минимальный состав. Поля можно добавлять, но ограничения целостности — **обязательны**.
 Таблицы и поля Протокола 2.0 (этапы 9–12: `assets.category`/`registry_key`, `lots.attrs`/`sale_basis`, `listing_fees`, поля спуска и кворума в `auctions`, `organizations.kind`) отмечены номером этапа; правила, которые они хранят, — в `docs/08-protocol-2.md`.
+Поля режима «до ТОО» (этап 14 и дальше: анкета, согласия кодом из SMS, бан по телефону и паспорту, компании на ручной проверке) тоже отмечены номером этапа; правила — в `docs/09-pre-too-mode.md`.
 
 ## Пользователи и идентичность
 
 | Таблица | Поля (ключевые) | Ограничения |
 |---|---|---|
 | `users` | id, status (`ACTIVE`/`FROZEN`/`BANNED`), lang, session_version int, roles text[], frozen_reason, frozen_until | |
-| `person_profiles` | user_id, iin_enc, iin_hash, full_name, birth_date, is_resident, verified_at, verification_id | UNIQUE(iin_hash) |
+| `person_profiles` | user_id, iin_enc?, iin_hash?, full_name, birth_date?, is_resident, verified_at?, verification_id; этап 14 (анкета): **kyc_status** (`PENDING`/`VERIFIED`/`REJECTED`; нет строки = `NONE`, вошёл по телефону без анкеты), kyc_submitted_at?, kyc_reviewed_at?, kyc_reviewed_by? (админ), kyc_reject_reason? (`PHOTO_UNREADABLE`/`DATA_MISMATCH`/`DOCUMENT_EXPIRED`/`NOT_A_DOCUMENT`/`OTHER`), kyc_reject_comment?, id_doc_file_ids uuid[] (фото удостоверения или паспорта, файлы `ID_DOC`), country? (нерезидент, ISO-2), passport_enc?, passport_hash? | UNIQUE(iin_hash), UNIQUE(passport_hash); CHECK `person_kyc_status_chk`; `person_kyc_verified_chk`: у `VERIFIED` есть verified_at; `person_identifier_chk`: есть ИИН, ЭЦП или паспорт; частичный INDEX(kyc_status) WHERE ≠ `VERIFIED`. Профили, созданные по ИИН или ЭЦП, сразу `VERIFIED`. Решение по анкете — строка `identity_verifications` с provider `manual` |
 | `phones` | user_id, phone_enc, phone_hash, verified_at, is_primary | UNIQUE(phone_hash) WHERE is_primary |
 | `identity_verifications` | id, user_id?, kind (`PERSON`/`COMPANY`/`EDS`), provider, provider_request_id, status (`PENDING`/`VERIFIED`/`REJECTED`/`RETRY`), result_json (разрешённые поля), consent_id, error_code | UNIQUE(provider, provider_request_id) |
-| `organizations` | id, bin_enc, bin_hash, name, status, director_iin_hash, verified_at; этап 12: **kind** (`COMPANY`/`BANK`, по умолчанию `COMPANY`), bank_license_no?, bank_accredited_at?, bank_accredited_by? (админ), bank_note? (причина аккредитации), bank_requested_at? (член организации добавил её с отметкой «Это банк» — ждёт аккредитации, S148) | UNIQUE(bin_hash); CHECK kind из списка; `organizations_bank_chk`: у `BANK` есть лицензия и дата аккредитации, у `COMPANY` все поля банка пусты (кроме bank_requested_at); частичный INDEX(kind) WHERE kind ≠ `COMPANY` OR bank_requested_at задан. История аккредитаций — в `audit_events` (`ORG_BANK_REQUESTED` / `ORG_BANK_ACCREDITED` / `ORG_BANK_REVOKED`) |
+| `organizations` | id, bin_enc, bin_hash, name, status, director_iin_hash, verified_at; этап 12: **kind** (`COMPANY`/`BANK`, по умолчанию `COMPANY`), bank_license_no?, bank_accredited_at?, bank_accredited_by? (админ), bank_note? (причина аккредитации), bank_requested_at? (член организации добавил её с отметкой «Это банк» — ждёт аккредитации, S148); этап 14: verified_at? (пусто, пока админ не проверил), **verification_status** (`VERIFIED` по умолчанию / `PENDING` / `REJECTED` — компания, добавленная без Smart Bridge по документу) | UNIQUE(bin_hash); CHECK kind из списка; `organizations_bank_chk`: у `BANK` есть лицензия и дата аккредитации, у `COMPANY` все поля банка пусты (кроме bank_requested_at); частичный INDEX(kind) WHERE kind ≠ `COMPANY` OR bank_requested_at задан. История аккредитаций — в `audit_events` (`ORG_BANK_REQUESTED` / `ORG_BANK_ACCREDITED` / `ORG_BANK_REVOKED`) |
 | `organization_members` | org_id, user_id, role (`DIRECTOR`/`REPRESENTATIVE`), poa_file_id, valid_until, status, decided_by, decision_reason | UNIQUE(org_id,user_id) |
 | `entity_relations` | subject_hash, subject_type, related_hash, related_type, relation (`DIRECTOR`/`FOUNDER`), source, actual_at | |
 | `sessions` | id, user_id, token_hash, device_fingerprint, ip, user_agent, created_at, last_seen_at, revoked_at, acting_subject (`PERSON`/org_id) | |
@@ -26,7 +27,7 @@
 | Таблица | Поля | Ограничения |
 |---|---|---|
 | `legal_documents` | type, version, lang, body_md, effective_from | UNIQUE(type,version,lang) |
-| `consents` | user_id, document_type, version, lang, accepted_at, ip | |
+| `consents` | user_id, document_type, version, lang, accepted_at, ip; этап 14: **method** (`CHECKBOX` по умолчанию / `SMS_CODE` — принято вводом кода, D22), otp_code_id? (код, которым принято), phone_masked?, user_agent? | CHECK method из списка |
 | `operator_settings` | key, value_json, updated_by | (реквизиты ТОО, контакты поддержки) |
 | `platform_settings` | key, value_json, version, updated_by | (проценты, сроки — `docs/01`; `moderation.checklists` — чек-листы по категориям, старый `moderation.checklist` читается как `APARTMENT`; этап 10: `listingFee` {enabled, defaultTenge, byCategory (карта сохраняется целиком), refusalToBuyerBp, exemptBanks}, `pricing.selfAdsEnabled`; этап 11: `auction` {quorumMin 5, dutchEnabled true, dutchSteps 47, admissionStopHours 12} — меняет владелец, в аукцион пишется при публикации) |
 
@@ -94,7 +95,7 @@
 | Таблица | Поля | Ограничения |
 |---|---|---|
 | `incidents` | id, type (`SELLER_REFUSAL`/`SELLER_SILENCE`/`BUYER_DEFAULT`/`FRAUD`/`OTHER`), deal_id?, subject_type, subject_hash, actor_user_id, evidence_json, dedupe_key | UNIQUE(dedupe_key) — повтор отказа = тот же инцидент |
-| `blacklisted_entities` | id, subject_type (`IIN`/`BIN`/`IP`), subject_hash (для IP — сам IP/CIDR), incident_id, reason, starts_at, ends_at?, permanent bool, source (`AUTO`/`ADMIN`), status (`ACTIVE`/`LIFTED`/`EXPIRED`), corrects_id? | частичный UNIQUE(subject_type, subject_hash, incident_id) |
+| `blacklisted_entities` | id, subject_type (`IIN`/`BIN`/`IP`/`EDS`; этап 14: `PHONE`, `PASSPORT`), subject_hash (для IP — сам IP/CIDR), incident_id, reason, starts_at, ends_at?, permanent bool, source (`AUTO`/`ADMIN`), status (`ACTIVE`/`LIFTED`/`EXPIRED`), corrects_id? | частичный UNIQUE(subject_type, subject_hash, incident_id) |
 | `account_freezes` | user_id, reason (`SELLER_SILENT`/`DISPUTE`/`SECURITY`), ref_id, starts_at, ends_at?, lifted_at | |
 | `disputes` | id, deal_id, opened_by, reason, status (`OPEN`/`IN_REVIEW`/`RESOLVED`), resolution, frozen_amount_tiyn | |
 | `dispute_messages` | dispute_id, author_id, body, file_ids | |

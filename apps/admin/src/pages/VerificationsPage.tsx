@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Badge, PageTitle, Select, Table, Td, formatDateTime } from '@jso/ui';
+import { Badge, PageTitle, Segmented, Select, Table, Td, formatDateTime, useMeta } from '@jso/ui';
 import { api } from '../lib/api';
+import { KycQueue } from './KycPages';
 
 interface VerificationRow {
   id: string;
@@ -22,7 +23,30 @@ interface VerificationRow {
 const tone = (s: string) =>
   s === 'VERIFIED' ? 'green' : s === 'REJECTED' ? 'red' : s === 'RETRY' ? 'yellow' : 'blue';
 
+/** «Верификации»: the анкеты to check (stage 14, manual mode) and the journal of every identity check. */
 export function VerificationsPage() {
+  const { t } = useTranslation();
+  const manual = useMeta(api).data?.identity === 'manual';
+  const [tab, setTab] = useState<'kyc' | 'journal' | null>(null);
+  const current = tab ?? (manual ? 'kyc' : 'journal');
+  return (
+    <div>
+      <PageTitle>{t('admin.menu.verifications')}</PageTitle>
+      <Segmented
+        className="mb-4"
+        value={current}
+        onChange={setTab}
+        options={[
+          { value: 'kyc', label: t('kyc.admin.tabKyc') },
+          { value: 'journal', label: t('kyc.admin.tabJournal') },
+        ]}
+      />
+      {current === 'kyc' ? <KycQueue /> : <Journal />}
+    </div>
+  );
+}
+
+function Journal() {
   const { t } = useTranslation();
   const [status, setStatus] = useState('');
   const q = useQuery({
@@ -31,7 +55,6 @@ export function VerificationsPage() {
   });
   return (
     <div>
-      <PageTitle>{t('admin.menu.verifications')}</PageTitle>
       <Select className="mb-3 max-w-xs" value={status} onChange={(e) => setStatus(e.target.value)}>
         <option value="">{t('admin.common.all')}</option>
         {['PENDING', 'VERIFIED', 'REJECTED', 'RETRY'].map((s) => (

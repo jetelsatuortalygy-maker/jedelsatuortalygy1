@@ -58,7 +58,7 @@ export class CryptoService {
   }
 
   /** Deterministic HMAC index for lookups and uniqueness (namespace separates ИИН from phones etc.). */
-  hash(namespace: 'iin' | 'bin' | 'phone' | 'cert' | 'ip', value: string): string {
+  hash(namespace: 'iin' | 'bin' | 'phone' | 'cert' | 'ip' | 'passport', value: string): string {
     return createHmac('sha256', this.hmacKey).update(`${namespace}:${value}`).digest('hex');
   }
 

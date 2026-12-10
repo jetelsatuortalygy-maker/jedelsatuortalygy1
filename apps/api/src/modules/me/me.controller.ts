@@ -78,7 +78,11 @@ export class MeController {
     if (subject !== 'PERSON') {
       const m = await this.prisma.organizationMember.findUnique({ where: { orgId_userId: { orgId: subject, userId: auth.userId } }, include: { org: true } });
       const now = this.clock.now();
-      if (!m || m.status !== 'ACTIVE' || (m.validUntil && m.validUntil <= now)) throw new DomainError('ORG_NOT_MEMBER', 403);
+      // A company added without Smart Bridge waits for the administrator's check of its document (stage 14).
+      if (m && m.status === 'PENDING_REVIEW' && m.org.verificationStatus !== 'VERIFIED')
+        throw new DomainError('ORG_NOT_VERIFIED', 403);
+      if (!m || m.status !== 'ACTIVE' || (m.validUntil && m.validUntil <= now))
+        throw new DomainError('ORG_NOT_MEMBER', 403);
       await this.sanctions.assertNotBanned([{ type: 'BIN', hash: m.org.binHash }]);
     }
     await this.tx.run(async (db) => {

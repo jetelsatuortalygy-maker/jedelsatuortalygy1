@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { ASSET_ICON, Badge, Card, Icon, Money, PageTitle, useAssetSummary } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../../lib/api';
+import { KycNotice, useKycAllows } from '../cabinet/KycCard';
 import { useMe } from '../../lib/auth';
 import type { SellerLotRow, SellerPortfolio } from '../../lib/types';
 
@@ -29,21 +30,33 @@ export function SellerLotsPage() {
   const me = useMe().data;
   const acting = me && me.actingSubject !== 'PERSON' ? me.organizations.find((o) => o.id === me.actingSubject) : undefined;
   const isBank = acting?.kind === 'BANK';
+  // Stage 14: a draft needs the анкета sent (it may still be under review).
+  const canDraft = useKycAllows('DRAFT_LOT');
   return (
     <div className="space-y-4">
       <PageTitle
         actions={
-          <Link
-            to="/cabinet/lots/new"
-            className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white"
-            data-testid="new-lot"
-          >
-            + {t('lots.seller.newLot')}
-          </Link>
+          canDraft ? (
+            <Link
+              to="/cabinet/lots/new"
+              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white"
+              data-testid="new-lot"
+            >
+              + {t('lots.seller.newLot')}
+            </Link>
+          ) : (
+            <span
+              className="cursor-not-allowed rounded-lg bg-slate-200 px-4 py-2 text-sm font-medium text-slate-500"
+              data-testid="new-lot-disabled"
+            >
+              + {t('lots.seller.newLot')}
+            </span>
+          )
         }
       >
         {t('lots.seller.myLots')}
       </PageTitle>
+      <KycNotice action="DRAFT_LOT" />
       {isBank && <Portfolio orgName={acting.name} />}
       {q.data?.length === 0 && <Card>{t('lots.seller.noLots')}</Card>}
       <div className="grid gap-3 md:grid-cols-2" data-testid="seller-lots">

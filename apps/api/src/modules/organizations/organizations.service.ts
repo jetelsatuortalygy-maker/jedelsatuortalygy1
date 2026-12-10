@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import { v7 as uuidv7 } from 'uuid';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env';
+import { KycGuard } from '../sanctions/kyc-guard.service';
 import type { Prisma } from '@prisma/client';
 import { BANK_LOT_OPEN, isValidBin, type AdminOrganizationsQuery } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
@@ -30,7 +34,161 @@ export class OrganizationsService {
     private readonly sanctions: SanctionsService,
     private readonly identity: IdentityService,
     private readonly notifications: NotificationService,
+    private readonly kyc: KycGuard,
+    @Inject(ENV) private readonly env: Env,
   ) {}
+
+  /** «До ТОО» (stage 14): no Smart Bridge — a company is confirmed by an administrator from its document. */
+  get manual(): boolean {
+    return this.env.IDENTITY_PROVIDER === 'manual';
+  }
+
+  /**
+   * Manual mode (docs/09 §1.4): a person with a verified анкета enters БИН, name, role and uploads the registration
+   * certificate with the order (director) or the power of attorney (representative). The membership waits in the same
+   * admin queue as a power of attorney; until the decision nobody acts for the company (ORG_NOT_VERIFIED).
+   */
+  async addManual(
+    userId: string,
+    dto: {
+      bin: string;
+      name: string;
+      role: 'DIRECTOR' | 'REPRESENTATIVE';
+      docFileId: string;
+      validUntil?: Date;
+      bank?: boolean;
+    },
+    ip: string,
+  ) {
+    await this.kyc.assert(userId, 'ADD_COMPANY');
+    const binHash = this.crypto.hash('bin', dto.bin);
+    await this.sanctions.assertNotBanned([{ type: 'BIN', hash: binHash }]);
+    const now = this.clock.now();
+    if (dto.role === 'REPRESENTATIVE' && (!dto.validUntil || dto.validUntil <= now))
+      throw new DomainError('VALIDATION_FAILED', 400, { field: 'validUntil' });
+    const asBank = dto.bank ?? false;
+    return this.tx.run(async (db) => {
+      await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`org:${binHash}`}))`;
+      const file = await db.file.findUnique({ where: { id: dto.docFileId } });
+      if (!file || file.ownerUserId !== userId || file.kind !== 'POA' || file.status !== 'READY')
+        throw new DomainError('NOT_FOUND', 404, { what: 'file' });
+      const existing = await db.organization.findUnique({ where: { binHash } });
+      if (
+        existing &&
+        (await db.organizationMember.findUnique({ where: { orgId_userId: { orgId: existing.id, userId } } }))
+      ) {
+        throw new DomainError('ORG_ALREADY_MEMBER', 409);
+      }
+      const org = existing
+        ? existing.verificationStatus === 'REJECTED'
+          ? await db.organization.update({
+              where: { id: existing.id },
+              data: { verificationStatus: 'PENDING', name: dto.name },
+            })
+          : existing
+        : await db.organization.create({
+            data: {
+              binEnc: this.crypto.encrypt(dto.bin),
+              binHash,
+              name: dto.name,
+              verificationStatus: 'PENDING',
+              verifiedAt: null,
+              bankRequestedAt: asBank ? now : null,
+            },
+          });
+      if (existing && asBank && org.kind !== 'BANK' && !org.bankRequestedAt)
+        await db.organization.update({ where: { id: org.id }, data: { bankRequestedAt: now } });
+      const member = await db.organizationMember.create({
+        data: {
+          orgId: org.id,
+          userId,
+          role: dto.role,
+          status: 'PENDING_REVIEW',
+          poaFileId: file.id,
+          validUntil: dto.role === 'REPRESENTATIVE' ? dto.validUntil : null,
+        },
+      });
+      await db.identityVerification.create({
+        data: {
+          userId,
+          kind: 'COMPANY',
+          provider: 'manual',
+          providerRequestId: uuidv7(),
+          subjectEnc: this.crypto.encrypt(dto.bin),
+          subjectHash: binHash,
+          status: 'PENDING',
+          resultJson: { name: dto.name, role: dto.role, memberId: member.id },
+          attempts: 1,
+        },
+      });
+      await this.audit.record(db, {
+        actorUserId: userId,
+        actingSubject: 'PERSON',
+        action: 'ORG_MANUAL_REQUESTED',
+        targetType: 'organization',
+        targetId: org.id,
+        ip,
+        data: {
+          bin: maskIin(dto.bin),
+          memberId: member.id,
+          role: dto.role,
+          ...(asBank ? { asBank: true } : {}),
+        },
+      });
+      return {
+        organizationId: org.id,
+        name: org.name,
+        kind: orgKindOf(org.kind),
+        role: member.role,
+        status: member.status,
+        bankRequested: asBank && org.kind !== 'BANK',
+      };
+    });
+  }
+
+  /** The admin's decision on a manually added membership also settles the company itself and its check record. */
+  private async settleManualCompany(
+    db: Db,
+    m: { id: string; orgId: string; userId: string; org: { verificationStatus: string } },
+    approve: boolean,
+    adminId: string,
+  ): Promise<void> {
+    const now = this.clock.now();
+    await db.identityVerification.updateMany({
+      where: {
+        kind: 'COMPANY',
+        provider: 'manual',
+        status: 'PENDING',
+        userId: m.userId,
+        resultJson: { path: ['memberId'], equals: m.id },
+      },
+      data: {
+        status: approve ? 'VERIFIED' : 'REJECTED',
+        completedAt: now,
+        errorCode: approve ? null : 'VERIFICATION_REJECTED',
+        responsesCount: { increment: 1 },
+      },
+    });
+    if (m.org.verificationStatus === 'VERIFIED') return;
+    if (approve) {
+      await db.organization.update({
+        where: { id: m.orgId },
+        data: { verificationStatus: 'VERIFIED', verifiedAt: now },
+      });
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: 'ORG_VERIFIED_MANUALLY',
+        targetType: 'organization',
+        targetId: m.orgId,
+      });
+    } else {
+      const others = await db.organizationMember.count({
+        where: { orgId: m.orgId, id: { not: m.id }, status: { in: ['ACTIVE', 'PENDING_REVIEW'] } },
+      });
+      if (others === 0)
+        await db.organization.update({ where: { id: m.orgId }, data: { verificationStatus: 'REJECTED' } });
+    }
+  }
 
   /**
    * `asBank` (stage 12): the person adds the organization as a bank («это банк»). It stays a company until an
@@ -41,6 +199,7 @@ export class OrganizationsService {
     await this.sanctions.assertNotBanned([{ type: 'BIN', hash: binHash }]);
     const person = await this.prisma.personProfile.findUnique({ where: { userId } });
     if (!person) throw new DomainError('VERIFICATION_PENDING', 403);
+    await this.kyc.assert(userId, 'ADD_COMPANY');
     const existing = await this.prisma.organization.findUnique({ where: { binHash } });
     if (existing && (await this.prisma.organizationMember.findUnique({ where: { orgId_userId: { orgId: existing.id, userId } } }))) {
       throw new DomainError('ORG_ALREADY_MEMBER', 409);
@@ -120,8 +279,19 @@ export class OrganizationsService {
       if (!m) throw new DomainError('NOT_FOUND', 404);
       if (m.status !== 'PENDING_REVIEW') throw new DomainError('INVALID_STATE_TRANSITION', 409, { from: m.status, to: approve ? 'ACTIVE' : 'REJECTED' });
       const status = approve ? 'ACTIVE' : 'REJECTED';
-      await db.organizationMember.update({ where: { id: m.id }, data: { status, decidedBy: adminId, decidedAt: this.clock.now(), decisionReason: reason } });
-      await this.audit.record(db, { actorUserId: adminId, action: approve ? 'ORG_POA_APPROVED' : 'ORG_POA_REJECTED', targetType: 'organization_member', targetId: m.id, reason, ip });
+      await db.organizationMember.update({
+        where: { id: m.id },
+        data: { status, decidedBy: adminId, decidedAt: this.clock.now(), decisionReason: reason },
+      });
+      await this.settleManualCompany(db, m, approve, adminId);
+      await this.audit.record(db, {
+        actorUserId: adminId,
+        action: approve ? 'ORG_POA_APPROVED' : 'ORG_POA_REJECTED',
+        targetType: 'organization_member',
+        targetId: m.id,
+        reason,
+        ip,
+      });
       await this.notifications.notify(db, {
         userId: m.userId,
         type: approve ? 'POA_APPROVED' : 'POA_REJECTED',

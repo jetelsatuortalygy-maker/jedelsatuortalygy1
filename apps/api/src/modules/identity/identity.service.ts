@@ -91,21 +91,52 @@ export class IdentityService implements OnModuleInit {
   }
 
   async applyPersonResult(verificationId: string, r: PersonVerificationResult): Promise<void> {
-    await this.tx.run(async (db) => {
-      const rows = await db.$queryRawUnsafe<Array<{ status: string }>>(`SELECT status FROM identity_verifications WHERE id = $1::uuid FOR UPDATE`, verificationId);
-      const current = rows[0];
-      await db.identityVerification.update({ where: { id: verificationId }, data: { responsesCount: { increment: 1 } } });
-      if (!current || current.status !== 'PENDING') return; // repeated/late answer: no changes, no duplicates
-      await db.identityVerification.update({
-        where: { id: verificationId },
-        data: {
-          status: r.status,
-          resultJson: { fullName: r.fullName ?? null, birthDate: r.birthDate ?? null, isResident: r.isResident, providerRef: r.providerRef },
-          errorCode: r.status === 'REJECTED' ? 'VERIFICATION_REJECTED' : null,
-        },
-      });
-      await this.audit.record(db, { action: `IDENTITY_${r.status}`, targetType: 'identity_verification', targetId: verificationId });
+    await this.tx.run((db) => this.applyPersonResultIn(db, verificationId, r));
+  }
+
+  /**
+   * The one place a person check gets its answer — from the provider, or (stage 14, manual mode) from an administrator's
+   * decision on the анкета, inside the caller's transaction. Returns false for a repeated or late answer (no changes).
+   */
+  async applyPersonResultIn(
+    db: Db,
+    verificationId: string,
+    r: PersonVerificationResult,
+    ctx: { actorUserId?: string | null; ip?: string | null; reason?: string | null; completedAt?: Date } = {},
+  ): Promise<boolean> {
+    const rows = await db.$queryRawUnsafe<Array<{ status: string }>>(
+      `SELECT status FROM identity_verifications WHERE id = $1::uuid FOR UPDATE`,
+      verificationId,
+    );
+    const current = rows[0];
+    await db.identityVerification.update({
+      where: { id: verificationId },
+      data: { responsesCount: { increment: 1 } },
     });
+    if (!current || current.status !== 'PENDING') return false; // repeated/late answer: no changes, no duplicates
+    await db.identityVerification.update({
+      where: { id: verificationId },
+      data: {
+        status: r.status,
+        resultJson: {
+          fullName: r.fullName ?? null,
+          birthDate: r.birthDate ?? null,
+          isResident: r.isResident,
+          providerRef: r.providerRef,
+        },
+        errorCode: r.status === 'REJECTED' ? 'VERIFICATION_REJECTED' : null,
+        ...(ctx.completedAt ? { completedAt: ctx.completedAt } : {}),
+      },
+    });
+    await this.audit.record(db, {
+      actorUserId: ctx.actorUserId ?? null,
+      action: `IDENTITY_${r.status}`,
+      targetType: 'identity_verification',
+      targetId: verificationId,
+      reason: ctx.reason ?? null,
+      ip: ctx.ip ?? null,
+    });
+    return true;
   }
 
   /** Synchronous company check (БИН): status, name, director and founders. */

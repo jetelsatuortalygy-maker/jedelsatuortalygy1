@@ -20,6 +20,7 @@ import { api } from '../lib/api';
 import { useSetMe } from '../lib/auth';
 import { Consents, useConsents } from './Consents';
 import { useResendTimer } from './LoginPage';
+import { PhoneLogin, useManualIdentity } from './PhoneLogin';
 
 interface RegStatus {
   registrationId: string;
@@ -33,6 +34,24 @@ const STEPS = ['type', 'iin', 'check', 'phone'] as const;
 type Step = (typeof STEPS)[number];
 
 export function RegisterPage() {
+  // «До ТОО» (stage 14): an account is opened by phone; the ИИН goes into the анкета in the cabinet.
+  return useManualIdentity() ? <PhoneRegister /> : <ProviderRegister />;
+}
+
+function PhoneRegister() {
+  const { t } = useTranslation();
+  return (
+    <div className="mx-auto max-w-md space-y-4">
+      <h1 className="text-2xl font-semibold">{t('auth.register.title')}</h1>
+      <Card>
+        <PhoneLogin next="/cabinet" mode="register" />
+      </Card>
+      <p className="text-center text-sm text-slate-600">{t('kyc.login.registerAfter')}</p>
+    </div>
+  );
+}
+
+function ProviderRegister() {
   const { t } = useTranslation();
   const [step, setStep] = useState<Step>('type');
   const [token, setToken] = useState<string | null>(null);

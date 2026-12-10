@@ -1,6 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma, type Auction, type Lot, type LotTranslation, type Participation } from '@prisma/client';
-import { AUCTION_ADMISSION_OPEN, PARTICIPATION_HOLDING, participationMachine, pseudonym, type AuctionStatus, type ParticipationStatus } from '@jso/shared';
+import {
+  AUCTION_ADMISSION_OPEN,
+  PARTICIPATION_HOLDING,
+  participationMachine,
+  pseudonym,
+  type AuctionStatus,
+  type ParticipationStatus,
+  kycDenial,
+  type KycStatus,
+} from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
 import { AuditService } from '../../common/audit/audit.service';
@@ -50,7 +59,13 @@ export class ParticipationService {
    * Who may apply: a verified profile with a phone, not banned (ИИН / ЭЦП / БИН), acting for an organization
    * only with an active membership, and never the seller of this lot or a person of the seller's organization.
    */
-  async assertEligible(db: Db, userId: string, actingSubject: string, lot: Lot): Promise<{ actingOrgId: string | null }> {
+  async assertEligible(
+    db: Db,
+    userId: string,
+    actingSubject: string,
+    lot: Lot,
+    action: 'APPLY' | 'ADMIT' = 'APPLY',
+  ): Promise<{ actingOrgId: string | null }> {
     const user = await db.user.findUnique({
       where: { id: userId },
       include: { person: true, phones: { where: { isPrimary: true } }, memberships: true },
@@ -58,11 +73,16 @@ export class ParticipationService {
     if (!user) throw new DomainError('NOT_FOUND', 404);
     if (user.status === 'BANNED') throw new DomainError('ACCOUNT_BANNED', 403, { reason: user.frozenReason ?? '' });
     if (user.status === 'FROZEN') throw new DomainError('ACCOUNT_FROZEN', 403);
-    if (!user.person || user.phones.length === 0) throw new DomainError('PROFILE_NOT_VERIFIED', 403);
+    if (user.phones.length === 0) throw new DomainError('PROFILE_NOT_VERIFIED', 403);
+    // Stage 14 (docs/09 §1.3): an application needs the анкета sent; the admission (payment) needs it verified.
+    const kycStatus = (user.person?.kycStatus as KycStatus | undefined) ?? 'NONE';
+    const denied = kycDenial(kycStatus, action);
+    if (denied) throw new DomainError(denied, 403, { action, kycStatus });
     const actingOrgId = actingSubject === 'PERSON' ? null : actingSubject;
     const subjects: Array<{ type: SubjectType; hash: string | null | undefined }> = [
-      { type: 'IIN', hash: user.person.iinHash },
-      { type: 'EDS', hash: user.person.certSubjectHash },
+      { type: 'IIN', hash: user.person?.iinHash },
+      { type: 'EDS', hash: user.person?.certSubjectHash },
+      { type: 'PASSPORT', hash: user.person?.passportHash },
     ];
     if (actingOrgId) {
       const m = user.memberships.find((x) => x.orgId === actingOrgId);

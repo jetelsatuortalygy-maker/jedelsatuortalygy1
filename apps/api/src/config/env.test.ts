@@ -31,6 +31,18 @@ describe('env', () => {
     ).toThrow(/demo keys/);
   });
 
+  it('production accepts the manual identity check of the «до ТОО» mode (stage 14)', () => {
+    const env = loadEnv({
+      ...base,
+      APP_MODE: 'production',
+      IDENTITY_PROVIDER: 'manual',
+      EDS_PROVIDER: 'ncalayer',
+      SMS_PROVIDER: 'mobizon',
+      PAYMENT_PROVIDER: 'freedompay',
+    });
+    expect(env.IDENTITY_PROVIDER).toBe('manual');
+  });
+
   it('production with real providers passes', () => {
     const env = loadEnv({
       ...base,

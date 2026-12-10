@@ -94,6 +94,11 @@ model Consent {
   lang         String
   acceptedAt   DateTime @default(now()) @map("accepted_at") @db.Timestamptz(3)
   ip           String?
+  /// Stage 14 (D22): CHECKBOX | SMS_CODE — the offer accepted by entering the SMS code; the code id and masked phone are the proof.
+  method       String   @default("CHECKBOX")
+  otpCodeId    String?  @map("otp_code_id") @db.Uuid
+  phoneMasked  String?  @map("phone_masked")
+  userAgent    String?  @map("user_agent")
 
   @@index([userId, documentType])
   @@map("consents")
@@ -198,9 +203,24 @@ model PersonProfile {
   fullName        String    @map("full_name")
   birthDate       DateTime? @map("birth_date") @db.Date
   isResident      Boolean   @default(true) @map("is_resident")
-  verifiedAt      DateTime  @map("verified_at") @db.Timestamptz(3)
+  /// Set when the person is verified (provider, ЭЦП or an administrator); null while the анкета waits.
+  verifiedAt      DateTime? @map("verified_at") @db.Timestamptz(3)
   verificationId  String?   @map("verification_id") @db.Uuid
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  /// Stage 14 («до ТОО», docs/09 §1.3): PENDING | VERIFIED | REJECTED. No row = NONE (phone only).
+  kycStatus        String    @default("PENDING") @map("kyc_status")
+  kycSubmittedAt   DateTime? @map("kyc_submitted_at") @db.Timestamptz(3)
+  kycReviewedAt    DateTime? @map("kyc_reviewed_at") @db.Timestamptz(3)
+  kycReviewedBy    String?   @map("kyc_reviewed_by") @db.Uuid
+  kycRejectReason  String?   @map("kyc_reject_reason")
+  kycRejectComment String?   @map("kyc_reject_comment")
+  /// Photos of the ID card / passport (files.kind = ID_DOC).
+  idDocFileIds     String[]  @default([]) @map("id_doc_file_ids") @db.Uuid
+  /// Non-residents: ISO-2 country and the passport number (encrypted, unique by HMAC).
+  country          String?
+  passportEnc      Bytes?    @map("passport_enc")
+  passportHash     String?   @unique @map("passport_hash")
 
   @@map("person_profiles")
 }
@@ -246,24 +266,26 @@ model IdentityVerification {
 }
 
 model Organization {
-  id               String    @id @default(uuid(7)) @db.Uuid
-  binEnc           Bytes     @map("bin_enc")
-  binHash          String    @unique @map("bin_hash")
-  name             String
-  status           String    @default("ACTIVE") // ACTIVE | INACTIVE
-  directorIinHash  String?   @map("director_iin_hash")
-  directorName     String?   @map("director_name")
-  verifiedAt       DateTime  @map("verified_at") @db.Timestamptz(3)
-  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  id                 String    @id @default(uuid(7)) @db.Uuid
+  binEnc             Bytes     @map("bin_enc")
+  binHash            String    @unique @map("bin_hash")
+  name               String
+  status             String    @default("ACTIVE") // ACTIVE | INACTIVE
+  directorIinHash    String?   @map("director_iin_hash")
+  directorName       String?   @map("director_name")
+  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz(3)
+  /// Stage 14: PENDING | VERIFIED | REJECTED. Without Smart Bridge an administrator confirms the company by its document.
+  verificationStatus String    @default("VERIFIED") @map("verification_status")
+  createdAt          DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   /// Stage 12 (docs/08 §4): COMPANY | BANK. A bank is marked by an administrator after checking its licence.
-  kind             String    @default("COMPANY")
-  bankLicenseNo    String?   @map("bank_license_no")
-  bankAccreditedAt DateTime? @map("bank_accredited_at") @db.Timestamptz(3)
-  bankAccreditedBy String?   @map("bank_accredited_by") @db.Uuid
+  kind               String    @default("COMPANY")
+  bankLicenseNo      String?   @map("bank_license_no")
+  bankAccreditedAt   DateTime? @map("bank_accredited_at") @db.Timestamptz(3)
+  bankAccreditedBy   String?   @map("bank_accredited_by") @db.Uuid
   /// Reason written by the administrator at accreditation.
-  bankNote         String?   @map("bank_note")
+  bankNote           String?   @map("bank_note")
   /// A member added it as a bank («это банк»): waiting for the accreditation (S148). Cleared by accreditation/revocation.
-  bankRequestedAt  DateTime? @map("bank_requested_at") @db.Timestamptz(3)
+  bankRequestedAt    DateTime? @map("bank_requested_at") @db.Timestamptz(3)
 
   members OrganizationMember[]
 
@@ -393,7 +415,7 @@ model File {
 
 model BlacklistedEntity {
   id          String    @id @default(uuid(7)) @db.Uuid
-  subjectType String    @map("subject_type") // IIN | BIN | IP | EDS
+  subjectType String    @map("subject_type") // IIN | BIN | IP | EDS | PHONE | PASSPORT
   subjectHash String    @map("subject_hash") // HMAC; for IP the address/CIDR itself
   incidentId  String?   @map("incident_id") @db.Uuid
   reason      String

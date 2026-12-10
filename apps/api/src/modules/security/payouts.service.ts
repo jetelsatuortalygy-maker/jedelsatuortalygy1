@@ -12,6 +12,8 @@ import {
   payoutSentPostings,
   type PayoutStatus,
   type RequisiteType,
+  kycDenial,
+  type KycStatus,
 } from '@jso/shared';
 import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { TxService } from '../../common/db/tx.service';
@@ -154,12 +156,21 @@ export class PayoutsService implements OnModuleInit {
   }
 
   private async assertMayWithdraw(db: Db, userId: string, amountTiyn: bigint, ip: string | null) {
-    const user = await db.user.findUniqueOrThrow({ where: { id: userId }, include: { person: true, memberships: { where: { status: 'ACTIVE' }, include: { org: true } } } });
-    if (user.status === 'FROZEN') throw new DomainError('ACCOUNT_FROZEN', 403, { reason: user.frozenReason ?? '' });
+    const user = await db.user.findUniqueOrThrow({
+      where: { id: userId },
+      include: { person: true, memberships: { where: { status: 'ACTIVE' }, include: { org: true } } },
+    });
+    if (user.status === 'FROZEN')
+      throw new DomainError('ACCOUNT_FROZEN', 403, { reason: user.frozenReason ?? '' });
+    // Money leaves the platform only to a verified person (stage 14, docs/09 §1.3).
+    const kycStatus = (user.person?.kycStatus as KycStatus | undefined) ?? 'NONE';
+    const denied = kycDenial(kycStatus, 'WITHDRAW');
+    if (denied) throw new DomainError(denied, 403, { action: 'WITHDRAW', kycStatus });
     await this.sanctions.assertNotBanned(
       [
         { type: 'IIN', hash: user.person?.iinHash },
         { type: 'EDS', hash: user.person?.certSubjectHash },
+        { type: 'PASSPORT', hash: user.person?.passportHash },
         ...user.memberships.map((m) => ({ type: 'BIN' as const, hash: m.org.binHash })),
         ...(ip ? [{ type: 'IP' as const, hash: ip }] : []),
       ],
@@ -308,6 +319,7 @@ export class PayoutsService implements OnModuleInit {
       [
         { type: 'IIN', hash: user.person?.iinHash },
         { type: 'EDS', hash: user.person?.certSubjectHash },
+        { type: 'PASSPORT', hash: user.person?.passportHash },
       ],
       db,
     );

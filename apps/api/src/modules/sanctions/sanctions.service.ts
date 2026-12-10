@@ -3,7 +3,7 @@ import { PrismaService, type Db } from '../../common/db/prisma.service';
 import { ClockService } from '../../common/clock/clock.service';
 import { DomainError } from '../../common/errors/domain-error';
 
-export type SubjectType = 'IIN' | 'BIN' | 'IP' | 'EDS';
+export type SubjectType = 'IIN' | 'BIN' | 'IP' | 'EDS' | 'PHONE' | 'PASSPORT';
 
 /**
  * Registry checks (docs/01 §6). Checked at login, acting-subject switch, admission, every bid,
@@ -70,6 +70,29 @@ export class SanctionsService {
   }
 
   /**
+   * Everything a person can be banned by (docs/09 §1.5): ИИН, ЭЦП certificate, passport of a non-resident and every phone
+   * number of the account. A ban on the ИИН therefore closes every number of that person (A39) without extra rows.
+   */
+  async personSubjects(
+    userId: string,
+    db: Db = this.prisma,
+  ): Promise<Array<{ type: SubjectType; hash: string | null | undefined }>> {
+    const [person, phones] = await Promise.all([
+      db.personProfile.findUnique({
+        where: { userId },
+        select: { iinHash: true, certSubjectHash: true, passportHash: true },
+      }),
+      db.phone.findMany({ where: { userId }, select: { phoneHash: true } }),
+    ]);
+    return [
+      { type: 'IIN', hash: person?.iinHash },
+      { type: 'EDS', hash: person?.certSubjectHash },
+      { type: 'PASSPORT', hash: person?.passportHash },
+      ...phones.map((p) => ({ type: 'PHONE' as const, hash: p.phoneHash })),
+    ];
+  }
+
+  /**
    * The seller of a lot (ИИН/ЭЦП of the person and БИН of the company they act for) must not be banned, and the
    * account must not be banned. Used by the seller flow, moderation and the seller's entry fee.
    */
@@ -78,6 +101,7 @@ export class SanctionsService {
     const subjects: Array<{ type: SubjectType; hash: string | null | undefined }> = [
       { type: 'IIN', hash: person?.iinHash },
       { type: 'EDS', hash: person?.certSubjectHash },
+      { type: 'PASSPORT', hash: person?.passportHash },
     ];
     if (lot.sellerOrgId) {
       const org = await db.organization.findUnique({ where: { id: lot.sellerOrgId } });

@@ -5,6 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Money, PageTitle, Spinner, currentLang, newIdempotencyKey, useErrorText } from '@jso/ui';
 import { formatAlmaty, formatTenge } from '@jso/shared';
 import { api } from '../../lib/api';
+import { useMe } from '../../lib/auth';
+import { KycNotice, useKycAllows } from '../cabinet/KycCard';
 import type { LotCard, ParticipationState } from '../../lib/types';
 import { NotFoundPage } from '../NotFoundPage';
 
@@ -21,7 +23,15 @@ export function ParticipatePage() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const lot = useQuery({ queryKey: ['lot', id, i18n.language], queryFn: () => api.get<LotCard>(`/lots/${id}?lang=${currentLang()}`), retry: false });
+  // A card payment admits at once, so it needs a verified анкета (stage 14).
+  const payNeeds = 'ADMIT' as const;
+  const kycOk = useKycAllows(payNeeds);
+  const kycStatus = useMe().data?.kycStatus;
+  const lot = useQuery({
+    queryKey: ['lot', id, i18n.language],
+    queryFn: () => api.get<LotCard>(`/lots/${id}?lang=${currentLang()}`),
+    retry: false,
+  });
   const auctionId = lot.data?.auction?.id;
   const stateKey = ['participation', auctionId, i18n.language];
   const state = useQuery({
@@ -62,7 +72,7 @@ export function ParticipatePage() {
 
   const reasonText = (r: string | null) => (r ? t(`wallet.participate.reasons.${r}`, { defaultValue: r }) : '');
   const payStatus = s.payment?.status;
-  const canPay = (!p || p.status === 'PENDING_PAYMENT') && s.admissionOpen && !s.blocked;
+  const canPay = (!p || p.status === 'PENDING_PAYMENT') && s.admissionOpen && !s.blocked && kycOk;
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
@@ -117,13 +127,27 @@ export function ParticipatePage() {
 
       {(!p || p.status === 'PENDING_PAYMENT') && (
         <>
-          {s.blocked && <Alert tone="red">{t(`errors.${s.blocked}`)}</Alert>}
+          {/* Stage 14: the анкета decides who may apply and pay; the notice leads to it. */}
+          <KycNotice action={payNeeds} />
+          {s.blocked && !s.blocked.startsWith('KYC_') && <Alert tone="red">{t(`errors.${s.blocked}`)}</Alert>}
           {!s.admissionOpen && <Alert tone="yellow">{t('wallet.participate.closed')}</Alert>}
           <Card>
             <ol className="space-y-4 text-sm">
               <li className="flex items-start gap-2">
-                <span className={s.blocked === 'PROFILE_NOT_VERIFIED' ? 'text-red-600' : 'text-green-600'}>{s.blocked === 'PROFILE_NOT_VERIFIED' ? '✕' : '✓'}</span>
-                <span>{s.blocked === 'PROFILE_NOT_VERIFIED' ? t('wallet.participate.stepProfileBad') : t('wallet.participate.stepProfile')}</span>
+                {/* Stage 14: until the анкета is verified the step shows its status instead of «Профиль подтверждён». */}
+                {!kycOk && kycStatus ? (
+                  <>
+                    <span className="text-amber-600">•</span>
+                    <span data-testid="participate-kyc-step">
+                      {t('kyc.card.title')}: {t(`kyc.status.${kycStatus}`)}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className={s.blocked === 'PROFILE_NOT_VERIFIED' ? 'text-red-600' : 'text-green-600'}>{s.blocked === 'PROFILE_NOT_VERIFIED' ? '✕' : '✓'}</span>
+                    <span>{s.blocked === 'PROFILE_NOT_VERIFIED' ? t('wallet.participate.stepProfileBad') : t('wallet.participate.stepProfile')}</span>
+                  </>
+                )}
               </li>
               <li>
                 <div className="mb-2 font-medium">{t('wallet.participate.stepRules')}</div>

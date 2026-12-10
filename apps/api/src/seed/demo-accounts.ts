@@ -32,3 +32,68 @@ export const DEMO_ORG = { bin: '150540000126', name: 'ТОО «Демо Недв
 export const DEMO_BANK = { bin: '940540000305', name: 'АО «Демо Банк»', directorKey: 'bank', licenseNo: '1.2.34/567' };
 /** Fixed TOTP secret for seed admins (demo only; also printed by the seed). The demo code 000000 works too. */
 export const DEMO_TOTP_SECRET = 'JBSWY3DPEHPK3PXP';
+
+/**
+ * Stage 14 («до ТОО», docs/09 §1): accounts opened by phone, at each level of the анкета. They sign in by phone with
+ * the demo code 000000 (APP_MODE=demo only). `passport` marks a non-resident.
+ */
+export interface DemoKycAccount {
+  key: string;
+  phone: string;
+  kyc: 'NONE' | 'PENDING' | 'REJECTED' | 'VERIFIED';
+  fullName?: string;
+  iin?: string;
+  passport?: { no: string; country: string };
+  label: { ru: string; kk: string; en: string; zh: string };
+}
+
+export const DEMO_KYC_ACCOUNTS: DemoKycAccount[] = [
+  {
+    key: 'newbie',
+    phone: '+77000000050',
+    kyc: 'NONE',
+    label: {
+      ru: 'Новичок (только телефон)',
+      kk: 'Жаңадан келген (тек телефон)',
+      en: 'Newcomer (phone only)',
+      zh: '新用户（仅手机号）',
+    },
+  },
+  {
+    key: 'kycPending',
+    phone: '+77000000051',
+    kyc: 'PENDING',
+    fullName: 'Ахметов Ерлан Серикович',
+    iin: '950505300101',
+    label: {
+      ru: 'Анкета на проверке',
+      kk: 'Сауалнама тексерілуде',
+      en: 'Profile under review',
+      zh: '资料审核中',
+    },
+  },
+  {
+    key: 'kycRejected',
+    phone: '+77000000052',
+    kyc: 'REJECTED',
+    fullName: 'Нурланова Айгерим Болатовна',
+    iin: '940404400206',
+    label: { ru: 'Анкета отклонена', kk: 'Сауалнама қабылданбады', en: 'Profile rejected', zh: '资料被拒绝' },
+  },
+  {
+    key: 'nonresident',
+    phone: '+77000000053',
+    kyc: 'PENDING',
+    fullName: 'John Smith',
+    passport: { no: 'GB1234567', country: 'GB' },
+    label: {
+      ru: 'Нерезидент (паспорт)',
+      kk: 'Бейрезидент (паспорт)',
+      en: 'Non-resident (passport)',
+      zh: '非居民（护照）',
+    },
+  },
+];
+
+/** Stage 14: a company added by the «Продавец (физлицо)» without Smart Bridge, waiting for the admin's check. */
+export const DEMO_MANUAL_ORG = { bin: '160540000128', name: 'ТОО «Ручная проверка»', memberKey: 'seller' };
