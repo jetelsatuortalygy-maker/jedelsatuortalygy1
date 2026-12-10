@@ -7,7 +7,7 @@ import { api } from './lib/api';
 import { useAdminMe } from './lib/auth';
 import { GROUPS, MENU } from './menu';
 import { KycCounter } from './pages/KycPages';
-import { ReceiptsCounter } from './pages/money/ReceiptsPage';
+import { ReceiptsCounter, useManualQueues } from './pages/money/ReceiptsPage';
 
 /** «ЖСО» mark on the seal colour. */
 export function Mark({ size = 28 }: { size?: number }) {
@@ -45,6 +45,7 @@ function AlmatyClock() {
 export function AdminLayout() {
   const { t, i18n } = useTranslation();
   const meta = useMeta(api);
+  const queues = useManualQueues();
   const [open, setOpen] = useState(false);
   const me = useAdminMe().data;
   const qc = useQueryClient();
@@ -66,7 +67,7 @@ export function AdminLayout() {
         <div key={g}>
           <div className="j-eyebrow mb-1.5 px-3">{t(`ds.admin.groups.${g}`)}</div>
           <ul className="space-y-0.5">
-            {MENU.filter((m) => m.group === g && (!m.manual || meta.data?.payments === 'manual')).map((m) => (
+            {MENU.filter((m) => m.group === g && (!m.manual || queues.receipts)).map((m) => (
               <li key={m.key}>
                 <NavLink
                   to={m.path}

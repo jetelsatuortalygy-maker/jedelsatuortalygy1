@@ -7,8 +7,8 @@ import { PAYOUT_STATUSES } from '@jso/shared';
 import { api } from '../../lib/api';
 import { useAdminMe } from '../../lib/auth';
 import { useReasonDialog } from '../../lib/useReason';
-import { ManualPayoutsTab, useManualMode } from '../money/ManualMoney';
-import { useManualCounters } from '../money/ReceiptsPage';
+import { ManualPayoutsTab } from '../money/ManualMoney';
+import { useManualCounters, useManualQueues } from '../money/ReceiptsPage';
 
 export interface PayoutRow {
   id: string;
@@ -35,8 +35,9 @@ export const payoutTone = (s: string) =>
  */
 export function PayoutsPage() {
   const { t } = useTranslation();
-  const manual = useManualMode();
-  const counters = useManualCounters(manual).data;
+  // After the switch to card payments the tab stays while payouts wait to be sent by hand (go-live §7).
+  const manual = useManualQueues().payouts;
+  const counters = useManualCounters().data;
   const [view, setView] = useState<'requests' | 'send'>('requests');
   return (
     <div className="space-y-3">

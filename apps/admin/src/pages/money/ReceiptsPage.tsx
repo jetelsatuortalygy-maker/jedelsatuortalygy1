@@ -21,6 +21,7 @@ import {
   formatDateTime,
   newIdempotencyKey,
   useErrorText,
+  useMeta,
   type Tone,
 } from '@jso/ui';
 import { TRANSFER_REJECT_REASONS, type TransferRejectReason } from '@jso/shared';
@@ -122,6 +123,16 @@ export function useManualCounters(enabled = true) {
     refetchInterval: 30_000,
     enabled,
   });
+}
+
+/**
+ * Where the screens of the «до ТОО» queues show: always in that mode, and after the switch to card payments while
+ * they still hold work (docs/09 §5, go-live §7: receipts on review and payouts to send are finished where they are).
+ */
+export function useManualQueues(): { manual: boolean; receipts: boolean; payouts: boolean } {
+  const manual = useMeta(api).data?.payments === 'manual';
+  const c = useManualCounters().data;
+  return { manual, receipts: manual || (c?.onReview ?? 0) > 0, payouts: manual || (c?.payoutsTodo ?? 0) > 0 };
 }
 
 /** Menu badge: receipts waiting for the check (red when some are overdue). */

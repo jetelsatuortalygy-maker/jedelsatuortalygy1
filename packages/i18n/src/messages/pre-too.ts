@@ -14,6 +14,13 @@ export const pt = {
       en: 'Counts towards the price if you win. Returned to the others right after the auction.',
       zh: '中拍后计入成交价；未中拍者在拍卖结束后立即退还。',
     },
+    /** A percent advance (the MVP rule) while payments go by requisites: the money comes back to the balance, not a card. */
+    percentHintBalance: {
+      ru: '10% от стартовой цены. Замораживается на вашем кошельке до конца торгов; если вы не победили, сразу возвращается на баланс в кабинете.',
+      kk: 'Бастапқы бағаның 10%-ы. Сауда аяқталғанша әмияныңызда бұғатталып тұрады; жеңбесеңіз, кабинеттегі балансқа бірден қайтарылады.',
+      en: '10% of the start price. It is frozen in your wallet until the auction ends; if you do not win, it goes back to the balance in your account at once.',
+      zh: '起拍价的10%。拍卖结束前冻结在您的钱包中；若未中拍，将立即退回到个人中心的余额。',
+    },
     refundTerms: {
       ru: 'Торги перенесли — можно выйти и вернуть аванс. Торги не состоялись — аванс возвращается полностью.',
       kk: 'Сауда ауыстырылса — шығып, авансты қайтаруға болады. Сауда өтпесе — аванс толық қайтарылады.',

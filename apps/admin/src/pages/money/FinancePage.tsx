@@ -5,14 +5,17 @@ import { Alert, Badge, Button, Card, Money, PageTitle, Select, Table, Td, format
 import { ENTRY_TYPES } from '@jso/shared';
 import { api } from '../../lib/api';
 import { Pager, type FinanceView, type JournalRow, type Paged } from './types';
-import { BankBalanceCard, useManualMode } from './ManualMoney';
+import { BankBalanceCard } from './ManualMoney';
+import { useManualQueues } from './ReceiptsPage';
 
 /** «Финансы»: platform accounts, the reconciliation result and the read-only journal of ledger entries. */
 export function FinancePage() {
   const { t } = useTranslation();
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
-  const manual = useManualMode();
+  // The statement check matters while money still moves by transfer, also after the switch to cards (go-live §7).
+  const queues = useManualQueues();
+  const manual = queues.receipts || queues.payouts;
   const fin = useQuery({ queryKey: ['admin', 'finance'], queryFn: () => api.get<FinanceView>('/admin/finance') });
   const qs = new URLSearchParams({ page: String(page), ...(type ? { type } : {}) });
   const journal = useQuery({

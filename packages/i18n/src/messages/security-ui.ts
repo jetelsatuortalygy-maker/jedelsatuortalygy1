@@ -446,6 +446,8 @@ export const security = {
         EDS: { ru: 'Человек (ЭЦП)', kk: 'Адам (ЭЦҚ)', en: 'Person (digital signature)', zh: '个人（电子签名）' },
         BIN: { ru: 'Компания (БИН)', kk: 'Компания (БСН)', en: 'Company (BIN)', zh: '公司（BIN）' },
         IP: { ru: 'Адрес (IP)', kk: 'Мекенжай (IP)', en: 'Address (IP)', zh: '地址（IP）' },
+        PHONE: { ru: 'Телефон', kk: 'Телефон', en: 'Phone', zh: '电话' },
+        PASSPORT: { ru: 'Человек (паспорт)', kk: 'Адам (паспорт)', en: 'Person (passport)', zh: '个人（护照）' },
       },
       status: {
         ACTIVE: { ru: 'Действует', kk: 'Қолданылуда', en: 'Active', zh: '生效中' },

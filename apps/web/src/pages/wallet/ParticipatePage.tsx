@@ -244,7 +244,7 @@ export function ParticipatePage() {
                   </>
                 ) : (
                   <>
-                    <p className="mt-1 text-slate-600">{t('wallet.participate.depositHint')}</p>
+                    <p className="mt-1 text-slate-600">{t(manual ? 'pt.advance.percentHintBalance' : 'wallet.participate.depositHint')}</p>
                     {s.dutch && (
                       <p className="text-slate-600" data-testid="participate-deposit-note">
                         {t('dutch.depositNote', { amount: formatTenge(BigInt(s.startPriceTenge)) })}

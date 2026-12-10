@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon, PageTitle, cx, currentLang, useMeta, type IconName } from '@jso/ui';
 import { formatAlmaty } from '@jso/shared';
 import { api } from '../lib/api';
-import { useManualCounters } from './money/ReceiptsPage';
+import { useManualCounters, useManualQueues } from './money/ReceiptsPage';
 
 /** Count from an existing list endpoint; null when the role has no access to it (the tile then shows «—»). */
 function useCount<T>(key: string, path: string, pick: (data: T) => number) {
@@ -38,20 +38,16 @@ export function DashboardPage() {
     r.filter((d) => d.status !== 'RESOLVED').length,
   );
   // Stage 15 («до ТОО»): receipts to check against the statement and payouts to send by hand.
-  const manual = meta.data?.payments === 'manual';
-  const counters = useManualCounters(manual).data;
+  const queues = useManualQueues();
+  const counters = useManualCounters().data;
   const tiles: Array<{ key: string; to: string; icon: IconName; n: number | null | undefined; tone: 'seal' | 'warn' | 'neutral' }> = [
     { key: 'monitor', to: '/monitor', icon: 'activity', n: live.data, tone: 'seal' },
     { key: 'moderation', to: '/moderation', icon: 'shield', n: moderation.data, tone: 'warn' },
     { key: 'approvals', to: '/approvals', icon: 'checkCircle', n: approvals.data, tone: 'warn' },
     { key: 'disputes', to: '/disputes', icon: 'scale', n: disputes.data, tone: 'warn' },
     { key: 'deals', to: '/deals', icon: 'handshake', n: deals.data, tone: 'neutral' },
-    ...(manual
-      ? [
-          { key: 'receipts', to: '/receipts', icon: 'receipt' as const, n: counters?.onReview, tone: 'warn' as const },
-          { key: 'payouts', to: '/payouts', icon: 'send' as const, n: counters?.payoutsTodo, tone: 'warn' as const },
-        ]
-      : []),
+    ...(queues.receipts ? [{ key: 'receipts', to: '/receipts', icon: 'receipt' as const, n: counters?.onReview, tone: 'warn' as const }] : []),
+    ...(queues.payouts ? [{ key: 'payouts', to: '/payouts', icon: 'send' as const, n: counters?.payoutsTodo, tone: 'warn' as const }] : []),
   ];
   return (
     <div>

@@ -23,7 +23,11 @@ interface OpenTransfer {
 }
 
 /** Stage 15 («до ТОО»): transfers waiting for the receipt or the check, and the deposit agreements (PDF). */
-function ManualSections() {
+/**
+ * Transfers and agreements of the «до ТОО» mode. After the switch to card payments (go-live §7) the block stays while
+ * the user still has an open transfer or an agreement: they are finished and kept where they are (docs/09 §5).
+ */
+function ManualSections({ manual }: { manual: boolean }) {
   const { t } = useTranslation();
   const errText = useErrorText();
   const [err, setErr] = useState<string | null>(null);
@@ -60,6 +64,7 @@ function ManualSections() {
           </ul>
         </Card>
       )}
+      {(manual || (agreements.data?.length ?? 0) > 0) && (
       <Card>
         <h2 className="mb-2 font-semibold">{t('pay.wallet.agreements')}</h2>
         {agreements.data?.length === 0 && <p className="text-sm text-slate-500">{t('pay.wallet.agreementsEmpty')}</p>}
@@ -90,6 +95,7 @@ function ManualSections() {
           ))}
         </ul>
       </Card>
+      )}
     </>
   );
 }
@@ -131,7 +137,7 @@ export function WalletPage() {
           <div className="text-xs text-slate-500">{t('wallet.page.frozenHint')}</div>
         </Card>
       </div>
-      {manual && <ManualSections />}
+      <ManualSections manual={manual} />
       <PayoutSection availableTiyn={w.data?.availableTiyn ?? 0} />
       <Card>
         <h2 className="mb-2 font-semibold">{t('wallet.page.holds')}</h2>
