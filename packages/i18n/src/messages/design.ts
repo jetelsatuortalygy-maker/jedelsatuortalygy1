@@ -64,10 +64,10 @@ export const ds = {
     },
     s4t: { ru: 'Оформление сделки', kk: 'Мәмілені ресімдеу', en: 'Closing the deal', zh: '办理交易' },
     s4x: {
-      ru: 'Победитель и продавец подписывают договор у нотариуса, в спецЦОН или у регистратора. Задаток идёт в счёт цены.',
+      ru: 'Победитель и продавец подписывают договор у нотариуса, в спецЦОН или у регистратора. Аванс идёт в счёт цены.',
       kk: 'Жеңімпаз бен сатушы шартқа нотариуста, арнайы ХҚКО-да немесе тіркеушіде қол қояды. Кепілпұл баға есебіне өтеді.',
-      en: 'The winner and the seller sign the contract at a notary, a vehicle service centre or the registrar. The deposit counts toward the price.',
-      zh: '买受人与卖方在公证处、专门公共服务中心或登记机构签署合同，保证金抵作价款。',
+      en: 'The winner and the seller sign the contract at a notary, a vehicle service centre or the registrar. The advance counts toward the price.',
+      zh: '买受人与卖方在公证处、专门公共服务中心或登记机构签署合同，预付款抵作价款。',
     },
   },
   cab: {

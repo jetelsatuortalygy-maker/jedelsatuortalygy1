@@ -99,10 +99,10 @@ export const securityErrors = {
     zh: '未找到审批请求',
   },
   REFUND_OVERRIDE_NOT_ALLOWED: {
-    ru: 'Этот задаток нельзя вернуть вручную: от него зависит сделка или торги',
-    kk: 'Бұл кепілақыны қолмен қайтаруға болмайды: оған мәміле немесе сауда тәуелді',
-    en: 'This deposit cannot be refunded manually: a deal or an auction depends on it',
-    zh: '该保证金无法手动退还：有交易或竞拍依赖于它',
+    ru: 'Этот аванс нельзя вернуть вручную: от него зависит сделка или торги',
+    kk: 'Бұл авансты қолмен қайтаруға болмайды: оған мәміле немесе сауда тәуелді',
+    en: 'This advance cannot be refunded manually: a deal or an auction depends on it',
+    zh: '该预付款无法手动退还：有交易或竞拍依赖于它',
   },
   ADJUSTMENT_INSUFFICIENT_FUNDS: {
     ru: 'Недостаточно средств для такой корректировки',
