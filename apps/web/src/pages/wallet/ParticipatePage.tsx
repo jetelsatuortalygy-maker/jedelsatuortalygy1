@@ -166,7 +166,8 @@ export function ParticipatePage() {
       {(!p || p.status === 'PENDING_PAYMENT') && (
         <>
           {/* Stage 14: the анкета decides who may apply and pay; the notice leads to it. */}
-          <KycNotice action={payNeeds} />
+          {/* By transfer the анкета may still be on review: the notice then says the admission waits for the check. */}
+          <KycNotice action={manual ? 'ADMIT' : payNeeds} />
           {s.blocked && !s.blocked.startsWith('KYC_') && <Alert tone="red">{t(`errors.${s.blocked}`)}</Alert>}
           {!s.admissionOpen && <Alert tone="yellow">{t('wallet.participate.closed')}</Alert>}
           <Card>
@@ -271,7 +272,7 @@ export function ParticipatePage() {
       )}
       {dialog && (
         <ManualPayDialog
-          title={t('wallet.participate.depositTitle')}
+          title={t('pay.kind.DEPOSIT')}
           amountTiyn={s.depositTiyn}
           availableTiyn={s.availableTiyn}
           balanceBlocked={kycAdmit ? null : t('kyc.notice.required')}

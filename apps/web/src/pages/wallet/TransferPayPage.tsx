@@ -367,17 +367,19 @@ export function TransferPayPage() {
         <Card>
           <h2 className="mb-2 font-semibold">{t('pay.page.history')}</h2>
           <ul className="space-y-1.5 text-sm" data-testid="transfer-history">
-            {p.history.map((h) => (
-              <li key={h.no} className="flex flex-wrap justify-between gap-2">
-                <span>
-                  #{h.no} · {formatDateTime(h.submittedAt)}
-                </span>
-                <span className="text-ink-2">
-                  {h.decision ? t(`pay.admin.decision.${h.decision}`) : t('pay.status.ON_REVIEW')}
-                  {h.rejectReason ? ` · ${t(`pay.reason.${h.rejectReason}`)}` : ''}
-                </span>
-              </li>
-            ))}
+            {p.history
+              .filter((h) => h.decision)
+              .map((h) => (
+                <li key={h.no} className="flex flex-wrap justify-between gap-2">
+                  <span>
+                    #{h.no} · {formatDateTime(h.submittedAt)}
+                  </span>
+                  <span className="text-ink-2">
+                    {h.decision ? t(`pay.admin.decision.${h.decision}`) : t('pay.status.ON_REVIEW')}
+                    {h.rejectReason ? ` · ${t(`pay.reason.${h.rejectReason}`)}` : ''}
+                  </span>
+                </li>
+              ))}
           </ul>
         </Card>
       )}

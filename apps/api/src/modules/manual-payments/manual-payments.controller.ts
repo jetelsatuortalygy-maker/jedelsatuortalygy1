@@ -156,6 +156,12 @@ export class AdminManualPaymentsController {
     return this.requisites.requestChange(actor(a, ip), requisitesChangeSchema.parse(body));
   }
 
+  /** The last «остаток по выписке» check, for «Финансы». */
+  @Get('finance/bank-balance')
+  lastBankBalance() {
+    return this.requisites.lastCheck();
+  }
+
   @Post('finance/bank-balance')
   @HttpCode(200)
   bankBalance(@CurrentAuth() a: AuthContext, @Body() body: unknown, @ClientIp() ip: string) {

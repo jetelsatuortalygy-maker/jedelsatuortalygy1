@@ -5,12 +5,14 @@ import { Alert, Badge, Button, Card, Money, PageTitle, Select, Table, Td, format
 import { ENTRY_TYPES } from '@jso/shared';
 import { api } from '../../lib/api';
 import { Pager, type FinanceView, type JournalRow, type Paged } from './types';
+import { BankBalanceCard, useManualMode } from './ManualMoney';
 
 /** «Финансы»: platform accounts, the reconciliation result and the read-only journal of ledger entries. */
 export function FinancePage() {
   const { t } = useTranslation();
   const [type, setType] = useState('');
   const [page, setPage] = useState(1);
+  const manual = useManualMode();
   const fin = useQuery({ queryKey: ['admin', 'finance'], queryFn: () => api.get<FinanceView>('/admin/finance') });
   const qs = new URLSearchParams({ page: String(page), ...(type ? { type } : {}) });
   const journal = useQuery({
@@ -87,6 +89,8 @@ export function FinancePage() {
           </div>
         )}
       </Card>
+      {/* Stage 15: the end-of-day statement balance against the books. */}
+      {manual && <BankBalanceCard />}
       <div className="space-y-2">
         <h2 className="font-semibold">{t('wallet.admin.finance.journal')}</h2>
         <Select

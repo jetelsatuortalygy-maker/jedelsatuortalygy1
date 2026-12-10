@@ -4,12 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, Card, Field, Input, PageTitle, useErrorText } from '@jso/ui';
 import { api } from '../lib/api';
 import { useIsOwner } from '../lib/auth';
+import { PaymentRequisitesCard, useManualMode } from './money/ManualMoney';
 
 /** Operator requisites: flat string fields (legal name, БИН, address, bank, support contacts). */
 export function OperatorPage() {
   const { t } = useTranslation();
   const errText = useErrorText();
   const owner = useIsOwner();
+  const manual = useManualMode();
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['admin', 'operator'],
@@ -50,6 +52,8 @@ export function OperatorPage() {
     <div className="space-y-3">
       <PageTitle>{t('admin.menu.operator')}</PageTitle>
       <Alert tone="yellow">{t('admin.operator.note')}</Alert>
+      {/* Stage 15: the recipient requisites have their own card: changed only with the owner's code and a second admin. */}
+      {manual && <PaymentRequisitesCard />}
       {!owner && <Alert tone="gray">{t('admin.common.ownerOnly')}</Alert>}
       <Card>
         <div className="grid gap-3 md:grid-cols-2">

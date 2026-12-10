@@ -3,7 +3,8 @@ import type { IconName } from '@jso/ui';
 export type MenuGroup = 'work' | 'lots' | 'money' | 'people' | 'system';
 
 /** Admin sections grouped as in the design (AdminNav): Работа · Лоты и торги · Деньги · Люди · Система. */
-export const MENU: Array<{ key: string; path: string; stage: number; icon: IconName; group: MenuGroup }> = [
+/** `manual`: shown only when payments go by requisites (stage 15, «до ТОО»). */
+export const MENU: Array<{ key: string; path: string; stage: number; icon: IconName; group: MenuGroup; manual?: true }> = [
   { key: 'dashboard', path: '/', stage: 1, icon: 'grid', group: 'work' },
   { key: 'moderation', path: '/moderation', stage: 3, icon: 'shield', group: 'work' },
   { key: 'deals', path: '/deals', stage: 6, icon: 'handshake', group: 'work' },
@@ -12,6 +13,7 @@ export const MENU: Array<{ key: string; path: string; stage: number; icon: IconN
   { key: 'lots', path: '/lots', stage: 3, icon: 'home', group: 'lots' },
   { key: 'calendar', path: '/calendar', stage: 3, icon: 'calendar', group: 'lots' },
   { key: 'monitor', path: '/monitor', stage: 5, icon: 'activity', group: 'lots' },
+  { key: 'receipts', path: '/receipts', stage: 15, icon: 'receipt', group: 'money', manual: true },
   { key: 'payments', path: '/payments', stage: 4, icon: 'money', group: 'money' },
   { key: 'finance', path: '/finance', stage: 4, icon: 'sigma', group: 'money' },
   { key: 'payouts', path: '/payouts', stage: 7, icon: 'send', group: 'money' },

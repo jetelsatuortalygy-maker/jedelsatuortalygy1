@@ -43,6 +43,18 @@ export async function seedFoundation(prisma: PrismaClient): Promise<void> {
     address: '[Юридический адрес]',
     bank: { name: '[Банк]', iban: '[IBAN]', bik: '[БИК]' },
     support: { phone: '[Телефон поддержки]', email: '[Email поддержки]', hours: '[Часы работы]' },
+    // Stage 15: the account payers transfer to. Placeholders keep payments by transfer closed until the owner enters
+    // the real requisites in the admin and a second administrator approves them (docs/09 §2.1).
+    paymentRequisites: {
+      recipient: '[Получатель]',
+      iinBin: '[ИИН/БИН]',
+      bank: '[Банк]',
+      iban: '[IBAN]',
+      bik: '[БИК]',
+      kbe: '[КБе]',
+      kaspiPhone: null,
+      purposeTemplate: 'Оплата по оферте ЖСО, код {code}',
+    },
   };
   for (const [key, valueJson] of Object.entries(operator)) {
     await prisma.operatorSetting.upsert({ where: { key }, create: { key, valueJson }, update: {} });

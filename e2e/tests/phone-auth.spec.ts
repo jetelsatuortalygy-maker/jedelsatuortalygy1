@@ -94,12 +94,15 @@ test.describe('stage 14: sign-in by phone and the анкета', () => {
     await expect(page.getByTestId('kyc-pending')).toBeVisible();
     await expect(page.getByTestId('kyc-status')).toHaveText('На проверке');
 
-    // While it is checked, the payment stays closed.
+    // While it is checked, the notice says so. With payment by requisites (stage 15) the application and the transfer
+    // are already possible: the admission waits for the check (AT41, AT45); a card payment stays closed.
     await page.goto(`/lots/${lotId}/participate`);
     await expect(page.getByTestId('kyc-notice')).toBeVisible();
     await page.getByTestId('accept-DEPOSIT_TERMS').check();
     await page.getByTestId('accept-PUBLIC_OFFER').check();
-    await expect(page.getByTestId('pay-deposit')).toBeDisabled();
+    const manualPayments = ((await (await page.request.get(`${API_M}/meta`)).json()) as { payments?: string }).payments === 'manual';
+    if (manualPayments) await expect(page.getByTestId('pay-deposit')).toBeEnabled();
+    else await expect(page.getByTestId('pay-deposit')).toBeDisabled();
 
     // 4. The administrator compares the photo with the анкета and approves it.
     const admin = await adminPage(browser);

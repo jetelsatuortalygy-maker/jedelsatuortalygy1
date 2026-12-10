@@ -10,7 +10,7 @@ import { RefundOverrideDialog } from './MoneyDialogs';
 
 interface ApprovalRow {
   id: string;
-  actionType: 'PAYOUT' | 'PENALTY' | 'UNBAN' | 'MANUAL_ADJUSTMENT' | 'REFUND_OVERRIDE';
+  actionType: 'PAYOUT' | 'PENALTY' | 'UNBAN' | 'MANUAL_ADJUSTMENT' | 'REFUND_OVERRIDE' | 'PAYMENT_REQUISITES_CHANGE';
   refType: string;
   refId: string;
   payload: Record<string, unknown>;
@@ -33,6 +33,7 @@ function refLink(a: ApprovalRow): string | null {
   if (a.refType === 'payout') return '/payouts';
   if (a.refType === 'ban') return '/sanctions';
   if (a.refType === 'user') return `/users/${a.refId}`;
+  if (a.refType === 'operator_settings') return '/operator';
   if (a.refType === 'participation' && typeof a.payload.userId === 'string') return `/users/${a.payload.userId}`;
   return null;
 }
@@ -51,6 +52,15 @@ function Details({ a }: { a: ApprovalRow }) {
     );
   }
   if (a.actionType === 'REFUND_OVERRIDE') return <Money tiyn={num(p.depositTiyn)} className="font-semibold" />;
+  if (a.actionType === 'PAYMENT_REQUISITES_CHANGE') {
+    // Stage 15: the second administrator compares the new recipient requisites before they take effect.
+    const r = (p.requisites ?? {}) as Record<string, unknown>;
+    return (
+      <span className="font-semibold" data-testid="approval-requisites">
+        {String(r.recipient ?? '')} · {String(r.bank ?? '')} · <span className="font-mono">{String(r.iban ?? '')}</span>
+      </span>
+    );
+  }
   if (a.actionType === 'PENALTY') {
     return (
       <span className="font-semibold">

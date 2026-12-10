@@ -307,6 +307,7 @@ export class ManualTransfersService {
     const admins = ids.length ? await this.prisma.personProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, fullName: true } }) : [];
     const name = (uid: string | null) => (uid ? (admins.find((a) => a.userId === uid)?.fullName ?? '') : '');
     const files = await this.prisma.file.findMany({ where: { id: { in: t.attemptsLog.map((a) => a.receiptFileId) } }, select: { id: true, mime: true, originalName: true } });
+    const { maxReceiptAttempts } = await this.settings.get('manualPayments');
     return {
       id: t.id,
       paymentId: t.paymentId,
@@ -323,6 +324,7 @@ export class ManualTransfersService {
       refCode: t.refCode,
       status: t.status,
       attempts: t.attempts,
+      maxAttempts: maxReceiptAttempts,
       payerName: t.payerName,
       submittedAt: t.submittedAt,
       reviewDueAt: t.reviewDueAt,
