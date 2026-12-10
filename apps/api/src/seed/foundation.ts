@@ -11,7 +11,7 @@ const PLACEHOLDER: Record<string, string> = {
 
 const TITLES: Record<string, Record<string, string>> = {
   PUBLIC_OFFER: { ru: 'Публичная оферта и правила торгов', kk: 'Жария оферта және сауда ережелері', en: 'Public offer and auction rules', 'zh-Hans': '公开要约与拍卖规则' },
-  DEPOSIT_TERMS: { ru: 'Условия задатка', kk: 'Кепілақы шарттары', en: 'Deposit terms', 'zh-Hans': '保证金条款' },
+  DEPOSIT_TERMS: { ru: 'Условия аванса', kk: 'Аванс шарттары', en: 'Advance terms', 'zh-Hans': '预付款条款' },
   SELLER_AGREEMENT: { ru: 'Договор с продавцом', kk: 'Сатушымен шарт', en: 'Seller agreement', 'zh-Hans': '卖方协议' },
   PERSONAL_DATA_CONSENT: { ru: 'Согласие на обработку персональных данных', kk: 'Дербес деректерді өңдеуге келісім', en: 'Personal data processing consent', 'zh-Hans': '个人数据处理同意书' },
   PRIVACY_POLICY: { ru: 'Политика конфиденциальности', kk: 'Құпиялылық саясаты', en: 'Privacy policy', 'zh-Hans': '隐私政策' },
@@ -43,6 +43,21 @@ export async function seedFoundation(prisma: PrismaClient): Promise<void> {
     address: '[Юридический адрес]',
     bank: { name: '[Банк]', iban: '[IBAN]', bik: '[БИК]' },
     support: { phone: '[Телефон поддержки]', email: '[Email поддержки]', hours: '[Часы работы]' },
+    // Stage 16 (docs/09 §3.6, §3.8): the company on the site and the default notary — empty until the owner fills
+    // them in the admin («Реквизиты»); the screens hide empty fields.
+    company: {
+      name: '',
+      address: '',
+      phone: '',
+      email: '',
+      hours: '',
+      whatsapp: '',
+      telegram: '',
+      mapUrl: '',
+      about: { ru: '', kk: '', en: '', zh: '' },
+      status: { ru: '', kk: '', en: '', zh: '' },
+    },
+    notary: { name: '', address: '', phone: '', hours: '', mapUrl: '', note: '' },
     // Stage 15: the account payers transfer to. Placeholders keep payments by transfer closed until the owner enters
     // the real requisites in the admin and a second administrator approves them (docs/09 §2.1).
     paymentRequisites: {

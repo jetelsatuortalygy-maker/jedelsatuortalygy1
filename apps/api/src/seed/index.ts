@@ -4,6 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { loadEnv } from '../config/env';
 import { CryptoService } from '../common/crypto/crypto.service';
+import { applyMvpRules } from './rules';
 import { seedFoundation } from './foundation';
 import { seedDemoUsers } from './demo-users';
 import { seedDemoLots, type StoreFn } from './demo-lots';
@@ -15,6 +16,7 @@ import { seedDemoBanks } from './demo-banks';
 import { seedDemoDutch } from './demo-dutch';
 import { seedDemoKyc } from './demo-kyc';
 import { seedDemoManualPayments } from './demo-manual';
+import { seedDemoPreToo } from './demo-pretoo';
 import { S3Storage } from '../providers/storage/storage.s3';
 
 const mimeOf = (key: string): string =>
@@ -25,6 +27,8 @@ export async function seedAll(prisma: PrismaClient): Promise<Record<string, stri
   const env = loadEnv();
   const crypto = new CryptoService(env);
   await seedFoundation(prisma);
+  // The e2e database runs the regression suites written for the MVP rules (guide stage 16 §9).
+  if (process.env.SEED_RULES === 'mvp') await applyMvpRules(prisma);
   const baseDir = resolve(process.cwd(), env.STORAGE_LOCAL_DIR);
   const s3 =
     env.STORAGE_PROVIDER === 's3'
@@ -54,6 +58,7 @@ export async function seedAll(prisma: PrismaClient): Promise<Record<string, stri
   await seedDemoBanks(prisma, ids, crypto, store);
   await seedDemoKyc(prisma, crypto, ids, store);
   await seedDemoManualPayments(prisma);
+  await seedDemoPreToo(prisma, ids, store);
   if (env.NODE_ENV !== 'test') {
     console.warn(`Demo admins: TOTP secret ${DEMO_TOTP_SECRET} (or code 000000 in demo mode). SMS code for demo accounts: 000000.`);
   }

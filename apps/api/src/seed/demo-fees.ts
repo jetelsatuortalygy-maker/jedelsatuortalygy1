@@ -30,7 +30,7 @@ export async function seedPaidListingFee(
         paidAt: o.paidAt,
       },
     });
-    await tx.demoPspOperation.create({ data: { id: providerPaymentId, kind: 'PAYMENT', orderId: pay.id, amountTiyn, description: 'Демо: взнос продавца', status: 'PAID' } });
+    await tx.demoPspOperation.create({ data: { id: providerPaymentId, kind: 'PAYMENT', orderId: pay.id, amountTiyn, description: 'Демо: гарантийный взнос', status: 'PAID' } });
     await postEntry(tx, {
       type: 'LISTING_FEE_IN',
       refType: 'listing_fee',

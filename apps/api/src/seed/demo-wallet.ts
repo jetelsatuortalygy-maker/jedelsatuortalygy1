@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@prisma/client';
-import { DEFAULT_AUCTION_SETTINGS, DEFAULT_PRICING, deposit, depositInPostings, publicFieldKeys, startPrice } from '@jso/shared';
+import { DEFAULT_PRICING, depositFor, depositInPostings, publicFieldKeys, startPrice } from '@jso/shared';
+import { quorumPolicyOf, seedRules } from './rules';
 import { postEntry } from '../modules/ledger/ledger.core';
 import { DEMO_CADASTRAL, seedLotDocs, seedLotPhotos, upsertFlat, type StoreFn } from './demo-lots';
 import { seedPaidListingFee } from './demo-fees';
@@ -31,8 +32,9 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
 
   const now = Date.now();
   const base = 30_000_000n;
+  const rules = await seedRules(prisma);
   const start = startPrice(base, DEFAULT_PRICING);
-  const dep = deposit(start, DEFAULT_PRICING);
+  const dep = depositFor('APARTMENT', start, rules.pricing);
   const startsAt = new Date(now + 24 * 3_600_000);
   const lot = await prisma.lot.create({
     data: {
@@ -63,8 +65,9 @@ export async function seedDemoWallet(prisma: PrismaClient, ids: Record<string, s
       status: 'SCHEDULED',
       startsAt,
       firstBidDeadlineAt: new Date(startsAt.getTime() + 30 * 60_000),
-      admissionClosesAt: new Date(startsAt.getTime() - DEFAULT_AUCTION_SETTINGS.admissionStopHours * 3_600_000),
-      quorumMin: DEFAULT_AUCTION_SETTINGS.quorumMin,
+      admissionClosesAt: new Date(startsAt.getTime() - rules.auction.admissionStopHours * 3_600_000),
+      quorumMin: rules.auction.quorumMin,
+      ...quorumPolicyOf(rules.auction),
       basePriceTenge: base,
       startPriceBp: DEFAULT_PRICING.startPriceBp,
       startPriceTenge: start,
@@ -121,7 +124,7 @@ export async function admitDemoBuyers(
       });
       await db.participation.update({ where: { id: part.id }, data: { depositPaymentId: pay.id } });
       // The simulator's own record, so that a refund of this deposit works like any other.
-      await db.demoPspOperation.create({ data: { id: providerPaymentId, kind: 'PAYMENT', orderId: pay.id, amountTiyn: dep, description: 'Демо: задаток', status: 'PAID' } });
+      await db.demoPspOperation.create({ data: { id: providerPaymentId, kind: 'PAYMENT', orderId: pay.id, amountTiyn: dep, description: 'Демо: аванс', status: 'PAID' } });
       await postEntry(db, {
         type: 'DEPOSIT_IN',
         refType: 'participation',
